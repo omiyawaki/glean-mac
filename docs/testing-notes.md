@@ -11,7 +11,7 @@ way `screencapture`/`osascript` do. Anthropic's MCP server has its own approval 
 and native non-browser/non-IDE apps run at "full" tier with no restrictions.
 
 **This means the closed loop already works today**, contrary to what an earlier
-session concluded. Verified by launching `glean.app`, taking screenshots, clicking
+session concluded. Verified by launching `Glean.app`, taking screenshots, clicking
 list rows, and watching the inspector populate.
 
 ### What works
@@ -27,9 +27,9 @@ list rows, and watching the inspector populate.
 
 ### What's fragile (in increasing order of severity)
 
-1. **Window stacking is a click hazard.** Granting `Finder` alongside `glean`
+1. **Window stacking is a click hazard.** Granting `Finder` alongside `Glean`
    meant Finder's window came forward at the same z-index and intercepted a click
-   that was meant for glean's title-bar region (Finder extended past glean's frame).
+   that was meant for Glean's title-bar region (Finder extended past Glean's frame).
    **Lesson: only grant access to the app under test.** Anything else granted is
    a click magnet.
 2. **Pixel coords aren't stable across runs.** Window position depends on prior
