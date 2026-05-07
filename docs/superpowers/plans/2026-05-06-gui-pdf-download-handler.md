@@ -194,39 +194,38 @@ Expected: compilation succeeds and policy tests pass. Any WebKit delegate signat
 **Files:**
 - Modify: `Sources/GleanMac/BacklogDetailView.swift`
 - Modify: `Sources/GleanMac/ContentView.swift`
-- Existing dependency: `Sources/GleanMac/UploadStore.swift`
+- Existing dependencies: `Sources/GleanMac/ActionQueueStore.swift`, `Sources/GleanMac/IntakeActions.swift`
 
-- [x] **Step 1: Inject `UploadStore` into backlog detail**
+- [x] **Step 1: Inject `ActionQueueStore` into backlog detail**
 
 `BacklogDetailView` should accept:
 
 ```swift
-let uploads: UploadStore
+let actionQueue: ActionQueueStore
 ```
 
-and `ContentView.detail` should pass the existing shared store:
+and `ContentView.detail` should pass the existing shared queue:
 
 ```swift
 BacklogDetailView(
     entry: selectedBacklogEntry,
-    uploads: uploadStore,
+    actionQueue: actionQueue,
     inspectorPresented: $inspectorPresented
 )
 ```
 
-- [x] **Step 2: Upload completed downloads**
+- [x] **Step 2: Queue completed downloads for attachment**
 
 For DOI-backed backlog entries, construct `WebViewer` with:
 
 ```swift
 WebViewer(url: url) { downloadedURL in
-    Task {
-        do {
-            try await uploads.upload(downloadedURL)
-        } catch {
-            actionError = error.localizedDescription
-            showError = true
-        }
+    actionQueue.enqueue(
+        title: "Attach PDF",
+        detail: downloadedURL.lastPathComponent,
+        systemImage: "doc.richtext"
+    ) {
+        try await IntakeActions.attach(file: downloadedURL)
     }
 } onDownloadFailed: { message in
     actionError = message
@@ -263,7 +262,7 @@ Run:
 swift test
 ```
 
-Expected: all tests pass. If Swift 6 actor isolation complains about updating `@State` from async callbacks, wrap the state update in `await MainActor.run { ... }` inside the `Task`.
+Expected: all tests pass.
 
 ### Task 4: Verify App Build
 
@@ -304,4 +303,4 @@ Expected: diff is limited to the GUI handler slice, policy tests, and the implem
 
 - Spec coverage: this plan implements the first GUI handler slice from the broader backlog PDF automation spec: WebKit download handling, predictable PDF destination policy, attach/upload handoff, user-visible failure reporting, and deterministic unit coverage. It does not implement the later worker, ledger, procedure catalog, or automation status UI.
 - Placeholder scan: no placeholders remain.
-- Type consistency: callback names, `UploadStore`, `WebPDFDownloadPolicy`, and test names match the current codebase.
+- Type consistency: callback names, `ActionQueueStore`, `IntakeActions.attach`, `WebPDFDownloadPolicy`, and test names match the current codebase.

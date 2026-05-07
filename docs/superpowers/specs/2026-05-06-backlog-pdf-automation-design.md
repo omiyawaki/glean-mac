@@ -2,13 +2,13 @@
 
 ## Goal
 
-Build a hybrid automation system that works through the PDF backlog at human scale, learns repeatable publisher and journal procedures, and attaches accessible PDFs without requiring an AI agent to actively orchestrate every click. Papers that are genuinely inaccessible remain in the backlog with a visible status such as paywall, blocked, or challenge required.
+Build a hybrid automation system that works through the PDF backlog at human scale, learns repeatable publisher and journal procedures, and attaches accessible PDFs without requiring an AI agent to actively orchestrate every click. Papers that are inaccessible remain in the backlog with a visible status such as paywall, blocked, or challenge required.
 
 ## Core Direction
 
 The system should automate by procedure family, not by one-off paper. Journals from the same publisher often share site structure, URL patterns, reader components, and download flows, so a successful learned path should generalize across matching papers. The Hay/QJRMS path becomes the first concrete example for a `wiley-online-library` procedure family.
 
-Computer Use remains part of the learning loop. For the first representative paper in a family, Codex can use Computer Use to explore the real GUI flow, observe the DOM/accessibility structure, and identify stable signals. The resulting procedure should then be encoded as deterministic browser logic that can run without ongoing AI orchestration.
+Computer Use remains part of the learning loop. For the first representative paper in a family, Codex can use Computer Use to explore the actual GUI flow, observe the DOM/accessibility structure, and identify stable signals. The resulting procedure should then be encoded as deterministic browser logic that can run without ongoing AI orchestration.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ The worker can start with selected-entry runs before whole-backlog batch runs. B
 
 ### GleanMac Browser Broker
 
-The Mac app hosts the real WebKit surface when a procedure needs browser state. This reuses cookies, Cloudflare/session clearance, and the download handling already validated with the Hay paper.
+The Mac app hosts the actual WebKit surface when a procedure needs browser state. This reuses cookies, Cloudflare/session clearance, and the download handling already validated with the Hay paper.
 
 The broker should extend the existing local debug introspection server with narrow browser automation capabilities:
 
