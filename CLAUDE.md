@@ -1,0 +1,114 @@
+# glean-mac - agent notes
+
+## What it is
+
+`glean-mac` is the native SwiftUI frontend for the Glean/paper-intake workflow.
+It complements the CLI/TUI repo in `~/tools/glean`.
+
+## Project rules
+
+- Follow the app icon policy in this generated instruction file for all icon
+  work.
+- Prefer SwiftUI/macOS-native controls and system behaviors over custom chrome.
+- Keep the app bundle and `~/Applications` deployment path aligned with
+  `build-app.sh`.
+- Preserve the local-first workflow around Glean records and paper-intake state.
+
+## Commands
+
+```bash
+swift test
+swift run
+./build-app.sh
+```
+
+# Apple app icon design
+
+Use this policy whenever creating or revising an app icon for a native Apple
+platform app, including macOS, iOS, iPadOS, watchOS, and Apple-platform variants
+of cross-platform apps.
+
+## Authoritative references
+
+- Start from Apple's Human Interface Guidelines for app icons.
+- Use Apple's current app icon production templates from Apple Design Resources
+  for the grid, enclosure shape, and canvas.
+- For iOS, iPadOS, macOS, and watchOS, prefer Icon Composer as the source of
+  truth for modern icons. Keep the `.icon` document and layer source files in
+  the repo when the app build system can support them.
+- Treat flattened PNG and `.icns` files as exports or compatibility artifacts,
+  not as the design source of truth.
+
+## Design target
+
+- Build around one large, unmistakable symbol or object that expresses the app's
+  purpose. It must read at Dock/Finder sizes, not only at 1024 px.
+- Prefer a simple background that supports the main object. Do not fill the
+  canvas with unrelated decoration.
+- Use a small number of curated shapes with intentional geometry, material,
+  texture, lighting, and shadow. Avoid clip-art silhouettes, polygonal blobs,
+  and tiny symbolic details that only make sense after explanation.
+- Keep the core visual features consistent across default, dark, clear, and
+  tinted appearances so the app remains recognizable when the system appearance
+  changes.
+- Avoid text unless it is essential to the brand. App names, commands, and
+  labels usually become clutter and do not localize or scale.
+
+## Layer and material rules
+
+- Provide square, unmasked 1024x1024 px layers for iOS, iPadOS, and macOS; let
+  the system apply the final rounded-rectangle mask.
+- Do not pre-mask layer corners. Predefined masks can interfere with system
+  highlights and produce jagged edges.
+- Use a background layer plus foreground layers. Group layers only when the
+  visual effect should apply to the group as a unit.
+- Let Icon Composer and the system handle dynamic Liquid Glass effects such as
+  specular highlights, blur, translucency, and many shadows. Do not bake static
+  versions of these effects into flattened artwork unless there is a specific,
+  tested reason.
+- Do not create unrelated `dark.png` or `tinted.png` icons by hand. Variant
+  appearances should be annotations or variants in the layered source, with
+  flattened images exported only for preview, marketing, or older build paths.
+
+## Workflow
+
+1. Review Apple's current app icon guidance and templates before drawing.
+2. Make or gather a contact sheet of native Apple app icons that are adjacent in
+   category, platform, or visual metaphor. Study silhouette, scale, material,
+   edge treatment, shadows, and small-size readability.
+3. Sketch the app metaphor as a single primary object. Reject concepts that need
+   explanatory copy or several small props to make sense.
+4. Build the source artwork as layered vectors or high-resolution rasters, then
+   import the layers into Icon Composer when available.
+5. Preview default, dark, clear, and tinted appearances in Icon Composer against
+   light and dark backgrounds. Rotate lighting and check multiple sizes.
+6. Export compatibility assets from the layered source only after the design
+   passes small-size review.
+7. Install the icon in the app bundle and inspect it in Finder, Dock, Spotlight,
+   and any in-app about/settings surfaces where it appears.
+
+## Quality gate
+
+Before accepting an icon, create a review sheet containing at least 1024, 512,
+256, 128, 64, and 32 px previews on light and dark backgrounds. Compare the
+sheet against current Apple system icons. The icon is not ready if the primary
+object is ambiguous, the silhouette collapses, the colors only work in one
+appearance, or the craft looks like generic generated clip art.
+
+When Xcode's Icon Composer CLI is available, use `ictool` for repeatable
+exports:
+
+```bash
+"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" \
+  AppIcon.icon \
+  --export-image \
+  --output-file /tmp/AppIcon-64.png \
+  --platform macOS \
+  --rendition Default \
+  --width 64 \
+  --height 64 \
+  --scale 1
+```
+
+Run `ictool --help` on the local machine for the exact platform and rendition
+names supported by the installed Xcode/Icon Composer version.
