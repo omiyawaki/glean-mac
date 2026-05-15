@@ -44,6 +44,15 @@ struct WebViewer: NSViewRepresentable {
         context.coordinator.parent = self
         guard let url else { return }
         if nsView.url != url {
+            // SwiftUI is asking us to navigate to a new article URL — i.e.
+            // the user (or the backlog driver) selected a different entry.
+            // Reset didFinish's same-URL dedup state so the next page-load
+            // cycle can fire the Wiley pdfdirect auto-redirect cleanly.
+            // Without this, attempting the same article twice (e.g., after
+            // a token redemption that didn't pan out) leaves the URL marked
+            // as "already redirected from" forever, suppressing the second
+            // pass.
+            context.coordinator.lastAutoRedirectedFrom = nil
             nsView.load(URLRequest(url: url))
         }
     }
@@ -58,7 +67,7 @@ struct WebViewer: NSViewRepresentable {
         /// the form submit's reload completes — and the second pass would
         /// kick off a duplicate PDF download. Reset implicitly whenever the
         /// URL changes to a different article.
-        private var lastAutoRedirectedFrom: URL?
+        fileprivate var lastAutoRedirectedFrom: URL?
 
         init(_ parent: WebViewer) {
             self.parent = parent
@@ -198,6 +207,9 @@ struct WebViewer: NSViewRepresentable {
         registry.registerAction(id: "web.clickToken") { @MainActor in
             probe.lastResult = await evaluatePDFDebugScript(tokenClickScript, in: webView)
         }
+        registry.registerAction(id: "web.clickConsent") { @MainActor in
+            probe.lastResult = await evaluatePDFDebugScript(consentClickScript, in: webView)
+        }
     }
 
     @MainActor
@@ -253,6 +265,54 @@ struct WebViewer: NSViewRepresentable {
             .sort((a, b) => b.score - a.score || a.index - b.index)
             .slice(0, 12);
           return JSON.stringify(candidates);
+        })()
+        """
+    }
+
+    /// Finds and clicks a single consent affordance — cookie-banner
+    /// "Accept all", human-verification "I am human" / "Confirm",
+    /// GDPR-style "Agree" / "I agree", etc. These are walls that show up
+    /// before the PDF link is reachable on many open-access publishers.
+    /// The user has consented to having Glean auto-dismiss them (they
+    /// represent passive consent or supervised-automation flows; the user
+    /// is the one driving the session).
+    ///
+    /// The match list is intentionally narrow: exact text equality (after
+    /// normalization) against a small set of well-known phrases. Buttons
+    /// labelled "Accept" without "all" are excluded because some sites use
+    /// them for partial-cookie or paywall-acceptance flows we don't want.
+    private var consentClickScript: String {
+        """
+        (() => {
+          const norm = v => (v || "").replace(/\\s+/g, " ").trim().toLowerCase();
+          const visible = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+          const PHRASES = new Set([
+            "accept all", "accept all cookies", "allow all",
+            "allow all cookies", "i agree", "agree", "i accept",
+            "got it", "ok", "okay", "continue",
+            "i am human", "i'm a human", "verify i am human",
+            "confirm", "yes, i'm a human"
+          ]);
+          const candidates = Array.from(document.querySelectorAll(
+            'button, a, input[type="submit"], input[type="button"], [role="button"]'
+          ));
+          for (const el of candidates) {
+            if (!visible(el)) continue;
+            const text = norm([
+              el.innerText, el.value, el.textContent,
+              el.getAttribute("aria-label"), el.getAttribute("title")
+            ].filter(Boolean).join(" "));
+            if (PHRASES.has(text)) {
+              el.scrollIntoView({ block: "center", inline: "center" });
+              el.click();
+              return JSON.stringify({
+                clicked: true,
+                tag: el.tagName.toLowerCase(),
+                text: text.slice(0, 80)
+              });
+            }
+          }
+          return JSON.stringify({ clicked: false, reason: "no consent banner" });
         })()
         """
     }

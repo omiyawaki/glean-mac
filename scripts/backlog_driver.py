@@ -51,6 +51,7 @@ def select(doi): _http("POST", f"{INTROSPECTION}/action/backlog.selectByID", {"i
 def navigate(url): _http("POST", f"{INTROSPECTION}/action/web.navigate", {"url": url})
 def click_pdf(): _http("POST", f"{INTROSPECTION}/action/web.clickPDFLink")
 def click_token(): _http("POST", f"{INTROSPECTION}/action/web.clickToken")
+def click_consent(): _http("POST", f"{INTROSPECTION}/action/web.clickConsent")
 
 
 def token_was_clicked():
@@ -89,6 +90,14 @@ def attempt(doi, before_count, *, allow_tokens):
     select(doi)
     time.sleep(1.5)
     url = wait_for_settled_url(time.time() + 10)
+    # Dismiss any cookie / human-verification / GDPR consent banner before
+    # we try to find the PDF link. Many publishers (tandfonline, ecosoc,
+    # IOP, …) overlay a modal on first visit that blocks clicks until the
+    # user accepts. The user has consented to auto-dismissal of these for
+    # this supervised-automation session. Persistent cookies mean we only
+    # have to do this once per domain. No-op if nothing matches.
+    click_consent()
+    time.sleep(1)
     host = urllib.parse.urlparse(url).netloc.lower()
     spent_token = False
 
@@ -125,7 +134,16 @@ def attempt(doi, before_count, *, allow_tokens):
         ok, after = wait_for_count_drop(before_count, time.time() + LONG_WAIT)
         return ok, after, False
 
-    if "tandfonline.com" in host or "annualreviews.org" in host:
+    if "tandfonline.com" in host:
+        # /doi/pdf/<doi> redirects to the in-page reader; the ?download=true
+        # variant returns application/pdf directly, regardless of cookie
+        # banners (which live in a third-party iframe out of reach of our
+        # consent-click introspection).
+        navigate(f"https://{host}/doi/pdf/{doi}?download=true")
+        ok, after = wait_for_count_drop(before_count, time.time() + LONG_WAIT)
+        return ok, after, False
+
+    if "annualreviews.org" in host:
         click_pdf()
         ok, after = wait_for_count_drop(before_count, time.time() + SHORT_WAIT)
         return ok, after, False
