@@ -46,7 +46,7 @@ struct ContentView: View {
     @State private var eventStream: EventStream?
 
     private static let eventsURL = URL(
-        string: "http://mm.tail5169ee.ts.net:8765/events"
+        string: "http://home.tail5169ee.ts.net:8765/events"
     )!
 
     var body: some View {

@@ -5,7 +5,7 @@ import Foundation
 /// committed the change. The corresponding store will refresh on the
 /// next /events tick — no manual reload needed at the call site.
 enum IntakeActions {
-    private static let baseURL = URL(string: "http://mm.tail5169ee.ts.net:8765")!
+    private static let baseURL = URL(string: "http://home.tail5169ee.ts.net:8765")!
     private static let defaultPostTimeout: TimeInterval = 30
     private static let reviewAddTimeout: TimeInterval = 150
 
