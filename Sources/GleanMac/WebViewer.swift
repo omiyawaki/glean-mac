@@ -51,6 +51,14 @@ struct WebViewer: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKDownloadDelegate {
         var parent: WebViewer
         private var destinationsByDownload = [ObjectIdentifier: URL]()
+        /// Tracks the most recent Wiley source URL the didFinish handler
+        /// has already auto-redirected to /doi/pdfdirect/. Without this, a
+        /// page-reload after Use Token redemption can fire didFinish twice
+        /// against the same /doi/epdf/<doi> URL — once before and once after
+        /// the form submit's reload completes — and the second pass would
+        /// kick off a duplicate PDF download. Reset implicitly whenever the
+        /// URL changes to a different article.
+        private var lastAutoRedirectedFrom: URL?
 
         init(_ parent: WebViewer) {
             self.parent = parent
@@ -82,14 +90,16 @@ struct WebViewer: NSViewRepresentable {
             guard let url = webView.url,
                   WebPDFDownloadPolicy.rewriteForDirectPDF(url) != nil
             else { return }
+            if lastAutoRedirectedFrom == url { return }
             webView.evaluateJavaScript(WebPDFDownloadPolicy.hasUseTokenJS)
-                { [weak webView] result, _ in
+                { [weak self, weak webView] result, _ in
                     let hasToken = (result as? Bool) ?? false
                     guard !hasToken,
                           let url = webView?.url,
                           let pdfDirect = WebPDFDownloadPolicy.rewriteForDirectPDF(url),
                           pdfDirect != url
                     else { return }
+                    self?.lastAutoRedirectedFrom = url
                     webView?.load(URLRequest(url: pdfDirect))
                 }
         }
