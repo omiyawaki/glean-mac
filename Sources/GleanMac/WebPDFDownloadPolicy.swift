@@ -16,6 +16,26 @@ enum WebPDFDownloadPolicy {
         return url?.pathExtension.lowercased() == "pdf"
     }
 
+    /// Rewrite Wiley `/doi/pdf/...` or `/doi/epdf/...` URLs to
+    /// `/doi/pdfdirect/...`. The pdfdirect endpoint returns application/pdf
+    /// directly, so the WebView's response-download path can take over.
+    /// Returns nil for URLs that aren't a Wiley epdf/pdf path.
+    static func rewriteForDirectPDF(_ url: URL) -> URL? {
+        guard let host = url.host?.lowercased(),
+              host == "onlinelibrary.wiley.com" || host.hasSuffix(".onlinelibrary.wiley.com")
+        else { return nil }
+        let path = url.path
+        for prefix in ["/doi/epdf/", "/doi/pdf/"] {
+            guard path.hasPrefix(prefix) else { continue }
+            let suffix = path.dropFirst(prefix.count)
+            guard !suffix.isEmpty else { return nil }
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.path = "/doi/pdfdirect/" + suffix
+            return components?.url
+        }
+        return nil
+    }
+
     static func destinationURL(
         suggestedFilename: String?,
         responseURL: URL?,

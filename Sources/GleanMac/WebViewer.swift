@@ -61,6 +61,20 @@ struct WebViewer: NSViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
         ) {
+            // Wiley's "PDF" button on article pages routes to /doi/pdf/<doi>,
+            // which redirects to the /doi/epdf/<doi> ReadCube wrapper. ReadCube
+            // renders the PDF in JS without ever returning application/pdf, so
+            // the navigation-response download path never fires and the user
+            // can't retrieve the file. /doi/pdfdirect/<doi> returns the raw
+            // PDF and is the supported "force download" pattern. Rewrite both
+            // intermediate forms to pdfdirect before WebKit follows them.
+            if let url = navigationAction.request.url,
+               let rewritten = WebPDFDownloadPolicy.rewriteForDirectPDF(url),
+               rewritten != url {
+                decisionHandler(.cancel)
+                webView.load(URLRequest(url: rewritten))
+                return
+            }
             if navigationAction.shouldPerformDownload {
                 decisionHandler(.download)
             } else {
@@ -159,6 +173,9 @@ struct WebViewer: NSViewRepresentable {
         registry.registerAction(id: "web.clickPDFLink") { @MainActor in
             probe.lastResult = await evaluatePDFDebugScript(pdfClickScript, in: webView)
         }
+        registry.registerAction(id: "web.clickToken") { @MainActor in
+            probe.lastResult = await evaluatePDFDebugScript(tokenClickScript, in: webView)
+        }
     }
 
     @MainActor
@@ -214,6 +231,39 @@ struct WebViewer: NSViewRepresentable {
             .sort((a, b) => b.score - a.score || a.index - b.index)
             .slice(0, 12);
           return JSON.stringify(candidates);
+        })()
+        """
+    }
+
+    /// Finds the Wiley "Use Token" button (Article Select Tokens / Article
+    /// Gallery flow) and clicks it. Returns JSON describing what was hit so
+    /// the driver can confirm a token was actually spent. Match is on
+    /// visible button text only — links labelled "Tokens" elsewhere on the
+    /// page (FAQ, policy) are ignored.
+    private var tokenClickScript: String {
+        """
+        (() => {
+          const norm = v => (v || "").replace(/\\s+/g, " ").trim();
+          const visible = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+          const candidates = Array.from(document.querySelectorAll(
+            'button, a, input[type="submit"], input[type="button"], [role="button"]'
+          ));
+          const hit = candidates.find(el => {
+            if (!visible(el)) return false;
+            const text = norm([
+              el.innerText, el.value, el.textContent,
+              el.getAttribute("aria-label"), el.getAttribute("title")
+            ].filter(Boolean).join(" ")).toLowerCase();
+            return text === "use token" || /^use token\\b/.test(text);
+          });
+          if (!hit) return JSON.stringify({ clicked: false, reason: "no Use Token button" });
+          hit.scrollIntoView({ block: "center", inline: "center" });
+          hit.click();
+          return JSON.stringify({
+            clicked: true,
+            tag: hit.tagName.toLowerCase(),
+            text: norm(hit.innerText || hit.value || hit.textContent).slice(0, 80)
+          });
         })()
         """
     }
