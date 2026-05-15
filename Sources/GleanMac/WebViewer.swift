@@ -62,13 +62,16 @@ struct WebViewer: NSViewRepresentable {
             decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
         ) {
             // Wiley's "PDF" button on article pages routes to /doi/pdf/<doi>,
-            // which redirects to the /doi/epdf/<doi> ReadCube wrapper. ReadCube
-            // renders the PDF in JS without ever returning application/pdf, so
-            // the navigation-response download path never fires and the user
-            // can't retrieve the file. /doi/pdfdirect/<doi> returns the raw
-            // PDF and is the supported "force download" pattern. Rewrite both
-            // intermediate forms to pdfdirect before WebKit follows them.
-            if let url = navigationAction.request.url,
+            // which redirects to the /doi/epdf/<doi> ReadCube wrapper.
+            // ReadCube renders the PDF in JS without ever returning
+            // application/pdf, so the navigation-response download path never
+            // fires and the user can't retrieve the file. /doi/pdfdirect/<doi>
+            // returns the raw PDF and is the supported "force download"
+            // pattern. Rewrite those URLs only for user link clicks so
+            // programmatic navigations (driver scripts, introspection) can
+            // still land on /doi/epdf/ to redeem an Article Select token.
+            if navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
                let rewritten = WebPDFDownloadPolicy.rewriteForDirectPDF(url),
                rewritten != url {
                 decisionHandler(.cancel)

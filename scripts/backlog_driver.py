@@ -84,11 +84,16 @@ def attempt(doi, before_count, *, use_tokens):
     if host.endswith(WILEY_SUFFIX):
         pdf_url = f"https://{host}/doi/pdfdirect/{doi}"
         if use_tokens:
-            # Walk through Article Select Tokens: click "Use Token" on the
-            # article page (sets the per-article cookie), let the redirect
-            # settle, then ask for pdfdirect.
+            # Article Select Tokens flow: visit /doi/epdf/<doi> directly
+            # (programmatic navigations bypass the WKNavigationDelegate's
+            # epdf -> pdfdirect rewrite, so we actually land on the Token
+            # Access prompt page), click "Use Token" to spend one library
+            # token, wait for the cookie to be set, then ask for pdfdirect
+            # which now serves application/pdf.
+            navigate(f"https://{host}/doi/epdf/{doi}")
+            time.sleep(3)
             click_token()
-            time.sleep(3.5)
+            time.sleep(4)
             navigate(pdf_url)
             return wait_for_count_drop(before_count, time.time() + TOKEN_WAIT)
         navigate(pdf_url)
