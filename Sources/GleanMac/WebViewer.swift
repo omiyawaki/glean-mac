@@ -30,9 +30,11 @@ struct WebViewer: NSViewRepresentable {
         view.allowsBackForwardNavigationGestures = true
         view.allowsMagnification = true
         view.customUserAgent = Self.safariUserAgent
-        #if DEBUG
+        // Register web.* actions on every build, not just DEBUG. The
+        // BacklogAutoDriver calls these in release builds too; the
+        // DEBUG-only HTTP server just happens to be one of several
+        // possible in-process callers.
         registerIntrospection(for: view)
-        #endif
         return view
     }
 
@@ -177,7 +179,6 @@ struct WebViewer: NSViewRepresentable {
         }
     }
 
-    #if DEBUG
     @MainActor
     private func registerIntrospection(for webView: WKWebView) {
         let registry = IntrospectionRegistry.shared
@@ -400,5 +401,4 @@ struct WebViewer: NSViewRepresentable {
         })()
         """
     }
-    #endif
 }

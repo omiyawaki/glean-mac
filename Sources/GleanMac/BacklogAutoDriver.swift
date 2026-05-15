@@ -1,0 +1,107 @@
+import Foundation
+
+/// Drives the WebView through each backlog entry automatically while the
+/// app is running. Companion to the home-side `pdf_backlog_server`
+/// backfill worker — the home worker handles cases headless Chromium
+/// can fetch (open-access publisher direct + Unpaywall/OpenAlex/
+/// EuropePMC publishedVersion fallbacks); this in-app driver covers
+/// the cases that fail in headless because of Cloudflare bot
+/// protection, Token Access redemption, or cookie-walled consent —
+/// all of which the WKWebView passes naturally with its persistent
+/// data store (cookies + Use Token cache survive across selections
+/// and app launches).
+///
+/// Operates by invoking the same IntrospectionRegistry actions the
+/// driver script does:
+///   - `backlog.selectByID` → loads the article URL into the WebView
+///   - `web.clickConsent`   → dismisses cookie / human-verification banners
+///   - `web.clickPDFLink`   → triggers a publisher PDF navigation
+///   - `web.clickToken`     → redeems an Article Select token if offered
+///
+/// Per-entry sequence is deliberately conservative (sleep budgets chosen
+/// to absorb slow Wiley redirects on Tailscale RTTs); each entry takes
+/// ~30 s in the worst case. Entries attempted once are remembered in an
+/// in-memory `attemptedThisSession` set and not retried until the app
+/// restarts — the home backend's own retry loop covers the longer
+/// cooldown.
+@MainActor
+@Observable
+final class BacklogAutoDriver {
+    private var attemptedThisSession: Set<String> = []
+    private var loopTask: Task<Void, Never>?
+    private weak var backlogStore: BacklogStore?
+    private var sidebarSelectionProvider: (() -> SidebarItem?)?
+
+    /// Begin the background drive loop. Idempotent; calling twice
+    /// keeps a single loop running.
+    func start(
+        backlogStore: BacklogStore,
+        sidebarSelection: @escaping () -> SidebarItem?
+    ) {
+        if loopTask != nil { return }
+        self.backlogStore = backlogStore
+        self.sidebarSelectionProvider = sidebarSelection
+        loopTask = Task { [weak self] in await self?.loop() }
+    }
+
+    private func loop() async {
+        // Give the rest of the app a few seconds to settle on launch:
+        // the WebView's WKWebView isn't materialized until BacklogDetailView
+        // appears, so any action we fire before that 404s. Sleeping here
+        // also lets the initial backlog.load() complete.
+        try? await Task.sleep(for: .seconds(6))
+
+        while !Task.isCancelled {
+            await tickOnce()
+            try? await Task.sleep(for: .seconds(5))
+        }
+    }
+
+    private func tickOnce() async {
+        // Only drive when the user is on the Backlog sidebar item.
+        // Otherwise BacklogDetailView isn't laid out, the WebView is
+        // gone, and the web.* actions aren't registered — calls would
+        // be no-ops. We also don't want to yank the sidebar selection
+        // out from under the user while they're on Library or Review.
+        guard let sidebar = sidebarSelectionProvider, sidebar() == .backlog
+        else { return }
+
+        guard let store = backlogStore,
+              let entry = nextEntry(in: store)
+        else { return }
+
+        attemptedThisSession.insert(entry.id)
+        await attempt(entry)
+    }
+
+    private func nextEntry(in store: BacklogStore) -> BacklogEntry? {
+        store.entries.first { entry in
+            !attemptedThisSession.contains(entry.id) && !entry.doi.isEmpty
+        }
+    }
+
+    private func attempt(_ entry: BacklogEntry) async {
+        // Fire each registry action without awaiting it: evaluateJavaScript
+        // is awaited inside the action's closure, and during a page
+        // navigation that await can stretch out longer than we'd like
+        // (sometimes never returns until the new page loads). We just
+        // want to enqueue the JS evaluation and rely on the wall-clock
+        // sleep budgets to pace the flow.
+        let registry = IntrospectionRegistry.shared
+        Task { _ = await registry.runAction(id: "backlog.selectByID",
+                                            payload: ["id": entry.id]) }
+        // Page settle: DOI redirect + initial render. The WebViewer's
+        // didFinish handler fires its Wiley pdfdirect auto-redirect in
+        // this window for matching URLs.
+        try? await Task.sleep(for: .seconds(5))
+
+        Task { _ = await registry.runAction(id: "web.clickConsent") }
+        try? await Task.sleep(for: .seconds(1))
+
+        Task { _ = await registry.runAction(id: "web.clickPDFLink") }
+        try? await Task.sleep(for: .seconds(4))
+
+        Task { _ = await registry.runAction(id: "web.clickToken") }
+        try? await Task.sleep(for: .seconds(15))
+    }
+}

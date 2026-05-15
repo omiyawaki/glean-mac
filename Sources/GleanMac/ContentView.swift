@@ -44,6 +44,7 @@ struct ContentView: View {
     @State private var libraryDetailStore = LibraryDetailStore()
     @State private var actionQueue = ActionQueueStore()
     @State private var eventStream: EventStream?
+    @State private var autoDriver = BacklogAutoDriver()
 
     private static let eventsURL = URL(
         string: "http://home.tail5169ee.ts.net:8765/events"
@@ -97,13 +98,22 @@ struct ContentView: View {
             stream.start()
             eventStream = stream
 
-            #if DEBUG
             registerIntrospection()
-            #endif
+            // Start the in-app auto-driver. While the user is on the
+            // Backlog sidebar tab, this loops through DOI-bearing entries
+            // and drives them through the same WebView pipeline the
+            // backlog_driver.py script does — no manual click required.
+            // Complements the home-side backfill worker (which handles
+            // headless-Chromium-friendly cases) by covering the
+            // Cloudflare / Token / cookie-gated cases that the WebView's
+            // persistent cookie store has already cleared.
+            autoDriver.start(
+                backlogStore: backlogStore,
+                sidebarSelection: { selection }
+            )
         }
     }
 
-    #if DEBUG
     private func registerIntrospection() {
         let r = IntrospectionRegistry.shared
 
@@ -179,7 +189,6 @@ struct ContentView: View {
             }
         }
     }
-    #endif
 
     @ViewBuilder
     private var sidebar: some View {
