@@ -16,6 +16,31 @@ enum WebPDFDownloadPolicy {
         return url?.pathExtension.lowercased() == "pdf"
     }
 
+    /// JavaScript that returns `true` if the current page is showing an
+    /// Article Select Tokens "Use Token" affordance. Matches the same button
+    /// the `web.clickToken` introspection action targets so the two stay in
+    /// sync. Used by WebViewer's didFinish handler to decide whether to
+    /// auto-redirect a Wiley /doi/epdf/ page to /doi/pdfdirect/ (no token
+    /// available -> just download) or leave it alone so the user/driver can
+    /// redeem a token first.
+    static let hasUseTokenJS = """
+    (() => {
+      const visible = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+      const norm = v => (v || "").replace(/\\s+/g, " ").trim();
+      const candidates = Array.from(document.querySelectorAll(
+        'button, a, input[type="submit"], input[type="button"], [role="button"]'
+      ));
+      return candidates.some(el => {
+        if (!visible(el)) return false;
+        const text = norm([
+          el.innerText, el.value, el.textContent,
+          el.getAttribute("aria-label"), el.getAttribute("title")
+        ].filter(Boolean).join(" ")).toLowerCase();
+        return text === "use token" || /^use token\\b/.test(text);
+      });
+    })()
+    """
+
     /// Rewrite Wiley `/doi/pdf/...` or `/doi/epdf/...` URLs to
     /// `/doi/pdfdirect/...`. The pdfdirect endpoint returns application/pdf
     /// directly, so the WebView's response-download path can take over.

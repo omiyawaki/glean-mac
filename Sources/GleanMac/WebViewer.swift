@@ -61,28 +61,37 @@ struct WebViewer: NSViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
         ) {
-            // Wiley's "PDF" button on article pages routes to /doi/pdf/<doi>,
-            // which redirects to the /doi/epdf/<doi> ReadCube wrapper.
-            // ReadCube renders the PDF in JS without ever returning
-            // application/pdf, so the navigation-response download path never
-            // fires and the user can't retrieve the file. /doi/pdfdirect/<doi>
-            // returns the raw PDF and is the supported "force download"
-            // pattern. Rewrite those URLs only for user link clicks so
-            // programmatic navigations (driver scripts, introspection) can
-            // still land on /doi/epdf/ to redeem an Article Select token.
-            if navigationAction.navigationType == .linkActivated,
-               let url = navigationAction.request.url,
-               let rewritten = WebPDFDownloadPolicy.rewriteForDirectPDF(url),
-               rewritten != url {
-                decisionHandler(.cancel)
-                webView.load(URLRequest(url: rewritten))
-                return
-            }
             if navigationAction.shouldPerformDownload {
                 decisionHandler(.download)
             } else {
                 decisionHandler(.allow)
             }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // Wiley's "PDF" button routes to /doi/pdf/<doi> -> /doi/epdf/<doi>
+            // (the ReadCube wrapper). ReadCube renders the PDF inside the page
+            // via JS, never returning application/pdf, so the download
+            // delegate never fires. After the page settles, inspect its
+            // contents: if it's offering an Article Select "Use Token"
+            // banner, leave it alone so the user (or the driver) can spend a
+            // token first; if the page has already rendered ReadCube (open
+            // access or a token already redeemed), force the WebView over to
+            // /doi/pdfdirect/<doi>, which returns the raw PDF and lets the
+            // existing download -> /attach pipeline finish the job.
+            guard let url = webView.url,
+                  WebPDFDownloadPolicy.rewriteForDirectPDF(url) != nil
+            else { return }
+            webView.evaluateJavaScript(WebPDFDownloadPolicy.hasUseTokenJS)
+                { [weak webView] result, _ in
+                    let hasToken = (result as? Bool) ?? false
+                    guard !hasToken,
+                          let url = webView?.url,
+                          let pdfDirect = WebPDFDownloadPolicy.rewriteForDirectPDF(url),
+                          pdfDirect != url
+                    else { return }
+                    webView?.load(URLRequest(url: pdfDirect))
+                }
         }
 
         func webView(
