@@ -90,18 +90,26 @@ final class BacklogAutoDriver {
         let registry = IntrospectionRegistry.shared
         Task { _ = await registry.runAction(id: "backlog.selectByID",
                                             payload: ["id": entry.id]) }
-        // Page settle: DOI redirect + initial render. The WebViewer's
-        // didFinish handler fires its Wiley pdfdirect auto-redirect in
-        // this window for matching URLs.
-        try? await Task.sleep(for: .seconds(5))
+        // Page settle: 5 s is enough for direct loads but not for the
+        // doi.org redirect chain (doi.org -> publisher landing ->
+        // Cloudflare check -> final article page), which on AGU
+        // routinely takes 8-10 s. Empirically observed: with 5 s here
+        // click_pdf fires before the article page has rendered any
+        // <a href="/doi/pdf/...">, so the heuristic finds no match and
+        // the entry is skipped. 10 s lets the page settle reliably.
+        try? await Task.sleep(for: .seconds(10))
 
         Task { _ = await registry.runAction(id: "web.clickConsent") }
-        try? await Task.sleep(for: .seconds(1))
+        try? await Task.sleep(for: .seconds(2))
 
         Task { _ = await registry.runAction(id: "web.clickPDFLink") }
-        try? await Task.sleep(for: .seconds(4))
+        // After click_pdf the WebView navigates to /doi/pdf/<doi>,
+        // didFinish fires, the pdfdirect auto-redirect kicks in, the
+        // response is application/pdf, the download triggers, /attach
+        // is POSTed. That chain takes 6-10 s on Wiley AGU over Tailscale.
+        try? await Task.sleep(for: .seconds(10))
 
         Task { _ = await registry.runAction(id: "web.clickToken") }
-        try? await Task.sleep(for: .seconds(15))
+        try? await Task.sleep(for: .seconds(12))
     }
 }
