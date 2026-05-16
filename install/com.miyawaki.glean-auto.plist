@@ -28,9 +28,22 @@
 <dict>
     <key>Label</key>
     <string>com.miyawaki.glean-auto</string>
+    <!-- Use /usr/bin/open with --args so the app launches through
+         LaunchServices and gets a proper Aqua activation context.
+         Direct binary execution (/.../Contents/MacOS/GleanMac
+         --background) populates port 17317 and runs the auto-driver
+         locally but, when launched from a LaunchAgent on a different
+         machine, doesn't trigger SwiftUI's initial window creation —
+         ContentView never lays out, .task never fires, and the
+         IntrospectionRegistry stays empty. `open --args` routes
+         through LaunchServices which handles the activation handshake
+         correctly. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/miyawaki/Applications/Glean.app/Contents/MacOS/GleanMac</string>
+        <string>/usr/bin/open</string>
+        <string>-W</string>
+        <string>/Users/miyawaki/Applications/Glean.app</string>
+        <string>--args</string>
         <string>--background</string>
     </array>
     <key>RunAtLoad</key>
