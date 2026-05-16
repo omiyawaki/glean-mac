@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LaunchAgent for Glean.app's background auto-driver.
+
+  Drop into ~/Library/LaunchAgents/ on the home machine, then load with:
+
+    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.miyawaki.glean-auto.plist
+
+  Or one-shot via the install script:
+
+    ./install/install-glean-auto.sh
+
+  The LaunchAgent runs /Applications/Glean.app/Contents/MacOS/GleanMac with
+  --background. In that mode the app:
+    * Sets NSApp activation policy to .accessory (no Dock icon, no menubar)
+    * Hides every WindowGroup-spawned window after onAppear
+    * Default-enables BacklogAutoDriver (no UserDefaults read needed)
+    * Drives the backlog through the same WKWebView + Dark Reader pipeline
+      the user-facing app uses, but without grabbing focus from any
+      reading you do on the user-facing machine.
+
+  RunAtLoad starts the driver as soon as the agent is bootstrapped (and
+  on subsequent logins). KeepAlive restarts it if it crashes; ThrottleInterval
+  caps the restart loop so a recurring crash doesn't spin.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.miyawaki.glean-auto</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/miyawaki/Applications/Glean.app/Contents/MacOS/GleanMac</string>
+        <string>--background</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/miyawaki/Library/Logs/glean-auto.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/miyawaki/Library/Logs/glean-auto.err.log</string>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+</dict>
+</plist>

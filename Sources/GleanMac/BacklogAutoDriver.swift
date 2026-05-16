@@ -33,15 +33,31 @@ final class BacklogAutoDriver {
     private var sidebarSelectionProvider: (() -> SidebarItem?)?
 
     /// Begin the background drive loop. Idempotent; calling twice
-    /// keeps a single loop running.
+    /// keeps a single loop running. Returns immediately (without
+    /// starting anything) when the user has opted out.
     func start(
         backlogStore: BacklogStore,
         sidebarSelection: @escaping () -> SidebarItem?
     ) {
         if loopTask != nil { return }
+        guard Self.isEnabled else { return }
         self.backlogStore = backlogStore
         self.sidebarSelectionProvider = sidebarSelection
         loopTask = Task { [weak self] in await self?.loop() }
+    }
+
+    /// Two-step gate:
+    ///   * `--background` (LaunchAgent invocation on home) → always on.
+    ///   * Otherwise → opt-in via the `BacklogAutoDriverEnabled` user
+    ///     default. Default false in interactive launches so a
+    ///     user-facing Glean.app on someone's main Mac doesn't yank
+    ///     the WebView's selection while they're reading.
+    ///
+    /// To opt in on an interactive machine:
+    ///   `defaults write com.miyawaki.glean-mac BacklogAutoDriverEnabled -bool true`.
+    static var isEnabled: Bool {
+        if LaunchMode.isBackground { return true }
+        return UserDefaults.standard.bool(forKey: "BacklogAutoDriverEnabled")
     }
 
     private func loop() async {
@@ -58,13 +74,17 @@ final class BacklogAutoDriver {
     }
 
     private func tickOnce() async {
-        // Only drive when the user is on the Backlog sidebar item.
-        // Otherwise BacklogDetailView isn't laid out, the WebView is
-        // gone, and the web.* actions aren't registered — calls would
-        // be no-ops. We also don't want to yank the sidebar selection
-        // out from under the user while they're on Library or Review.
-        guard let sidebar = sidebarSelectionProvider, sidebar() == .backlog
-        else { return }
+        // In interactive mode, only drive when the user is on the
+        // Backlog sidebar item — BacklogDetailView is the thing that
+        // materializes the WebView, and we shouldn't yank the
+        // sidebar selection out from under the user while they're on
+        // Library or Review. In background mode the window is hidden
+        // and there's no user; tick every cycle.
+        if !LaunchMode.isBackground {
+            guard let sidebar = sidebarSelectionProvider,
+                  sidebar() == .backlog
+            else { return }
+        }
 
         guard let store = backlogStore,
               let entry = nextEntry(in: store)

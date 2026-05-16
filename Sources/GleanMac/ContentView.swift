@@ -1,3 +1,4 @@
+import AppKit
 import AppleAppDesignSystem
 import LocalAppUpdateKit
 import SwiftUI
@@ -99,6 +100,7 @@ struct ContentView: View {
             eventStream = stream
 
             registerIntrospection()
+            applyBackgroundLaunchModeIfNeeded()
             // Start the in-app auto-driver. While the user is on the
             // Backlog sidebar tab, this loops through DOI-bearing entries
             // and drives them through the same WebView pipeline the
@@ -112,6 +114,27 @@ struct ContentView: View {
                 sidebarSelection: { selection }
             )
         }
+    }
+
+    /// If the app was launched with --background, demote the process to
+    /// LSUIElement (no Dock icon, no menubar) and shove the initial
+    /// SwiftUI window offscreen so WKWebView still has a backing view
+    /// hierarchy but no pixels reach the user. Designed for the
+    /// launchd-driven home-machine instance; the user-facing build
+    /// (no flag) takes the early-return.
+    ///
+    /// Doing this inside the existing .task — instead of via .onAppear
+    /// or NSApplicationDelegateAdaptor — avoids the SwiftUI lifecycle
+    /// issue where either of those modifiers prevents ContentView's
+    /// own .task from establishing its async context. .task here is
+    /// the one place where we know the view has finished its first
+    /// real layout pass.
+    private func applyBackgroundLaunchModeIfNeeded() {
+        guard LaunchMode.isBackground else { return }
+        for window in NSApp.windows {
+            window.setFrameOrigin(NSPoint(x: -32000, y: -32000))
+        }
+        NSApplication.shared.setActivationPolicy(.accessory)
     }
 
     private func registerIntrospection() {
