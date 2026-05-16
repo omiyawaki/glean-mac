@@ -25,7 +25,7 @@ cause.
 import argparse, json, sys, time, urllib.request, urllib.parse
 
 INTROSPECTION = "http://127.0.0.1:17317"
-BACKEND = "http://home.tail5169ee.ts.net:8765"
+BACKEND = "http://work.tail5169ee.ts.net:8765"
 WILEY_SUFFIX = "onlinelibrary.wiley.com"
 
 SHORT_WAIT = 6   # paywalled / unsupported publishers: bail fast

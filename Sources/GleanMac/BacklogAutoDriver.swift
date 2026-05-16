@@ -22,7 +22,7 @@ import Foundation
 /// to absorb slow Wiley redirects on Tailscale RTTs); each entry takes
 /// ~30 s in the worst case. Entries attempted once are remembered in an
 /// in-memory `attemptedThisSession` set and not retried until the app
-/// restarts — the home backend's own retry loop covers the longer
+/// restarts. The work backend's own retry loop covers the longer
 /// cooldown.
 @MainActor
 @Observable

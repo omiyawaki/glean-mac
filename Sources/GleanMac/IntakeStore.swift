@@ -115,8 +115,8 @@ where Entry.ID: Hashable {
 
 @MainActor
 enum Stores {
-    private static let intakeBase = URL(string: "http://home.tail5169ee.ts.net:8765")!
-    private static let libraryBase = URL(string: "http://home.tail5169ee.ts.net:8766")!
+    private static let intakeBase = URL(string: "http://work.tail5169ee.ts.net:8765")!
+    private static let libraryBase = URL(string: "http://work.tail5169ee.ts.net:8766")!
 
     static func backlog() -> IntakeStore<BacklogEntry, BacklogResponse> {
         IntakeStore(

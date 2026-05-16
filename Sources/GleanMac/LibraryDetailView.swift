@@ -9,7 +9,7 @@ final class LibraryDetailStore {
     var error: String?
     var loadedCitekey: String?
 
-    private let baseURL = URL(string: "http://home.tail5169ee.ts.net:8766")!
+    private let baseURL = URL(string: "http://work.tail5169ee.ts.net:8766")!
 
     func load(citekey: String?) async {
         guard let citekey else {

@@ -1,8 +1,11 @@
 #!/bin/bash
 # Install the Glean background auto-driver LaunchAgent on the current
-# user. Run on home (the always-on Mac); the user-facing Macs should
-# NOT install this -- their interactive Glean.app already covers the
-# reading workflow.
+# user. Run on the always-on backend host; the user-facing Macs should
+# NOT install this since their interactive Glean.app already covers the
+# reading workflow. As of the work migration the canonical backend is
+# work.tail5169ee.ts.net, but the auto-driver itself is currently still
+# pinned to home because LSOpen enforces single-instance per bundle ID
+# and work runs a foreground Glean.app interactively.
 #
 # Idempotent: re-run to update the plist or reload the agent.
 set -euo pipefail
