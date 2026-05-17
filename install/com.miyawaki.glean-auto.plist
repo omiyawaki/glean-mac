@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  LaunchAgent for Glean.app's background auto-driver.
+  LaunchAgent for Glean's background auto-driver.
 
-  Drop into ~/Library/LaunchAgents/ on the home machine, then load with:
+  Drop into ~/Library/LaunchAgents/ on the backend machine, then load with:
 
     launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.miyawaki.glean-auto.plist
 
@@ -10,11 +10,20 @@
 
     ./install/install-glean-auto.sh
 
-  The LaunchAgent runs /Applications/Glean.app/Contents/MacOS/GleanMac with
-  --background. In that mode the app:
+  Targets the sibling bundle at ~/Applications/Glean Headless.app, which
+  is built by `./build-app.sh --headless` and carries
+  CFBundleIdentifier=com.miyawaki.glean-mac.headless. The distinct bundle
+  ID is what lets it coexist with the foreground com.miyawaki.glean-mac
+  on the same Mac. LSOpen treats them as separate apps; otherwise it
+  would activate the existing foreground instance instead of spawning a
+  new headless one.
+
+  In --background mode the app:
     * Sets NSApp activation policy to .accessory (no Dock icon, no menubar)
     * Hides every WindowGroup-spawned window after onAppear
     * Default-enables BacklogAutoDriver (no UserDefaults read needed)
+    * Skips IntrospectionServer (would otherwise contend for port 17317
+      with the foreground instance)
     * Drives the backlog through the same WKWebView + Dark Reader pipeline
       the user-facing app uses, but without grabbing focus from any
       reading you do on the user-facing machine.
@@ -42,7 +51,7 @@
     <array>
         <string>/usr/bin/open</string>
         <string>-W</string>
-        <string>/Users/miyawaki/Applications/Glean.app</string>
+        <string>/Users/miyawaki/Applications/Glean Headless.app</string>
         <string>--args</string>
         <string>--background</string>
     </array>
