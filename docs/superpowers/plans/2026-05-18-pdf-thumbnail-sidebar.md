@@ -1,6 +1,6 @@
 # PDF Thumbnail Sidebar Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development for the recommended path. Use superpowers:executing-plans for inline execution. Steps use checkbox syntax for tracking.
 
 **Goal:** Add a Preview-like, right-side PDF page thumbnail sidebar that is visible by default, toggleable, draggable, click-navigable, and matched to PDF dark mode.
 
