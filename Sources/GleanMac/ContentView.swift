@@ -37,6 +37,7 @@ struct ContentView: View {
     @State private var librarySelection: String?
     @State private var libraryQuery = ""
     @State private var inspectorPresented = false
+    @State private var didApplyLaunchSelection = false
     @State private var mountedSidebarItems = MountedSidebarItems(initial: .backlog)
     @State private var now = Date()
 
@@ -99,6 +100,13 @@ struct ContentView: View {
             let review = reviewStore
             let author = authorStore
             let library = libraryStore
+            registerIntrospection()
+            applyBackgroundLaunchModeIfNeeded()
+            async let initialBacklog: Void = backlog.load(silent: true)
+            async let initialReview: Void = review.load(silent: true)
+            async let initialAuthor: Void = author.load(silent: true)
+            _ = await (initialBacklog, initialReview, initialAuthor)
+            applyLaunchSelectionIfNeeded()
             let stream = EventStream(url: Self.eventsURL) { event in
                 switch event {
                 case "intake-changed":
@@ -116,8 +124,6 @@ struct ContentView: View {
             stream.start()
             eventStream = stream
 
-            registerIntrospection()
-            applyBackgroundLaunchModeIfNeeded()
             // Start the in-app auto-driver. While the user is on the
             // Backlog sidebar tab, this loops through DOI-bearing entries
             // and drives them through the same WebView pipeline the
@@ -387,6 +393,24 @@ struct ContentView: View {
 
     private func shouldMount(_ item: SidebarItem) -> Bool {
         mountedSidebarItems.contains(item) || selection == item
+    }
+
+    private func applyLaunchSelectionIfNeeded() {
+        guard !didApplyLaunchSelection, selection == .backlog else { return }
+        let preferredItem = SidebarLaunchSelection.preferredItem(
+            backlog: loadState(backlogStore),
+            review: loadState(reviewStore),
+            authors: loadState(authorStore)
+        )
+        didApplyLaunchSelection = true
+        selection = preferredItem
+        mountedSidebarItems.select(preferredItem)
+    }
+
+    private func loadState<Entry, Response>(
+        _ store: IntakeStore<Entry, Response>
+    ) -> SidebarLaunchSelection.LoadState {
+        store.hasLoadedOnce ? .loaded(count: store.count) : .notLoaded
     }
 
     @ViewBuilder
