@@ -27,7 +27,7 @@ import Foundation
 @MainActor
 @Observable
 final class BacklogAutoDriver {
-    private var attemptedThisSession: Set<String> = []
+    private var attemptLedger = BacklogAutoAttemptLedger(cooldown: 30 * 60)
     private var loopTask: Task<Void, Never>?
     private weak var backlogStore: BacklogStore?
     private var sidebarSelectionProvider: (() -> SidebarItem?)?
@@ -86,17 +86,19 @@ final class BacklogAutoDriver {
             else { return }
         }
 
+        let now = Date()
         guard let store = backlogStore,
-              let entry = nextEntry(in: store)
+              let entry = nextEntry(in: store, now: now)
         else { return }
 
-        attemptedThisSession.insert(entry.id)
+        attemptLedger.markAttempted(entryID: entry.id, at: now)
         await attempt(entry)
     }
 
-    private func nextEntry(in store: BacklogStore) -> BacklogEntry? {
+    private func nextEntry(in store: BacklogStore, now: Date) -> BacklogEntry? {
         store.entries.first { entry in
-            !attemptedThisSession.contains(entry.id) && !entry.doi.isEmpty
+            !entry.doi.isEmpty &&
+            attemptLedger.shouldAttempt(entryID: entry.id, now: now)
         }
     }
 
@@ -131,5 +133,25 @@ final class BacklogAutoDriver {
 
         Task { _ = await registry.runAction(id: "web.clickToken") }
         try? await Task.sleep(for: .seconds(12))
+    }
+}
+
+struct BacklogAutoAttemptLedger {
+    let cooldown: TimeInterval
+    private var attemptedAtByEntryID: [String: Date] = [:]
+
+    init(cooldown: TimeInterval) {
+        self.cooldown = cooldown
+    }
+
+    func shouldAttempt(entryID: String, now: Date) -> Bool {
+        guard let attemptedAt = attemptedAtByEntryID[entryID] else {
+            return true
+        }
+        return now.timeIntervalSince(attemptedAt) >= cooldown
+    }
+
+    mutating func markAttempted(entryID: String, at date: Date) {
+        attemptedAtByEntryID[entryID] = date
     }
 }
