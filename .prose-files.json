@@ -4,6 +4,10 @@
     ".build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt": {
       "audience": "internal",
       "description": "Generated SwiftPM compiler-version marker used by local builds. This is internal build metadata, not prose for external readers."
+    },
+    "docs/superpowers/plans/2026-06-21-fix-maybe-review-reappearing.md": {
+      "audience": "internal",
+      "description": "Implementation plan for fixing Maybe Review rows that can reappear after Add or Skip decisions."
     }
   }
 }
