@@ -4,8 +4,8 @@
 
 The observed symptom is that rows in the Maybe Review list can disappear
 immediately after Add or Skip, then reappear on a later refresh. The current
-state is not a permanently polluted queue: the live backend queue has 25
-entries and none has an exact or canonical DOI match in `decisions.jsonl`.
+state is not a permanently polluted queue. The live backend queue has 25
+entries, and none has an exact or canonical DOI match in `decisions.jsonl`.
 The failure appears to be a contract and timing gap across the Mac app, the
 web proxy, and the paper-intake backend.
 
@@ -29,11 +29,10 @@ web proxy, and the paper-intake backend.
 - Those decisions are present in `decisions.jsonl` with `source` values
   `webui-add` and `webui-skip`, and those DOIs are no longer in the current
   review queue.
-- The current server log records only HTTP status lines for review actions,
-  not the response fields that matter: `removed_from_queue`,
-  `decision_logged`, operation id, or terminal status. That prevents direct
-  forensic proof of whether a specific POST returned `ok: true` while failing
-  to retire the row.
+- The current server log records only HTTP status lines for review actions.
+  It does not record `removed_from_queue`, `decision_logged`, operation id, or
+  terminal status. That prevents direct forensic proof of whether a specific
+  POST returned `ok: true` while failing to retire the row.
 - The log excerpt around the main-machine decisions does not show
   corresponding `GET /api/review-queue` requests from `100.70.211.24`
   immediately after the POSTs.
@@ -43,21 +42,21 @@ web proxy, and the paper-intake backend.
 
 ## Prior Fixes
 
-- Backend: paper-intake commit `a59f65e` (`fix: reconcile maybe review queue`,
-  2026-05-17) added `review_queue.reconcile()` and runs it before serving
+- Paper-intake commit `a59f65e`, `fix: reconcile maybe review queue` from
+  2026-05-17, added `review_queue.reconcile()` and runs it before serving
   `/api/review-queue`. It removes entries whose DOI is already in the Glean
   library, already in `decisions.jsonl`, or duplicated in the queue.
-- Operation sync: paper-intake commit `eb33455` (`add operation id sync
-  contract`, 2026-05-18) added `X-Glean-Operation-ID` ack/replay support.
-- Mac offline sync: glean-mac commit `6528026` (`queue intake operations
-  offline`, 2026-05-18) changed Maybe Review actions to enqueue pending
-  operations and sync them.
-- Mac sync hardening: glean-mac commit `f43d6aa` (`Harden pending review-add
-  sync`, 2026-05-19) extended add timeouts and requeues stale running ops.
-- Mac UI race fix: glean-mac commit `8227add` (`fix: prevent reappearance
-  flash and stuck-hidden rows in Maybe Review / Author Proposals`,
-  2026-05-28) added optimistic-removal filtering, a post-mutation load, and
-  error-path release/reload.
+- Paper-intake commit `eb33455`, `add operation id sync contract` from
+  2026-05-18, added `X-Glean-Operation-ID` ack/replay support.
+- Glean-mac commit `6528026`, `queue intake operations offline` from
+  2026-05-18, changed Maybe Review actions to enqueue pending operations and
+  sync them.
+- Glean-mac commit `f43d6aa`, `Harden pending review-add sync` from
+  2026-05-19, extended add timeouts and requeues stale running ops.
+- Glean-mac commit `8227add`, `fix: prevent reappearance flash and stuck-hidden
+  rows in Maybe Review / Author Proposals` from 2026-05-28, added
+  optimistic-removal filtering, a post-mutation load, and error-path
+  release/reload.
 
 ## Why The Previous Fix Was Not Broad Enough
 
@@ -68,26 +67,24 @@ did not make the backend decision action itself authoritative, and it assumed
 
 There are three uncovered cases:
 
-1. Backend accepts weak success:
-   `pdf_backlog_server.py` returns HTTP 200 and `ok: true` for review Add/Skip
-   even when `removed_from_queue` is false. `IntakeActions.post()` only checks
-   HTTP status and a false `ok`; it ignores `removed_from_queue` and
-   `decision_logged`.
+1. The backend accepts weak success. `pdf_backlog_server.py` returns HTTP 200
+   and `ok: true` for review Add/Skip even when `removed_from_queue` is false.
+   `IntakeActions.post()` only checks HTTP status and a false `ok`; it ignores
+   `removed_from_queue` and `decision_logged`.
 
-2. Mac action can release too early:
-   `PendingOperationSyncWorker.syncPending()` returns immediately when another
-   sync is already running, setting `needsFollowUpSync` for later. A
-   `MaybeReviewView` action can therefore enqueue its operation, call
-   `syncPendingOperations()`, reload too early, then call
-   `releaseOptimisticRemoval(id:)` without a backend-confirmed removal.
+2. The Mac action can release too early. `PendingOperationSyncWorker.syncPending()`
+   returns immediately when another sync is already running, setting
+   `needsFollowUpSync` for later. A `MaybeReviewView` action can therefore
+   enqueue its operation, call `syncPendingOperations()`, reload too early, then
+   call `releaseOptimisticRemoval(id:)` without a backend-confirmed removal.
    `IntakeStore.load()` can also return immediately when another load is in
    flight.
 
-3. Ingestion can re-add after a decision:
-   `routing.route_maybe()` blindly appends to `review_queue.md`. The read-time
-   reconcile cleans many stale rows, but it does not prevent a subsequent poll
-   from appending a DOI that was already decided or is already in the library.
-   DOI normalization is also only `strip().lower()` in the queue utilities.
+3. Ingestion can re-add after a decision. `routing.route_maybe()` blindly
+   appends to `review_queue.md`. The read-time reconcile cleans many stale
+   rows, but it does not prevent a subsequent poll from appending a DOI that
+   was already decided or is already in the library. DOI normalization is also
+   only `strip().lower()` in the queue utilities.
 
 ## Implementation Plan
 
@@ -177,7 +174,7 @@ There are three uncovered cases:
   - `swift test`
 - Live non-focus checks:
   - Query `main` Glean state through `http://127.0.0.1:17317/state`.
-  - Use temporary synthetic review entries on the backend rather than real
+  - Use temporary synthetic review entries on the backend rather than production
     papers. Exercise rapid Add/Skip from the app or introspection actions if
     available.
   - Confirm the backend logs a terminal review-action status for each click.
