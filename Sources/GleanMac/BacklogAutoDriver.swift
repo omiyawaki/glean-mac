@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Drives the WebView through each backlog entry automatically while the
@@ -56,8 +57,21 @@ final class BacklogAutoDriver {
     /// To opt in on an interactive machine:
     ///   `defaults write com.miyawaki.glean-mac BacklogAutoDriverEnabled -bool true`.
     static var isEnabled: Bool {
-        if LaunchMode.isBackground { return true }
-        return UserDefaults.standard.bool(forKey: "BacklogAutoDriverEnabled")
+        isEnabled(
+            isBackground: LaunchMode.isBackground,
+            userDefaultEnabled: UserDefaults.standard.bool(forKey: "BacklogAutoDriverEnabled"),
+            headlessSiblingIsRunning: GleanHeadlessSibling.isRunning
+        )
+    }
+
+    nonisolated static func isEnabled(
+        isBackground: Bool,
+        userDefaultEnabled: Bool,
+        headlessSiblingIsRunning: Bool
+    ) -> Bool {
+        if isBackground { return true }
+        if headlessSiblingIsRunning { return false }
+        return userDefaultEnabled
     }
 
     private func loop() async {
@@ -133,6 +147,16 @@ final class BacklogAutoDriver {
 
         Task { _ = await registry.runAction(id: "web.clickToken") }
         try? await Task.sleep(for: .seconds(12))
+    }
+}
+
+enum GleanHeadlessSibling {
+    static let bundleIdentifier = "com.miyawaki.glean-mac.headless"
+
+    static var isRunning: Bool {
+        !NSRunningApplication
+            .runningApplications(withBundleIdentifier: bundleIdentifier)
+            .isEmpty
     }
 }
 

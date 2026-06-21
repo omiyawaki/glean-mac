@@ -20,5 +20,28 @@ final class BacklogAutoAttemptLedgerTests: XCTestCase {
                                  now: firstAttempt.addingTimeInterval(30 * 60))
         )
     }
-}
 
+    func testInteractiveAutoDriverStandsDownWhenHeadlessSiblingIsRunning() {
+        XCTAssertFalse(BacklogAutoDriver.isEnabled(
+            isBackground: false,
+            userDefaultEnabled: true,
+            headlessSiblingIsRunning: true
+        ))
+    }
+
+    func testInteractiveAutoDriverCanRunWhenOptedInAndHeadlessSiblingIsAbsent() {
+        XCTAssertTrue(BacklogAutoDriver.isEnabled(
+            isBackground: false,
+            userDefaultEnabled: true,
+            headlessSiblingIsRunning: false
+        ))
+    }
+
+    func testBackgroundAutoDriverRunsEvenWhenHeadlessSiblingIsDetected() {
+        XCTAssertTrue(BacklogAutoDriver.isEnabled(
+            isBackground: true,
+            userDefaultEnabled: false,
+            headlessSiblingIsRunning: true
+        ))
+    }
+}
