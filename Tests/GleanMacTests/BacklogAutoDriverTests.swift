@@ -44,4 +44,40 @@ final class BacklogAutoAttemptLedgerTests: XCTestCase {
             headlessSiblingIsRunning: true
         ))
     }
+
+    func testInteractiveAutoDriverDoesNotTickWhileAppIsActive() {
+        XCTAssertFalse(BacklogAutoDriver.shouldTick(
+            isBackground: false,
+            sidebarSelection: .backlog,
+            headlessSiblingIsRunning: false,
+            appIsActive: true
+        ))
+    }
+
+    func testInteractiveAutoDriverDoesNotTickWhenHeadlessSiblingStartsLater() {
+        XCTAssertFalse(BacklogAutoDriver.shouldTick(
+            isBackground: false,
+            sidebarSelection: .backlog,
+            headlessSiblingIsRunning: true,
+            appIsActive: false
+        ))
+    }
+
+    func testInteractiveAutoDriverCanTickWhenOptedInAppInactiveAndBacklogVisible() {
+        XCTAssertTrue(BacklogAutoDriver.shouldTick(
+            isBackground: false,
+            sidebarSelection: .backlog,
+            headlessSiblingIsRunning: false,
+            appIsActive: false
+        ))
+    }
+
+    func testBackgroundAutoDriverCanTickRegardlessOfForegroundState() {
+        XCTAssertTrue(BacklogAutoDriver.shouldTick(
+            isBackground: true,
+            sidebarSelection: nil,
+            headlessSiblingIsRunning: true,
+            appIsActive: true
+        ))
+    }
 }

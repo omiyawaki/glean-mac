@@ -74,6 +74,18 @@ final class BacklogAutoDriver {
         return userDefaultEnabled
     }
 
+    nonisolated static func shouldTick(
+        isBackground: Bool,
+        sidebarSelection: SidebarItem?,
+        headlessSiblingIsRunning: Bool,
+        appIsActive: Bool
+    ) -> Bool {
+        if isBackground { return true }
+        guard sidebarSelection == .backlog else { return false }
+        guard !headlessSiblingIsRunning else { return false }
+        return !appIsActive
+    }
+
     private func loop() async {
         // Give the rest of the app a few seconds to settle on launch:
         // the WebView's WKWebView isn't materialized until BacklogDetailView
@@ -91,14 +103,15 @@ final class BacklogAutoDriver {
         // In interactive mode, only drive when the user is on the
         // Backlog sidebar item — BacklogDetailView is the thing that
         // materializes the WebView, and we shouldn't yank the
-        // sidebar selection out from under the user while they're on
-        // Library or Review. In background mode the window is hidden
-        // and there's no user; tick every cycle.
-        if !LaunchMode.isBackground {
-            guard let sidebar = sidebarSelectionProvider,
-                  sidebar() == .backlog
-            else { return }
-        }
+        // sidebar selection or page content while they are actively
+        // using the foreground app. In background mode the window is
+        // hidden and there's no user; tick every cycle.
+        guard Self.shouldTick(
+            isBackground: LaunchMode.isBackground,
+            sidebarSelection: sidebarSelectionProvider?(),
+            headlessSiblingIsRunning: GleanHeadlessSibling.isRunning,
+            appIsActive: NSApp.isActive
+        ) else { return }
 
         let now = Date()
         guard let store = backlogStore,
