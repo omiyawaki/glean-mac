@@ -130,7 +130,7 @@ echo "Done: ${APP}"
 # Auto-rebuild the headless sibling whenever the foreground build runs on
 # a machine that already has it installed. Avoids forcing every machine
 # to carry a headless bundle: machines that opted into the auto-driver
-# (currently work) will have ~/Applications/Glean Headless.app present;
+# (currently home) will have ~/Applications/Glean Headless.app present;
 # everywhere else the file is absent and this re-entry is a no-op.
 if [[ "$HEADLESS" != "1" && -d "$HOME/Applications/Glean Headless.app" ]]; then
     echo "Glean Headless.app exists; rebuilding headless variant..."
