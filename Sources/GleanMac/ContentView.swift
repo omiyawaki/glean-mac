@@ -37,6 +37,7 @@ struct ContentView: View {
     @State private var librarySelection: String?
     @State private var libraryQuery = ""
     @State private var libraryRelationRequest: LibraryRelationRequest?
+    @State private var pendingLibraryRevealCitekey: String?
     @State private var inspectorPresented = false
     @State private var didApplyLaunchSelection = false
     @State private var mountedSidebarItems = MountedSidebarItems(initial: .backlog)
@@ -71,13 +72,12 @@ struct ContentView: View {
             inspector
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 480)
         }
-        .sheet(item: $libraryRelationRequest) { request in
+        .sheet(item: $libraryRelationRequest, onDismiss: revealPendingLibraryPaper) { request in
             LibraryRelationsView(
                 request: request,
                 libraryEntries: libraryStore.entries,
                 onOpenLibraryPaper: { citekey in
-                    selection = .libraryAll
-                    librarySelection = citekey
+                    pendingLibraryRevealCitekey = citekey
                 }
             )
         }
@@ -186,6 +186,18 @@ struct ContentView: View {
         )
     }
 
+    private func revealLibraryPaper(_ citekey: String) {
+        selection = .libraryAll
+        syncedLibraryQueryBinding.wrappedValue = citekey
+        librarySelection = citekey
+    }
+
+    private func revealPendingLibraryPaper() {
+        guard let citekey = pendingLibraryRevealCitekey else { return }
+        pendingLibraryRevealCitekey = nil
+        revealLibraryPaper(citekey)
+    }
+
     /// If the app was launched with --background, demote the process to
     /// LSUIElement (no Dock icon, no menubar) and shove the initial
     /// SwiftUI window offscreen so WKWebView still has a backing view
@@ -291,6 +303,7 @@ struct ContentView: View {
             guard let citekey = payload?["citekey"] as? String,
                   !citekey.isEmpty else { return }
             selectionBinding.wrappedValue = .libraryAll
+            libraryQueryBinding.wrappedValue = citekey
             librarySelectionBinding.wrappedValue = citekey
         }
         r.registerAction(id: "backlog.selectByID") { @MainActor (payload: [String: Any]?) in
