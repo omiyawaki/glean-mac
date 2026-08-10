@@ -1,0 +1,16 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="cover" x1="220" y1="170" x2="806" y2="858" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2D7C7D"/>
+      <stop offset="0.52" stop-color="#185361"/>
+      <stop offset="1" stop-color="#10384D"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-5 512 512)">
+    <path d="M218 204L222 131C224 99 250 76 282 77L458 82C488 83 512 108 511 138L509 196L218 204Z" fill="url(#cover)"/>
+    <path d="M223 143C252 126 286 119 324 120L470 123C486 124 499 129 510 138C511 108 488 83 458 82L282 77C250 76 224 99 222 131L223 143Z" fill="#72B5AA" opacity="0.48"/>
+    <path d="M190 261C184 210 218 170 270 168L744 150C792 148 830 183 834 231L873 751C877 806 840 846 785 849L283 875C229 878 190 843 187 789L158 330C155 297 166 274 190 261Z" fill="url(#cover)"/>
+    <path d="M187 789C225 805 265 812 307 809L786 782C823 780 852 770 873 751C877 806 840 846 785 849L283 875C229 878 190 843 187 789Z" fill="#0B3045" opacity="0.58"/>
+    <path d="M195 262C230 238 271 226 316 224L754 207C786 206 813 214 834 231C830 183 792 148 744 150L270 168C218 170 184 210 190 261L195 262Z" fill="#68ABA4" opacity="0.52"/>
+  </g>
+</svg>

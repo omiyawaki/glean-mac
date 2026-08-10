@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1400" viewBox="0 0 2048 1400">
+  <defs>
+    <linearGradient id="board-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3f4f6"/>
+      <stop offset="1" stop-color="#e5e8ec"/>
+    </linearGradient>
+    <linearGradient id="petrol" x1="0.12" y1="0.05" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#155b5d"/>
+      <stop offset="0.56" stop-color="#0f444d"/>
+      <stop offset="1" stop-color="#0a2d3e"/>
+    </linearGradient>
+    <linearGradient id="paper-front" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#fff9ec"/>
+      <stop offset="0.62" stop-color="#f5e8cb"/>
+      <stop offset="1" stop-color="#decaa5"/>
+    </linearGradient>
+    <linearGradient id="paper-middle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9dfc9"/>
+      <stop offset="1" stop-color="#c6b28d"/>
+    </linearGradient>
+    <linearGradient id="paper-cool" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dce9e3"/>
+      <stop offset="1" stop-color="#9fbbb3"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1bd60"/>
+      <stop offset="0.58" stop-color="#df973d"/>
+      <stop offset="1" stop-color="#b86426"/>
+    </linearGradient>
+    <linearGradient id="folio-cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#45a3a4"/>
+      <stop offset="0.55" stop-color="#26727f"/>
+      <stop offset="1" stop-color="#174a62"/>
+    </linearGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c4772c"/>
+      <stop offset="0.48" stop-color="#efb355"/>
+      <stop offset="1" stop-color="#b75c25"/>
+    </linearGradient>
+    <filter id="card-shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="28" flood-color="#1b2a37" flood-opacity="0.13"/>
+    </filter>
+    <filter id="object-shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="20" stdDeviation="20" flood-color="#041a23" flood-opacity="0.28"/>
+    </filter>
+    <filter id="layer-shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#132b30" flood-opacity="0.22"/>
+    </filter>
+
+    <symbol id="archival-packet" viewBox="0 0 1024 1024">
+      <rect x="30" y="30" width="964" height="964" rx="218" fill="url(#petrol)"/>
+      <g filter="url(#object-shadow)" transform="rotate(-5 512 520)">
+        <path d="M246 276 C240 229 272 194 321 198 L718 230 C761 234 793 270 787 314 L727 782 C721 829 684 856 638 849 L231 802 C187 797 160 760 168 715 Z"
+              fill="url(#paper-cool)"/>
+        <path d="M214 322 C202 278 229 240 275 234 L690 187 C735 182 770 210 778 255 L855 701 C863 747 833 783 786 790 L372 851 C326 858 289 831 281 784 Z"
+              fill="url(#paper-middle)" filter="url(#layer-shadow)"/>
+        <path d="M260 244 C260 201 293 172 337 176 L733 214 C775 218 805 253 799 296 L735 760 C729 805 694 832 650 826 L254 775 C211 770 184 733 192 690 Z"
+              fill="url(#paper-front)" filter="url(#layer-shadow)"/>
+        <path d="M259 244 C259 207 289 181 329 184 L729 221 C755 224 777 238 789 260 C773 251 756 246 738 245 L331 211 C295 208 273 221 259 244 Z"
+              fill="#fffdf6" opacity="0.82"/>
+        <path d="M430 191 L611 208 L559 814 L381 791 Z" fill="#6d3c27" opacity="0.2"/>
+        <path d="M446 190 L625 207 L571 816 L393 793 Z" fill="url(#amber)"/>
+        <path d="M446 190 L625 207 L617 292 C574 274 516 267 438 275 Z" fill="#ffd887" opacity="0.56"/>
+        <path d="M393 793 L571 816 L541 849 L378 829 Z" fill="#9d4c24" opacity="0.82"/>
+      </g>
+    </symbol>
+
+    <symbol id="folio-pull" viewBox="0 0 1024 1024">
+      <rect x="30" y="30" width="964" height="964" rx="218" fill="url(#petrol)"/>
+      <g filter="url(#object-shadow)" transform="rotate(-7 512 520)">
+        <path d="M190 316 C190 264 224 230 277 228 L744 210 C793 208 829 241 832 290 L867 735 C871 787 836 824 783 827 L303 848 C249 850 214 817 211 765 Z"
+              fill="#153b52"/>
+        <path d="M283 229 C281 187 314 154 358 158 L708 188 C750 191 782 225 780 267 L759 691 C757 739 721 770 675 766 L309 732 C265 728 236 690 241 647 Z"
+              fill="url(#paper-cool)" filter="url(#layer-shadow)"/>
+        <path d="M336 177 C334 135 366 103 410 108 L733 144 C775 149 802 186 795 228 L720 658 C712 704 675 729 630 720 L296 654 C253 645 230 607 241 564 Z"
+              fill="url(#paper-front)" filter="url(#layer-shadow)"/>
+        <path d="M343 178 C340 146 365 119 400 121 L724 155 C744 157 763 168 775 184 C756 176 738 174 717 173 L402 144 C375 142 355 153 343 178 Z"
+              fill="#fffdf6" opacity="0.84"/>
+        <path d="M199 505 C264 479 330 472 398 484 L780 553 C832 563 862 597 866 649 L876 744 C880 794 846 830 794 834 L309 858 C255 860 218 825 215 773 Z"
+              fill="url(#folio-cover)" filter="url(#layer-shadow)"/>
+        <path d="M201 505 C266 479 330 472 398 484 L780 553 C811 559 835 575 850 598 C825 585 800 578 772 575 L397 514 C331 504 267 510 204 535 Z"
+              fill="#72c1ba" opacity="0.74"/>
+        <path d="M203 535 C265 509 331 502 397 514 L772 575 C799 579 822 588 842 603 L845 628 C824 614 799 606 770 602 L394 545 C330 535 267 542 206 568 Z"
+              fill="url(#amber)" opacity="0.92"/>
+      </g>
+    </symbol>
+
+    <symbol id="bound-offprint" viewBox="0 0 1024 1024">
+      <rect x="30" y="30" width="964" height="964" rx="218" fill="url(#petrol)"/>
+      <g filter="url(#object-shadow)" transform="rotate(-8 512 520)">
+        <path d="M215 244 C216 199 251 169 296 173 L753 214 C797 218 827 254 821 298 L758 779 C752 827 715 855 668 848 L208 782 C165 776 138 738 146 695 Z"
+              fill="#16445a"/>
+        <path d="M254 224 C254 183 286 155 328 159 L751 200 C792 204 821 239 816 281 L753 749 C747 793 712 820 669 814 L244 757 C202 751 177 715 184 673 Z"
+              fill="url(#paper-cool)" filter="url(#layer-shadow)"/>
+        <path d="M268 204 C268 164 300 136 342 140 L752 182 C793 186 821 221 815 263 L750 719 C744 762 709 788 666 782 L255 725 C214 719 189 683 197 642 Z"
+              fill="url(#paper-middle)" filter="url(#layer-shadow)"/>
+        <path d="M282 184 C282 145 314 117 355 121 L754 164 C794 168 822 203 815 244 L747 689 C741 731 706 756 664 750 L264 694 C223 688 198 652 206 612 Z"
+              fill="url(#paper-front)" filter="url(#layer-shadow)"/>
+        <path d="M283 184 C283 151 309 129 346 132 L749 175 C770 177 789 188 801 206 C783 197 766 194 746 193 L350 153 C321 150 299 160 283 184 Z"
+              fill="#fffdf6" opacity="0.84"/>
+        <path d="M206 240 C207 196 239 167 281 170 L369 179 L294 699 L203 687 C163 681 139 646 146 607 Z"
+              fill="#7f3f27" opacity="0.3"/>
+        <path d="M220 229 C221 187 253 159 295 163 L381 172 L306 703 L218 691 C177 685 153 650 160 611 Z"
+              fill="url(#spine)"/>
+        <path d="M296 163 L381 172 L369 256 C340 244 309 238 278 239 L221 240 L220 229 C221 187 253 159 296 163 Z"
+              fill="#ffd37d" opacity="0.52"/>
+        <path d="M218 691 L306 703 L288 743 L209 732 C177 727 156 704 154 677 C171 684 192 689 218 691 Z"
+              fill="#a64e25" opacity="0.86"/>
+      </g>
+    </symbol>
+  </defs>
+
+  <rect width="2048" height="1400" fill="url(#board-bg)"/>
+  <text x="88" y="88" fill="#17202a" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="46" font-weight="700">Glean icon — modeled object studies</text>
+  <text x="88" y="137" fill="#66707a" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="24">Round three · coherent physical construction before Icon Composer material</text>
+
+  <g filter="url(#card-shadow)">
+    <rect x="64" y="190" width="608" height="1110" rx="50" fill="#ffffff"/>
+    <rect x="720" y="190" width="608" height="1110" rx="50" fill="#ffffff"/>
+    <rect x="1376" y="190" width="608" height="1110" rx="50" fill="#ffffff"/>
+  </g>
+
+  <use href="#archival-packet" x="118" y="238" width="500" height="500"/>
+  <use href="#folio-pull" x="774" y="238" width="500" height="500"/>
+  <use href="#bound-offprint" x="1430" y="238" width="500" height="500"/>
+
+  <g fill="#17202a" font-family="-apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle">
+    <text x="368" y="800" font-size="34" font-weight="700">Archival Packet</text>
+    <text x="1024" y="800" font-size="34" font-weight="700">Folio Pull</text>
+    <text x="1680" y="800" font-size="34" font-weight="700">Bound Offprint</text>
+  </g>
+  <g fill="#707984" font-family="-apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" font-size="21">
+    <text x="368" y="841">gather · curate · keep</text>
+    <text x="1024" y="841">select · open · read</text>
+    <text x="1680" y="841">paper · scholarship · library</text>
+  </g>
+
+  <g fill="#f1f3f5" stroke="#d9dde2" stroke-width="2">
+    <rect x="126" y="910" width="144" height="144" rx="34"/>
+    <rect x="300" y="946" width="80" height="80" rx="20"/>
+    <rect x="410" y="970" width="40" height="40" rx="10"/>
+    <rect x="782" y="910" width="144" height="144" rx="34"/>
+    <rect x="956" y="946" width="80" height="80" rx="20"/>
+    <rect x="1066" y="970" width="40" height="40" rx="10"/>
+    <rect x="1438" y="910" width="144" height="144" rx="34"/>
+    <rect x="1612" y="946" width="80" height="80" rx="20"/>
+    <rect x="1722" y="970" width="40" height="40" rx="10"/>
+  </g>
+  <g fill="#20252b">
+    <rect x="126" y="1080" width="144" height="144" rx="34"/>
+    <rect x="300" y="1116" width="80" height="80" rx="20"/>
+    <rect x="410" y="1140" width="40" height="40" rx="10"/>
+    <rect x="782" y="1080" width="144" height="144" rx="34"/>
+    <rect x="956" y="1116" width="80" height="80" rx="20"/>
+    <rect x="1066" y="1140" width="40" height="40" rx="10"/>
+    <rect x="1438" y="1080" width="144" height="144" rx="34"/>
+    <rect x="1612" y="1116" width="80" height="80" rx="20"/>
+    <rect x="1722" y="1140" width="40" height="40" rx="10"/>
+  </g>
+
+  <use href="#archival-packet" x="126" y="910" width="144" height="144"/>
+  <use href="#archival-packet" x="300" y="946" width="80" height="80"/>
+  <use href="#archival-packet" x="410" y="970" width="40" height="40"/>
+  <use href="#folio-pull" x="782" y="910" width="144" height="144"/>
+  <use href="#folio-pull" x="956" y="946" width="80" height="80"/>
+  <use href="#folio-pull" x="1066" y="970" width="40" height="40"/>
+  <use href="#bound-offprint" x="1438" y="910" width="144" height="144"/>
+  <use href="#bound-offprint" x="1612" y="946" width="80" height="80"/>
+  <use href="#bound-offprint" x="1722" y="970" width="40" height="40"/>
+
+  <use href="#archival-packet" x="126" y="1080" width="144" height="144"/>
+  <use href="#archival-packet" x="300" y="1116" width="80" height="80"/>
+  <use href="#archival-packet" x="410" y="1140" width="40" height="40"/>
+  <use href="#folio-pull" x="782" y="1080" width="144" height="144"/>
+  <use href="#folio-pull" x="956" y="1116" width="80" height="80"/>
+  <use href="#folio-pull" x="1066" y="1140" width="40" height="40"/>
+  <use href="#bound-offprint" x="1438" y="1080" width="144" height="144"/>
+  <use href="#bound-offprint" x="1612" y="1116" width="80" height="80"/>
+  <use href="#bound-offprint" x="1722" y="1140" width="40" height="40"/>
+
+  <g fill="#8a929c" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="600">
+    <text x="186" y="1076">128</text><text x="325" y="1045">64</text><text x="417" y="1030">32</text>
+    <text x="842" y="1076">128</text><text x="981" y="1045">64</text><text x="1073" y="1030">32</text>
+    <text x="1498" y="1076">128</text><text x="1637" y="1045">64</text><text x="1729" y="1030">32</text>
+  </g>
+  <text x="1948" y="1336" text-anchor="end" fill="#858d96" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="17">Concept render only · production layers remain square and unmasked</text>
+</svg>

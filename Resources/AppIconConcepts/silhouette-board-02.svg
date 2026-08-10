@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1080" viewBox="0 0 1800 1080">
+  <rect width="1800" height="1080" fill="#e9ebef"/>
+
+  <defs>
+    <symbol id="folded-g" viewBox="0 0 1024 1024">
+      <path d="M244 250 Q244 154 340 154 H644 L780 290 V774 Q780 870 684 870 H340 Q244 870 244 774 Z" fill="#111318"/>
+      <path d="M644 154 V290 H780 Z" fill="#ffffff"/>
+      <path d="M374 350 Q374 298 426 298 H662 V430 H480 Q448 430 448 462 V576 Q448 608 480 608 H602 Q636 608 636 574 V548 H548 V452 H780 V774 Q780 870 684 870 H426 Q374 870 374 818 Z" fill="#ffffff"/>
+      <path d="M548 548 H724 V660 Q724 724 660 724 H548 Z" fill="#111318"/>
+    </symbol>
+
+    <symbol id="folio-sheaf" viewBox="0 0 1024 1024">
+      <g fill="#111318" stroke="#ffffff" stroke-width="30" stroke-linejoin="round">
+        <path d="M194 318 Q174 242 250 222 L548 142 Q624 122 644 198 L780 704 Q800 780 724 800 L426 880 Q350 900 330 824 Z"/>
+        <path d="M830 318 Q850 242 774 222 L476 142 Q400 122 380 198 L244 704 Q224 780 300 800 L598 880 Q674 900 694 824 Z"/>
+        <path d="M308 246 Q308 158 396 158 H632 L744 270 V782 Q744 870 656 870 H396 Q308 870 308 782 Z"/>
+      </g>
+      <path d="M632 158 V270 H744 Z" fill="#ffffff"/>
+      <rect x="394" y="414" width="236" height="44" rx="22" fill="#ffffff"/>
+      <rect x="394" y="500" width="176" height="44" rx="22" fill="#ffffff"/>
+    </symbol>
+
+    <symbol id="folded-sheet" viewBox="0 0 1024 1024">
+      <path d="M214 248 Q214 154 308 154 H640 L790 304 V676 Q790 770 696 770 H494 L330 870 H308 Q214 870 214 776 Z" fill="#111318"/>
+      <path d="M640 154 V304 H790 Z" fill="#ffffff"/>
+      <path d="M330 870 L494 770 H696 Q790 770 790 676 V736 Q790 830 696 830 H514 L392 904 Q330 940 330 870 Z" fill="#111318"/>
+      <path d="M338 394 H646 Q678 394 678 426 Q678 458 646 458 H338 Q306 458 306 426 Q306 394 338 394 Z" fill="#ffffff"/>
+      <path d="M338 500 H566 Q598 500 598 532 Q598 564 566 564 H338 Q306 564 306 532 Q306 500 338 500 Z" fill="#ffffff"/>
+    </symbol>
+
+    <filter id="card-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#0c1424" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <text x="90" y="92" fill="#111318" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="44" font-weight="700">Glean icon — paper-forward silhouettes</text>
+  <text x="90" y="139" fill="#606672" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="24">Round two · paper recognition must precede explanation</text>
+
+  <g filter="url(#card-shadow)">
+    <rect x="70" y="190" width="520" height="790" rx="54" fill="#ffffff"/>
+    <rect x="640" y="190" width="520" height="790" rx="54" fill="#ffffff"/>
+    <rect x="1210" y="190" width="520" height="790" rx="54" fill="#ffffff"/>
+  </g>
+
+  <use href="#folded-g" x="120" y="235" width="420" height="420"/>
+  <use href="#folio-sheaf" x="690" y="235" width="420" height="420"/>
+  <use href="#folded-sheet" x="1260" y="235" width="420" height="420"/>
+
+  <g fill="#111318" font-family="-apple-system, BlinkMacSystemFont, sans-serif">
+    <text x="330" y="708" text-anchor="middle" font-size="32" font-weight="700">Folded G</text>
+    <text x="900" y="708" text-anchor="middle" font-size="32" font-weight="700">Folio Sheaf</text>
+    <text x="1470" y="708" text-anchor="middle" font-size="32" font-weight="700">Folded Sheet</text>
+  </g>
+
+  <g fill="#6c727d" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="21">
+    <text x="330" y="746" text-anchor="middle">Paper · monogram · distinctiveness</text>
+    <text x="900" y="746" text-anchor="middle">Papers · gathering · library</text>
+    <text x="1470" y="746" text-anchor="middle">Paper · motion · selection</text>
+  </g>
+
+  <g fill="#f3f4f6" stroke="#d9dce2" stroke-width="2">
+    <rect x="145" y="800" width="118" height="118" rx="28"/>
+    <rect x="291" y="827" width="64" height="64" rx="16"/>
+    <rect x="383" y="843" width="32" height="32" rx="8"/>
+    <rect x="715" y="800" width="118" height="118" rx="28"/>
+    <rect x="861" y="827" width="64" height="64" rx="16"/>
+    <rect x="953" y="843" width="32" height="32" rx="8"/>
+    <rect x="1285" y="800" width="118" height="118" rx="28"/>
+    <rect x="1431" y="827" width="64" height="64" rx="16"/>
+    <rect x="1523" y="843" width="32" height="32" rx="8"/>
+  </g>
+
+  <use href="#folded-g" x="145" y="800" width="118" height="118"/>
+  <use href="#folded-g" x="291" y="827" width="64" height="64"/>
+  <use href="#folded-g" x="383" y="843" width="32" height="32"/>
+  <use href="#folio-sheaf" x="715" y="800" width="118" height="118"/>
+  <use href="#folio-sheaf" x="861" y="827" width="64" height="64"/>
+  <use href="#folio-sheaf" x="953" y="843" width="32" height="32"/>
+  <use href="#folded-sheet" x="1285" y="800" width="118" height="118"/>
+  <use href="#folded-sheet" x="1431" y="827" width="64" height="64"/>
+  <use href="#folded-sheet" x="1523" y="843" width="32" height="32"/>
+
+  <g fill="#8a909a" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="600">
+    <text x="204" y="948" text-anchor="middle">128</text>
+    <text x="323" y="914" text-anchor="middle">64</text>
+    <text x="399" y="895" text-anchor="middle">32</text>
+    <text x="774" y="948" text-anchor="middle">128</text>
+    <text x="893" y="914" text-anchor="middle">64</text>
+    <text x="969" y="895" text-anchor="middle">32</text>
+    <text x="1344" y="948" text-anchor="middle">128</text>
+    <text x="1463" y="914" text-anchor="middle">64</text>
+    <text x="1539" y="895" text-anchor="middle">32</text>
+  </g>
+</svg>
