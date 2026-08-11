@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-11T14:46:01Z
+Updated: 2026-08-11T14:53:58Z
 
 ## Lane
 
@@ -21,7 +21,7 @@ Updated: 2026-08-11T14:46:01Z
 - Phase: `background_authoring_stack_setup`
 - Gate state: `blocked`
 - Terminal status: `BLOCKED`
-- Next allowed action: `parent_decision_for_foreground_stability_or_static_review_window`
+- Next allowed action: `await_user_decision_on_foreground_sentinel_policy`
 - Active work interval: closed at `2026-08-11T14:46:01Z`
 - Active substep: stopped after target-free native supervisor self-test failed
   closed under unrelated foreground activation/focus changes.
@@ -151,6 +151,13 @@ Updated: 2026-08-11T14:46:01Z
   `td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0`,
   and lane `glean-icon-calibration-background-round-2`; classification is now
   `PRECISELY_BLOCKED`.
+- Parent consumed handoff
+  `th1:f7ed61b6418d71cd4f88f081cff4656495212066e1be3d90e3f03bcdb513d23b`
+  at parent thread `019fe4e6-80ea-7d50-9371-97436a4b5492` with
+  action `needs-user`. The user has been asked whether to permit recorded
+  non-target foreground transitions while still failing on any target
+  activation/window, or instead schedule a stable foreground interval. This
+  lane remains unarchived and idle until that decision.
 
 ## Storage Disposition
 
@@ -173,7 +180,6 @@ Updated: 2026-08-11T14:46:01Z
 
 ## Next Action
 
-Parent/orchestrator must decide how to obtain a stable foreground window for
-the native supervisor self-test or schedule an alternate safe review window.
-The first post-audit target execution remains `CAL02-A1`; no target executable
-has been relaunched in this recovery turn.
+Remain idle until the user chooses the foreground-sentinel policy. The first
+post-audit target execution remains `CAL02-A1`; no target executable has been
+relaunched in this recovery turn.
