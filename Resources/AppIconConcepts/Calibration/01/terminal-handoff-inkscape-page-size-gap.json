@@ -1,0 +1,148 @@
+{
+  "canonical_schema": "terminal-handoff-v1",
+  "child_thread": {
+    "host_id": null,
+    "thread_id": "019fef62-c249-7820-a477-4488817f02b0"
+  },
+  "consumption": {
+    "acknowledgements": [],
+    "action": null,
+    "consumed_at": null,
+    "consumed_by": null,
+    "evidence": []
+  },
+  "continuation": {
+    "next_action": "fix",
+    "policy": "closed-result-policy-v1",
+    "reason": "terminal-result-action",
+    "required": true
+  },
+  "dispatch": {
+    "child_thread_id": "019fef62-c249-7820-a477-4488817f02b0",
+    "contract_sha256": "bd7610457911013875a5410be25450c388aed35e0adcb827ad821c9578f2e562",
+    "dispatch_id": "td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c",
+    "lane_id": "icon-calibration-round-2-home-fork",
+    "parent_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+    "task_class": "durable-child"
+  },
+  "handoff_id": "th1:faf94bd653343b8aeaf81520f18802587b918e53e9eef784d234746f09c49bd6",
+  "legacy": null,
+  "lifecycle": {
+    "archive_blocker": "Do not archive: consumption acknowledgement and successor gate are pending for this ACTIONABLE_GAP_FOUND handoff.",
+    "archive_events": [],
+    "archived_at": null,
+    "evidence": [
+      "Target Blender/Inkscape/Icon Composer apps were not left running; branch and evidence are preserved."
+    ],
+    "monitor_closed_at": null,
+    "monitor_events": []
+  },
+  "notification_state": {
+    "dedupe": {
+      "duplicate_count": 0,
+      "first_observed_at": null,
+      "first_observed_via": null,
+      "observation_ids": [],
+      "seen_ack_ids": [],
+      "seen_event_ids": [
+        "[\"direct_attempt\",\"th1:faf94bd653343b8aeaf81520f18802587b918e53e9eef784d234746f09c49bd6\",\"tda1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c\"]"
+      ],
+      "state": "unobserved"
+    },
+    "direct_attempts": [
+      {
+        "attempt_id": "tda1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c",
+        "attempted_at": "2026-08-11T08:11:07Z",
+        "evidence": [
+          "terminal payload persisted to Resources/AppIconConcepts/Calibration/01/terminal-handoff-inkscape-page-size-gap.json before send"
+        ],
+        "handoff_id": "th1:faf94bd653343b8aeaf81520f18802587b918e53e9eef784d234746f09c49bd6",
+        "requested_route": {
+          "evidence": [
+            "Direct delivery route is hostless to parent thread id; no child/source host reused."
+          ],
+          "host_id": null,
+          "kind": "hostless",
+          "resolution_source": "target_thread_identity",
+          "resolved_at": null,
+          "target_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+        },
+        "result_events": [],
+        "route_observations": []
+      }
+    ],
+    "poll_observations": [],
+    "readbacks": [],
+    "thread_observations": []
+  },
+  "parent_thread": {
+    "host_id": null,
+    "state": "active",
+    "thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+  },
+  "result": {
+    "branch": "codex/icon-calibration-round-2",
+    "cleanup_state": "cleanup_deferred_with_blocker",
+    "commit": "de835428d5f90394fcfd07c5a1f8cdc0b224ab9f",
+    "gap": {
+      "effect": "Stage 0 not passed; Icon Composer and reference reconstruction were not started.",
+      "field_entry_evidence": "Document Properties width/height spinboxes remained 210.000 and 297.000 mm after full-window and foreground local-coordinate attempts.",
+      "non_bypass": "No scripted geometry or SVG metadata correction was applied to bypass the visible-GUI requirement.",
+      "observed": "Final SVG root is width=\"210mm\", height=\"297mm\", viewBox=\"0 0 210 297\".",
+      "requirement": "Inkscape Stage 0 must create a 1024-point-square document through positively scoped visible GUI interaction."
+    },
+    "hashes": {
+      "roundtrip_svg_final_sha256": "5f1b0bf96080cb61b974561fe1206114f81d6dc9ca9580f99832e714afdef6cc",
+      "roundtrip_svg_first_save_sha256": "6cecf041dc172877ddf57069e9f4c5729f6b7dfecd07c76eceb76334bad1449d"
+    },
+    "passed_evidence": {
+      "app_scope": "LaunchServices activation and scoped Computer Use reads identified org.inkscape.Inkscape document windows: New document 1 - Inkscape and roundtrip.svg - Inkscape.",
+      "exports": {
+        "1024": {
+          "pixels": "1024x1024",
+          "sha256": "daf8e637de1957b2290d7075ce65054b882ee40bb6cfee292e6754d2d9c3a042"
+        },
+        "128": {
+          "pixels": "128x128",
+          "sha256": "ae894860b43eef5ba22043689e1027d4a2b16f2876ebc2c2cbf992c323de9edf"
+        },
+        "16": {
+          "pixels": "16x16",
+          "sha256": "3f27a72cdad6f1eff9b24ab1982eac881b9d764b92d830d8e8b5f766e1d81ab7"
+        },
+        "32": {
+          "pixels": "32x32",
+          "sha256": "a74cef397e5c08373cc5101b4610631f9d31deb1b3530d81b1730985b5aa0888"
+        }
+      },
+      "gui_round_trip": "Created visible document, Paper and Cover layers, cubic Bezier path on Cover, first node-handle edit, saved, quit, reopened via LaunchServices, second node/handle edit, saved cleanly.",
+      "vector_integrity": "Final SVG has labels Paper and Cover, editable path1 cubic Bezier, no image elements, and no autotrace/potrace markers."
+    },
+    "protected_paths_untouched": true,
+    "status": "ACTIONABLE_GAP_FOUND",
+    "status_artifact": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/01/STATUS.md",
+    "summary": "Inkscape is launchable and positively scoped after Gatekeeper approval, and the visible GUI vector round trip completed. Stage 0 did not pass because the saved SVG root remains A4 instead of the required 1024-point-square document.",
+    "target_apps_closed": true,
+    "tracked_artifacts": [
+      "Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.svg",
+      "Resources/AppIconConcepts/Calibration/01/control-path/CONTROL_PATH_REPORT.md",
+      "Resources/AppIconConcepts/Calibration/01/STATUS.md",
+      "Resources/AppIconConcepts/Calibration/01/README.md"
+    ],
+    "untracked_evidence": [
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-reopened_svg.png",
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-second_node_handle_edit.png",
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-second_save_clean.png",
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-docprops-crop-pre-size.png",
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-docprops-local-size-entry-failed.png",
+      ".build/app-icon-calibration/01/control-path/gui-captures/inkscape-final-save-clean.png",
+      ".build/app-icon-calibration/01/control-path/inkscape-exports/roundtrip-1024.png",
+      ".build/app-icon-calibration/01/control-path/inkscape-exports/roundtrip-128.png",
+      ".build/app-icon-calibration/01/control-path/inkscape-exports/roundtrip-32.png",
+      ".build/app-icon-calibration/01/control-path/inkscape-exports/roundtrip-16.png"
+    ],
+    "worktree_path": "/Users/miyawaki/tools/glean-mac"
+  },
+  "schema_version": 1,
+  "terminal_envelope": "ORCHESTRATION_CHILD_STATUS\n<one-canonical-json-object>"
+}

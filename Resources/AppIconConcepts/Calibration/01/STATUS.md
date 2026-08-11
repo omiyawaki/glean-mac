@@ -230,6 +230,12 @@ Updated: 2026-08-11T08:08:52Z
     `viewBox="0 0 210 297"`.
   - No scripted geometry or SVG metadata correction was applied to bypass the
     visible-GUI requirement.
+- Canonical terminal handoff for the Inkscape page-size gap persisted before
+  direct delivery:
+  `terminal-handoff-inkscape-page-size-gap.json`; handoff id
+  `th1:faf94bd653343b8aeaf81520f18802587b918e53e9eef784d234746f09c49bd6`;
+  canonical payload SHA-256
+  `25e25835729a89b5dcdae84344e00d65f2ed067ab65b742b08a7bc52d56d1da6`.
 
 ## Blockers
 
