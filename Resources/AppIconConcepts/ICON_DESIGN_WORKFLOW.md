@@ -2,8 +2,8 @@
 workflow_version: 1
 status: active
 current_phase: reference_reset
-gate_state: in_progress
-next_allowed_action: build_reference_and_exclusion_boards
+gate_state: awaiting_user_decision
+next_allowed_action: await_reference_reset_gate
 exploration_round: 1
 unsuccessful_rounds: 0
 locked_thesis: "A dense, overfilled packet of academic papers—gathered, kept, and repeatedly handled."
@@ -19,10 +19,15 @@ prohibited_this_round:
 decision_owner_for_aesthetic_gates: user
 shipping_icon_status: unchanged
 icon_composer_2_agreement: accepted
-icon_composer_2_installation: pending
-active_ictool_source: xcode_bundled
-active_ictool_version: "1.6"
-last_updated: 2026-08-10
+icon_composer_2_installation: installed_verified
+icon_composer_2_version: "2.0 (121)"
+icon_composer_2_release: beta_4
+icon_composer_2_executable_sha256: "85c96c60d62e1bceb4134bb07072d6302dd60e0e81a44e320e90e7ddf56ebc91"
+active_ictool_source: standalone_icon_composer_2
+active_ictool_version: "2.0 (121)"
+compatibility_ictool_source: xcode_bundled
+compatibility_ictool_version: "1.6"
+last_updated: 2026-08-11
 ---
 
 # Persistent Glean app-icon design workflow
@@ -52,12 +57,15 @@ until the state records explicit final approval.
 This workflow authorizes no runtime API, application logic, or UI-behavior
 changes. Those require a separate user request and implementation scope.
 
-Tooling state is deliberately split between agreement and installation. The
-Icon Composer 2 beta 4 disk image has been downloaded and its agreement was
-accepted, but no standalone version 2 installation is currently discoverable.
-The callable Xcode-bundled `ictool` reports version 1.6 and successfully exports
-the frozen proof. Standalone version 2 installation must be verified before the
-material phase; it does not block reference or form work.
+Tooling state is deliberately split between agreement, installation, and the
+active compatibility tool. The standalone Icon Composer 2 beta 4 release is
+installed at `/Applications/Icon Composer 2 Beta.app`; its application reports
+2.0 (121), passes Apple's strict deep-signature verification, and its executable
+is byte-identical to the downloaded beta 4 disk image. Its bundled `ictool`
+reports 2.0 (121), supports design generations 26 and 27, and successfully
+renders the frozen proof. The Xcode-bundled `ictool` remains available at
+version 1.6 for compatibility; Round 1 evidence rendering uses the verified
+standalone version 2 tool.
 
 ## Locked intent
 
@@ -127,6 +135,15 @@ object's visual premise.
 - [`silhouette-board.svg`](silhouette-board.svg) and
   [`silhouette-board-02.svg`](silhouette-board-02.svg) — rejected glyph-based
   studies retained as anti-references.
+- [`Rounds/01/README.md`](Rounds/01/README.md) — Round 1 scope, verified Icon
+  Composer 2 setup, artifact contract, and gate boundary.
+- [`Rounds/01/reference-reset/reference-sources.json`](Rounds/01/reference-reset/reference-sources.json)
+  and
+  [`render_reference_boards.py`](Rounds/01/reference-reset/render_reference_boards.py)
+  — attributable source register and deterministic renderer for the physical,
+  Apple-craft, and anti-reference boards. Review PNGs remain under `.build`.
+- [`Rounds/01/reference-reset/REFERENCE_GATE.md`](Rounds/01/reference-reset/REFERENCE_GATE.md)
+  — the user-owned review questions and exact advancement condition.
 
 New exploration artifacts use stable IDs:
 
@@ -311,3 +328,35 @@ Every future icon-design session must:
   platform-material stage.
 - **Next action:** Build the physical-object, Apple-craft, and anti-reference
   boards. Stop for user confirmation at the reference-reset gate.
+
+### 2026-08-11 — Round 1 reference-reset evidence assembled
+
+- **Phase:** Reference reset; awaiting user decision.
+- **Reviewed artifacts:** Verified Icon Composer 2.0 (121) installation;
+  physical references `REF-O01`–`REF-O12`; Apple craft references
+  `REF-A01`–`REF-A12` plus Books, Notes, Journal, Freeform, Finder, and Pages
+  collision controls; anti-references `REF-X01`–`REF-X12`; source register,
+  integrity report, and all three rendered boards.
+- **Decision:** The mechanical checkpoint is complete, but no aesthetic gate is
+  passed. No `F01`–`F30` candidate artwork has been created and the shipping
+  icon remains unchanged.
+- **Rationale:** An independent gate review replaced weak cover-only evidence
+  with visibly dense, handled, filled, threaded, and stitched paper blocks, and
+  relabeled two intentionally empty catalog cards as mechanism-only evidence
+  without claims about filled behavior. The Apple board now anchors its
+  generation claim in explicit OS 27 first-party imagery and current 2026 HIG
+  examples, while separately pinning local macOS 26 geometry and every
+  rendered/source hash. The result covers every approved physical construction
+  family, separates transferable craft from copied imagery, and makes prior
+  misreadings and model-default treatments explicit.
+- **Rejected traits:** Folded-page and interface glyphs, abstract kernels,
+  central parcel straps, wallet/pocket and closed-book constructions,
+  petrol/amber and other model-default contrast pairs, all-surface glass, and
+  duplicated rounded-primitives.
+- **Retained traits:** Dominant exposed paper mass, mechanical evidence from
+  one-point binding, gusseted swelling, overlapping protective flaps,
+  offprint/fascicle page behavior, warped and staggered fore-edges, rigid-soft
+  material junctions, controlled asymmetry, deliberate over-under order, and
+  selective platform material.
+- **Next action:** Present the three boards and await an explicit reference-reset
+  gate decision. Do not draw `F01`–`F30` until that decision is recorded.

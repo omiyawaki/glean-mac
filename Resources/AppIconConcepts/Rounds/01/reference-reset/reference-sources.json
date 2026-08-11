@@ -1,0 +1,510 @@
+{
+  "schema_version": 2,
+  "round": 1,
+  "phase": "reference_reset",
+  "local_apple_evidence_os": "macOS 26.6.1 (25G76)",
+  "generated_art_policy": "No generated candidate imagery. Diagrams on these boards are manual explanatory geometry derived from the cited source or local rejected work.",
+  "asset_policy": "Remote and Apple-owned imagery is cached only under .build for internal design research. It is not committed, shipped, or used as production artwork.",
+  "official_apple_guidance": [
+    {
+      "title": "App icons — Human Interface Guidelines",
+      "url": "https://developer.apple.com/design/human-interface-guidelines/app-icons/",
+      "metadata_url": "https://developer.apple.com/tutorials/data/design/human-interface-guidelines/app-icons.json",
+      "metadata_updated": "2026-06-08",
+      "role": "Current shape, appearance, legibility, and small-size guidance"
+    },
+    {
+      "title": "Apple Design Resources",
+      "url": "https://developer.apple.com/design/resources/",
+      "role": "Current iOS/iPadOS 27 and macOS 27 design resources and icon template"
+    },
+    {
+      "title": "Creating your app icon using Icon Composer",
+      "url": "https://developer.apple.com/documentation/Xcode/creating-your-app-icon-using-icon-composer",
+      "role": "Layer preparation, full-canvas SVG, and import constraints"
+    },
+    {
+      "title": "Icon Composer",
+      "url": "https://developer.apple.com/icon-composer/",
+      "role": "Official Icon Composer 2 tool and platform-material reference"
+    },
+    {
+      "title": "WWDC26 Icon Composer lab",
+      "url": "https://developer.apple.com/videos/play/wwdc2026/8012/",
+      "role": "iOS 27 layer topology, material grouping, opt-out, contrast, and smallest-size guidance"
+    }
+  ],
+  "physical_objects": [
+    {
+      "id": "REF-O01",
+      "title": "Tagged research file",
+      "family": "Treasury-tag dossier",
+      "institution": "The National Archives (UK)",
+      "page_url": "https://www.nationalarchives.gov.uk/visit/researching-here/handling-documents/handling-paper-documents/handling-tagged-files/",
+      "asset_url": "https://www.nationalarchives.gov.uk/media/images/Tagge_Vr3533W.max-900x900.format-jpeg.jpegquality-60.bgcolor-fff.jpg",
+      "asset_sha256": "4e3963ff27a48b1571d7b4e11b43aaa9e962e393a387d981e9675e690112147d",
+      "study": "One-point binding lets a heterogeneous sheet block skew, fan, and reveal irregular inserts.",
+      "avoid": "Do not copy the snake weight, handling pose, labels, or make the tiny tag essential."
+    },
+    {
+      "id": "REF-O02",
+      "title": "String-compressed bundle",
+      "family": "Treasury-tag dossier",
+      "institution": "University of Nottingham MSC",
+      "page_url": "https://www.nottingham.ac.uk/manuscriptsandspecialcollections/researchguidance/caringforthecollections/storagehazards.aspx",
+      "asset_url": "https://www.nottingham.ac.uk/ManuscriptsandSpecialCollections/Images-Multimedia/ResearchGuidance/CaringfortheCollections/11-11564oAcc-1271-Box-5.jpg",
+      "asset_sha256": "0a00d6de2d65ff6493653df671a30d6918e59222391d584be8aa2001398f44de",
+      "credit": "University of Nottingham Manuscripts & Special Collections, Acc 1271",
+      "license": "Internal design research only; source site copyright",
+      "study": "Compression deforms a thick, visibly layered sheet block and exposes worn, uneven fore-edges.",
+      "avoid": "Do not use encircling cord, a knot, handwriting, or aged color as the recognition cue."
+    },
+    {
+      "id": "REF-O03",
+      "title": "Prescored accordion geometry",
+      "family": "Accordion mechanism only",
+      "institution": "University Products",
+      "page_url": "https://www.universityproducts.com/expansion-folders.html",
+      "asset_url": "https://www.universityproducts.com/media/catalog/product/cache/02b1c53aaa7e99e919166b54f5fb16a6/m/a/main_882.jpg",
+      "asset_sha256": "d6a1220b658fce52915fe14b544e210681ec516167f8cb7bc598a9e45d96ba42",
+      "study": "Prescored side walls expose accordion geometry and where expansion is allocated; no filled behavior is claimed.",
+      "avoid": "Do not infer paper density from this empty view or copy its tan finish, tab, or SKU proportions."
+    },
+    {
+      "id": "REF-O04",
+      "title": "Filled document folder",
+      "family": "Paper-density evidence",
+      "institution": "Tony Webster",
+      "page_url": "https://commons.wikimedia.org/wiki/File:File_Folder_with_Documents_(23909830671).jpg",
+      "asset_url": "https://upload.wikimedia.org/wikipedia/commons/9/92/File_Folder_with_Documents_%2823909830671%29.jpg",
+      "asset_sha256": "45bff0e0b11c6192d3e08d7e1daf3e09a19e5d1e56af7c8709543b8ae9b4c9c8",
+      "credit": "Tony Webster; board crop is an internal research derivative",
+      "license": "CC BY-SA 2.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "study": "A shallow three-quarter view makes the thick, uneven paper mass dominate its quiet wrapper.",
+      "avoid": "Do not copy printed forms, blue-gray color, photography, or treat a plain tab as identity."
+    },
+    {
+      "id": "REF-O05",
+      "title": "Open four-flap enclosure",
+      "family": "Four-flap archival chemise",
+      "institution": "Smithsonian Libraries and Archives",
+      "page_url": "https://blog.library.si.edu/blog/2015/08/28/simple-rehousing/",
+      "asset_url": "https://blog.library.si.edu/wp-content/uploads/2015/08/trimmed-and-in-4-flap.jpg",
+      "asset_sha256": "815b8de32e1957eecb0e6999a9dc37c451dc13a2f157809a9fa0d1af1102058d",
+      "study": "Four overlapping flaps gather a real 1871 catalogue without hiding its inner text block.",
+      "avoid": "Do not copy the label, sleeve glare, cream proportions, or a fully closed envelope reading."
+    },
+    {
+      "id": "REF-O06",
+      "title": "Cross-fold phase folder",
+      "family": "Four-flap archival chemise",
+      "institution": "TALAS",
+      "page_url": "https://www.talasonline.com/TF1-Custom-Phase-Folder",
+      "asset_url": "https://www.talasonline.com/images/TF1_PARENT-0.jpg",
+      "asset_sha256": "0334c3f62491b043cbe2ccbc036a8745a6dc0668842079c6f25afc4350a89da5",
+      "study": "Independently sized flaps form a protective cross around one central object.",
+      "avoid": "Do not copy the product geometry or let folded planes become origami, parcel, or wallet."
+    },
+    {
+      "id": "REF-O07",
+      "title": "Resewn scholarly offprint",
+      "family": "Sewn offprint fascicle",
+      "institution": "Smithsonian Libraries and Archives",
+      "page_url": "https://blog.library.si.edu/blog/2011/12/07/the-fix-die-branchienschnecke/",
+      "asset_url": "https://farm8.staticflickr.com/7172/6425403601_dbcd6af6ef_o.jpg",
+      "asset_sha256": "ff651c5a99b1c729be90efb74d90be91467d68a48b207e0779ec27cf55dc6b83",
+      "study": "A thin scholarly article remains a separate page block inside a restrained paper case.",
+      "avoid": "Do not copy its title, bookplate, color plate, or turn the case into a closed book."
+    },
+    {
+      "id": "REF-O08",
+      "title": "Threaded notarial file",
+      "family": "Sewn offprint fascicle",
+      "institution": "Archivio di Stato di Genova",
+      "page_url": "https://commons.wikimedia.org/wiki/File:Year_1542_File.jpg",
+      "asset_url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Year_1542_File.jpg",
+      "asset_sha256": "a2b703f6f0506abb28d7c10511a5c42c5d8bf22dfb030cd2fdf2d6fa1414215f",
+      "credit": "A ntv; board crop is an internal research derivative",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "study": "Thread passes through an extremely thick file while irregular fore-edges buckle asymmetrically.",
+      "avoid": "Do not copy handwriting, antiquarian color, loose cord, or let thread carry recognition."
+    },
+    {
+      "id": "REF-O09",
+      "title": "Accounting-ledger sections",
+      "family": "Sewn offprint fascicle",
+      "institution": "Lilly Library, Indiana University",
+      "page_url": "https://blogs.libraries.indiana.edu/lilly/2026/03/09/how-to-make-a-japanese-accounting-ledger-daifuku-cho/",
+      "asset_url": "https://blogs.libraries.indiana.edu/wp-content/uploads/2026/03/image-1.png",
+      "asset_sha256": "c1e3a4615bf3d946ba3f3978a34a95c024ebd0e877a80720c22e0c7e3ce69104",
+      "asset_crop": [0, 50, 230, 245],
+      "credit": "Indiana University Libraries / Lilly Library; post by Jacob Gentry",
+      "license": "Internal design research only; source site copyright",
+      "study": "Four pamphlet-stitched groups create a restrained cord rhythm around compressed page edges.",
+      "avoid": "Do not copy the knot, exact stitch count, aged finish, or let the form become a closed ledger."
+    },
+    {
+      "id": "REF-O10",
+      "title": "Pressboard cover mechanism",
+      "family": "Pressboard mechanism only",
+      "institution": "Smead",
+      "page_url": "https://www.smead.com/products/pressboard-fastener-file-folders-3-inch-expansion",
+      "asset_url": "https://www.smead.com/cdn/shop/files/c29d456cddc88e24382db3ddfc5722d2190fde36.jpg?v=1761295435&width=1920",
+      "asset_sha256": "8876d449a307a45501c2dce56b6d9057e33804e7e93cdde9ab538d8c958cfbe4",
+      "study": "Rigid cover planes and paired fastener positions show a flat containment system distinct from a book spine.",
+      "avoid": "Do not infer filled behavior from this empty catalog view or copy tabs, color, spacing, or hardware."
+    },
+    {
+      "id": "REF-O11",
+      "title": "Dense archival liasse",
+      "family": "Paper-density evidence",
+      "institution": "Archives nationales (France)",
+      "page_url": "https://commons.wikimedia.org/wiki/File:Liasse_d%27archives.jpg",
+      "asset_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/Liasse_d%27archives.jpg",
+      "asset_sha256": "a247f85366617086fe5f5dc1446a0b10fcd8ef1381d640286dadf9a1e67bd90d",
+      "credit": "Archives nationales, France, F/3(II)/COTES-DU-NORD/8",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "study": "Warped, staggered sheet edges make accumulation and repeated handling visible without a container.",
+      "avoid": "Do not copy stains, torn texture, historical color, or render every page as noisy detail."
+    },
+    {
+      "id": "REF-O12",
+      "title": "Cloth-spine pressboard binder",
+      "family": "Pressboard compressor file",
+      "institution": "Hollinger Metal Edge",
+      "page_url": "https://www.hollingermetaledge.com/pressboard-pamphlet-binders-and-coverboards/",
+      "asset_url": "https://cdn11.bigcommerce.com/s-uz4521xzld/images/stencil/1280x1280/products/2133/4251/apij8g0kx__37258.1643445466.jpg?c=1",
+      "asset_sha256": "6e034d17174253b4a5ba2e07a1d9f7d46a1a593807e6e26f3ca288d65452f833",
+      "study": "Rigid faces meet a soft cloth spine around a small stitched publication.",
+      "avoid": "Do not copy the green finish, clear front, catalog pose, or conventional book reading."
+    }
+  ],
+  "apple_craft": [
+    {
+      "id": "REF-A01",
+      "title": "System Settings",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/System Settings.app",
+      "local_asset": "/System/Applications/System Settings.app/Contents/Resources/SystemSettings.icns",
+      "local_asset_sha256": "eec0ce6ae06f70832a48d0e7cce06b74228d2c9ceef86a2b5ba2e2aae76779e3",
+      "rendered_sha256": "8d6a9433c60f8a9092b2e84b72e38560504e30b456e0d71d6fce5c6b78c70db2",
+      "study": "One dominant outer mass, one quieter nested mass, and controlled negative space.",
+      "avoid": "Do not copy the gear, radial construction, metallic palette, or mechanical subject."
+    },
+    {
+      "id": "REF-A02",
+      "title": "Podcasts",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/Podcasts.app",
+      "local_asset": "/System/Applications/Podcasts.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "a7a13047bd9085aa5f68af4e9ac9ae33fc1f4cb151f83eca1d3dcc330ac361ad",
+      "rendered_sha256": "58b07d54a9c2dba94d54fcf7184a5e893b67509606ea45d5b9b59065e207c70a",
+      "study": "Three nested masses preserve recognition as small details disappear.",
+      "avoid": "Do not copy the broadcast figure, concentric rings, or purple identity."
+    },
+    {
+      "id": "REF-A03",
+      "title": "Home",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/Home.app",
+      "local_asset": "/System/Applications/Home.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "b929d9a5a6eb4d64fc5cebff9f7d1ba3e3bd11ce7631a933429ae8aa29655e87",
+      "rendered_sha256": "6e87d22b4d2f172caaa55ad2555936c2a13b6296756a94454a9658935e3942ad",
+      "study": "The ownable outer contour repeats inward; hierarchy comes from size and value.",
+      "avoid": "Do not copy the house, chevrons, orange, or nested-roof metaphor."
+    },
+    {
+      "id": "REF-A04",
+      "title": "Photos",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/Photos.app",
+      "local_asset": "/System/Applications/Photos.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "440cd5298516439baaf9a38df63d65c645b47e5cf98605e38f6456642fb19598",
+      "rendered_sha256": "3ec14c983aad844ec0a20d64856c435bd720a6702f043d705a1c8662dd90fc77",
+      "study": "Repeated units are sliced into depth pieces while one contour stays unmistakable.",
+      "avoid": "Do not copy the rosette, petals, radial arrangement, or rainbow palette."
+    },
+    {
+      "id": "REF-A05",
+      "title": "Weather",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/Weather.app",
+      "local_asset": "/System/Applications/Weather.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "47aeee29dbb229bed0191ecb30f7fb14f10a7f5adc04bcf920002a2eb902bfb6",
+      "rendered_sha256": "036ee912824555791ec2448ce5f43df6bd1af5a1a8000bb495242be1f0524184",
+      "study": "Two broad offset masses make overlap and front-to-back order legible at small sizes.",
+      "avoid": "Do not copy the sun-cloud subject, blue-yellow pairing, or atmospheric lighting."
+    },
+    {
+      "id": "REF-A06",
+      "title": "App Store",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/App Store.app",
+      "local_asset": "/System/Applications/App Store.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "501612a4869802ba7787f3b39cec471e724754181c7670731344ee9f33684aba",
+      "rendered_sha256": "26abc76d51b3b1e00f7c0fab20f2050fb741d5849d33ab47aee3f15d00ea65e8",
+      "study": "Three simple elements use deliberate over-under order to create physical depth.",
+      "avoid": "Do not copy the letter A, tripod construction, batons, or blue identity."
+    },
+    {
+      "id": "REF-A07",
+      "title": "Preview",
+      "source_role": "macOS 26 geometry only",
+      "source_tier": "local_26",
+      "local_app": "/System/Applications/Preview.app",
+      "local_asset": "/System/Applications/Preview.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "66c352424b84f4991cd0e2c30b7584aa5d529ab3ce536e4116f434f0639b9d47",
+      "rendered_sha256": "b7a2e1601d41ff4411a86515cc3e4eca548bc505d26636c401e30b5331fef0a8",
+      "study": "Selective material sits over a broad physical object that remains legible without glass.",
+      "avoid": "Do not copy the loupe, engraving, black palette, or inspection metaphor."
+    },
+    {
+      "id": "REF-A08",
+      "title": "OS 27 first-party family",
+      "source_role": "Official iOS 27 + macOS 27",
+      "source_tier": "official_27",
+      "page_url": "https://www.apple.com/os/ios/",
+      "supporting_page_urls": ["https://www.apple.com/os/macos/"],
+      "asset_url": "https://www.apple.com/v/os/f/images/shared/improvements/performance__8qgb4eqdj1uy_large_2x.jpg",
+      "asset_sha256": "f7d99fd309a9670dde05cc7005fe7a8966a1403d03198fbce90f5baff4b8fb8f",
+      "asset_crop": [36, 112, 708, 348],
+      "study": "Distinct subjects share disciplined broad masses, controlled local highlights, and strong contours.",
+      "avoid": "Do not copy the subjects, white tile, glow trails, exact radii, or first-party colors."
+    },
+    {
+      "id": "REF-A09",
+      "title": "Current Home icon",
+      "source_role": "Official 2026 current HIG",
+      "source_tier": "official_current",
+      "page_url": "https://developer.apple.com/design/human-interface-guidelines/app-icons/",
+      "asset_url": "https://docs-assets.developer.apple.com/published/e2cd3c55f4814f6f21845b7754a460f9/app-icons-embrace-simplicity-home%402x.png",
+      "asset_sha256": "e7c794ef76a431f9ecc7c3f9ba81de27ffaa1497bcc5dc51cb72390d5821a34b",
+      "study": "A broad outer contour repeats inward, with depth carried by a few nested masses.",
+      "avoid": "Do not copy the house, nested roof, orange family, or white container tile."
+    },
+    {
+      "id": "REF-A10",
+      "title": "Current Podcasts icon",
+      "source_role": "Official 2026 current HIG",
+      "source_tier": "official_current",
+      "page_url": "https://developer.apple.com/design/human-interface-guidelines/app-icons/",
+      "asset_url": "https://docs-assets.developer.apple.com/published/cf25e019f0aae37abf8c2b4fe6d0f2ef/app-icons-embrace-simplicity-podcasts%402x.png",
+      "asset_sha256": "58a25ceeceb6e12bd223b15ce0126c9769d7f3a69883afed45df796a070c422a",
+      "study": "Three nested value masses preserve recognition while restrained material clarifies overlap.",
+      "avoid": "Do not copy the broadcast figure, concentric circles, purple family, or glossy base."
+    },
+    {
+      "id": "REF-A11",
+      "title": "Photos appearance matrix",
+      "source_role": "Official 2026 current HIG",
+      "source_tier": "official_current",
+      "page_url": "https://developer.apple.com/design/human-interface-guidelines/app-icons/",
+      "asset_url": "https://docs-assets.developer.apple.com/published/ee45dbc03002786ac8942d17b93c38a4/app-icons-rendering-modes%402x.png",
+      "asset_sha256": "26d26982c88d151d1a753d65f4dc80aee8e58c1bc024f4b82834b1a0645ba9a4",
+      "study": "One geometry remains identifiable across Default, Dark, Clear, and Tinted appearances.",
+      "avoid": "Do not copy the flower, radial construction, rainbow, appearance colors, or glass petals."
+    },
+    {
+      "id": "REF-A12",
+      "title": "WWDC26 construction rules",
+      "source_role": "Official iOS 27 guidance",
+      "source_tier": "official_27",
+      "kind": "apple_guidance_diagram",
+      "page_url": "https://developer.apple.com/videos/play/wwdc2026/8012/",
+      "timestamps": ["0:41:08", "0:47:13"],
+      "study": "Slice simple elements to control over-under order; group material intentionally and opt physical art out of glass when appropriate.",
+      "avoid": "Do not copy Apple Developer's weave or make every surface glass by default."
+    }
+  ],
+  "apple_collision_controls": [
+    {
+      "id": "CTRL-BOOKS",
+      "title": "Books",
+      "local_app": "/System/Applications/Books.app",
+      "local_asset": "/System/Applications/Books.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "9693967e03ce6c852fee54d9333130ddbe48f513a8f949961be2efd507317d61",
+      "rendered_sha256": "22a1f575925745d2312c93b0208392c8a807743829d5942df97c28d3b908d0dc"
+    },
+    {
+      "id": "CTRL-NOTES",
+      "title": "Notes",
+      "local_app": "/System/Applications/Notes.app",
+      "local_asset": "/System/Applications/Notes.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "3936b1834b262e7b8ae651a58dd536cd9b14af4a5da40145a899407445d04190",
+      "rendered_sha256": "94d0c76a0dc1874fab8bfd3ff62dbc2e27b359f5d2aed5387bb3fc80c446e1fd"
+    },
+    {
+      "id": "CTRL-JOURNAL",
+      "title": "Journal",
+      "local_app": "/System/Applications/Journal.app",
+      "local_asset": "/System/Applications/Journal.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "6367f5f61246753c1eb647edd6105a12c251ca0fc43615db1de4d65671623e0e",
+      "rendered_sha256": "63cfb513dadbdde83500b44ed3e0a6126218037f6237b6842809c51dbe520ee0"
+    },
+    {
+      "id": "CTRL-FREEFORM",
+      "title": "Freeform",
+      "local_app": "/System/Applications/Freeform.app",
+      "local_asset": "/System/Applications/Freeform.app/Contents/Resources/AppIcon.icns",
+      "local_asset_sha256": "45715fe1e986b6bd4f8c23ff33e9bffaf1549d61e7cef0b2fa9cb6d61c844ab2",
+      "rendered_sha256": "1e638ec1481de6cc9eed08f837c2d847847dcfd5cb0d41d87e1d4f45d472ce4f"
+    },
+    {
+      "id": "CTRL-FINDER",
+      "title": "Finder",
+      "local_app": "/System/Library/CoreServices/Finder.app",
+      "local_asset": "/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns",
+      "local_asset_sha256": "b546ef6f51eb9bdcd868771ce6695239969263f0234e446d26cebcb7b857b793",
+      "rendered_sha256": "4dfd36bcf9c57ad20969d50820dbe6fd260b6a8c8eacaf2aab59450be6d020ce"
+    },
+    {
+      "id": "CTRL-PAGES",
+      "title": "Pages",
+      "page_url": "https://apps.apple.com/us/app/pages-create-documents/id361309726?platform=mac",
+      "asset_url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2b/70/69/2b706947-7fcd-e2e5-50ca-52f6aa9491f5/AppIcon-0-0-85-220-0-0-6-0-0-2x-P3-0-0-0-0-0.png/1024x1024bb.png",
+      "asset_sha256": "f54c7484e822d373f8911e4ee7831400f21c9db93b6873850bc5f7f96bf41b4f"
+    }
+  ],
+  "anti_references": [
+    {
+      "id": "REF-X01",
+      "title": "Gathered Pages",
+      "misread": "tray / seat / pen holder",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board.svg",
+      "source_size": [1800, 1080],
+      "source_box": [120, 235, 420, 420],
+      "why": "Duplicated rounded slabs and a base slot use interface-glyph grammar without paper density.",
+      "avoid": "Do not use a container-base glyph, clone-and-rotate pages, or recognition by slots."
+    },
+    {
+      "id": "REF-X02",
+      "title": "Paper Kernel",
+      "misread": "eye / seed / coffee bean",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board.svg",
+      "source_size": [1800, 1080],
+      "source_box": [690, 235, 420, 420],
+      "why": "The abstract bilateral shape has no intrinsic paper cue and requires an explanation.",
+      "avoid": "Do not use abstract seed, leaf, eye, or parenthesis forms as the object premise."
+    },
+    {
+      "id": "REF-X03",
+      "title": "Selected Page",
+      "misread": "generic PDF / document stack",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board.svg",
+      "source_size": [1800, 1080],
+      "source_box": [1260, 235, 420, 420],
+      "why": "A folded corner and fake text carry recognition while the base reads as a UI badge.",
+      "avoid": "Do not use folded-corner badges, text-line slots, or generic stacked-document glyphs."
+    },
+    {
+      "id": "REF-X04",
+      "title": "Folded G",
+      "misread": "monogram / maze / interface logo",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board-02.svg",
+      "source_size": [1800, 1080],
+      "source_box": [120, 235, 420, 420],
+      "why": "The brand initial takes precedence over a physical scholarly object.",
+      "avoid": "Do not carve a letterform into a page or let a corner triangle supply all paper meaning."
+    },
+    {
+      "id": "REF-X05",
+      "title": "Folio Sheaf",
+      "misread": "floppy disk / inbox / library glyph",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board-02.svg",
+      "source_size": [1800, 1080],
+      "source_box": [690, 235, 420, 420],
+      "why": "Identical fanned rectangles and fake text feel assembled rather than observed.",
+      "avoid": "Do not use symmetric page fans, identical rotated copies, or text slots."
+    },
+    {
+      "id": "REF-X06",
+      "title": "Folded Sheet",
+      "misread": "document tile / speech bubble",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/silhouette-board-02.svg",
+      "source_size": [1800, 1080],
+      "source_box": [1260, 235, 420, 420],
+      "why": "A generic page, corner fold, fake copy, and schematic curl do not describe real paper behavior.",
+      "avoid": "Do not decorate a generic document silhouette with a corner fold or curl."
+    },
+    {
+      "id": "REF-X07",
+      "title": "Archival Packet",
+      "misread": "parcel / luggage / wallet",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/object-study-board.svg",
+      "source_size": [2048, 1400],
+      "source_box": [118, 238, 500, 500],
+      "why": "The full-height orange band bisects the page mass and dominates at small sizes.",
+      "avoid": "Do not use a central ribbon, binding essential to recognition, or petrol-paper-amber."
+    },
+    {
+      "id": "REF-X08",
+      "title": "Folio Pull",
+      "misread": "wallet / purse / inbox",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/object-study-board.svg",
+      "source_size": [2048, 1400],
+      "source_box": [774, 238, 500, 500],
+      "why": "The sleeve dominates and the paper looks inserted rather than accumulated.",
+      "avoid": "Do not use a pocket-with-card construction, gold stripe, or container-dominant mass."
+    },
+    {
+      "id": "REF-X09",
+      "title": "Bound Offprint",
+      "misread": "closed book / notebook / passbook",
+      "kind": "svg_crop",
+      "local_asset": "Resources/AppIconConcepts/object-study-board.svg",
+      "source_size": [2048, 1400],
+      "source_box": [1430, 238, 500, 500],
+      "why": "A hard-looking spine and smooth slab suppress loose offprint and irregular page-edge evidence.",
+      "avoid": "Do not use a hard-spine book silhouette or one smooth slab as accumulated papers."
+    },
+    {
+      "id": "REF-X10",
+      "title": "Model-default palette convergence",
+      "misread": "generic AI premium styling",
+      "kind": "palette_diagram",
+      "pairs": [
+        ["#155B5D", "#DF973D"],
+        ["#19283E", "#D5A246"],
+        ["#2CB6D1", "#F08A3C"],
+        ["#4776E6", "#8E54E9"]
+      ],
+      "why": "Familiar contrast recipes substitute a model-default identity for physical evidence.",
+      "avoid": "Do not infer palette from scholarly, premium, archival, or technical adjectives."
+    },
+    {
+      "id": "REF-X11",
+      "title": "Decorative glass as concept",
+      "misread": "synthetic plastic layers",
+      "kind": "icon_composer_renditions",
+      "local_asset": "Resources/AppIconConcepts/ArchivalPacket.icon",
+      "renditions": ["Default", "ClearLight", "TintedDark"],
+      "why": "Uniform glass and rims flatten the material hierarchy and spotlight rounded primitives.",
+      "avoid": "Do not glass every surface or use specular treatment to rescue unapproved geometry."
+    },
+    {
+      "id": "REF-X12",
+      "title": "Rounded-primitive assembly",
+      "misread": "airbrushed clip art",
+      "kind": "rounded_primitive_diagram",
+      "why": "One radius system, duplicated offset slabs, gradients, and broad shadows feel generated.",
+      "avoid": "Do not give unrelated materials one radius or repeat slabs without real page behavior."
+    }
+  ]
+}
