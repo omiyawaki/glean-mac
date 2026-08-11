@@ -1,5 +1,11 @@
 # Glean app-icon exploration — Round 1
 
+> **Round status: rejected and closed.** The user rejected the complete form
+> set on 2026-08-11 because the code-authored contours did not meet the required
+> craft bar. No Round 1 study may advance. Design production is paused pending
+> the authoring-method decision in
+> [`PROCESS_REASSESSMENT.md`](../../PROCESS_REASSESSMENT.md).
+
 Round 1 executes the structured form exploration approved in
 [`ICON_DESIGN_WORKFLOW.md`](../../ICON_DESIGN_WORKFLOW.md). Its first checkpoint
 is the reference reset. No `F01`–`F30` form study may be drawn until the user

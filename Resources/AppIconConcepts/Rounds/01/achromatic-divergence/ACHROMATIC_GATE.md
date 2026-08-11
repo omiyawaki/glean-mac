@@ -1,5 +1,9 @@
 # Round 1 achromatic recognition gate
 
+> **Status: rejected and frozen.** The user rejected the complete Round 1 form
+> set on 2026-08-11 because its visible craft did not meet the required design
+> bar. These boards are retained as failed-process evidence; no ID may advance.
+
 This gate compares the complete coded `F01`–`F30` set before any construction
 rationale is revealed. The two review boards are:
 
@@ -12,12 +16,14 @@ rationale is revealed. The two review boards are:
 Do not consult `study-register.json` before recording the first readings; it
 contains the hidden construction families and intended rationale.
 
-## Decision requested
+## Gate closure
 
-1. Name any immediate misreading for an ID that catches your attention.
-2. Select exactly six IDs to advance to editable `V01`–`V06` refinement.
+The user rejected the complete set rather than selecting six IDs. The visible
+craft did not demonstrate deliberate contour authorship, so recognition
+scoring is no longer the active question. Strong parcel, wallet,
+generic-folder, book, stationery, interface-glyph, or single-document readings
+remain vetoes for future work, but no Round 1 ID may advance regardless of its
+reading.
 
-Strong parcel, wallet, generic-folder, book, stationery, interface-glyph, or
-single-document readings are automatic vetoes. The selection is not a request
-to approve color, material, polish, or a shipping icon. No candidate advances
-until the six exact IDs are recorded in the canonical workflow decision log.
+The active decision is now the authoring-method calibration described in
+[`../../../PROCESS_REASSESSMENT.md`](../../../PROCESS_REASSESSMENT.md).

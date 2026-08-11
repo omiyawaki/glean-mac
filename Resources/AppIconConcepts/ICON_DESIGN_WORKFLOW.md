@@ -1,11 +1,14 @@
 ---
 workflow_version: 1
 status: active
-current_phase: achromatic_divergence
+current_phase: process_reassessment
 gate_state: awaiting_user_decision
-next_allowed_action: await_exact_selection_of_six_F_candidates
+next_allowed_action: user_decide_reference_reconstruction_calibration_method
 exploration_round: 1
-unsuccessful_rounds: 0
+unsuccessful_rounds: 1
+design_production_status: paused
+round_1_form_gate: rejected
+proposed_round_2_method: spatial_calibration_then_flat_layer_reduction
 locked_thesis: "A dense, overfilled packet of academic papers—gathered, kept, and repeatedly handled."
 approved_form: null
 approved_palette: null
@@ -118,6 +121,9 @@ object's visual premise.
 
 ## Durable artifact index
 
+- [`PROCESS_REASSESSMENT.md`](PROCESS_REASSESSMENT.md) — the forensic Round 1
+  postmortem, tooling audit, researched spatial-authoring rationale, proposed
+  Round 2 method, and falsifiable calibration gate.
 - [`brief.md`](brief.md) — product promise, recognition priorities, and rejected
   early concept families.
 - [`native-icon-study.md`](native-icon-study.md) — current Apple evidence and
@@ -188,7 +194,11 @@ features that must not be copied, and the user confirms that their exclusions
 and physical-material territory are correct. The next phase may not start
 before that decision is recorded.
 
-### 2. Achromatic divergence
+### 2. Achromatic divergence — rejected and frozen
+
+The requirements below describe the completed Round 1 experiment. The user
+rejected its complete output on 2026-08-11. No `F` study may advance, and this
+quantity-first/code-authored method may not be repeated.
 
 - Create 30 low-detail grayscale studies across at least five independently
   varied constructions.
@@ -205,7 +215,23 @@ before that decision is recorded.
 Gate: reject studies that depend on microdetail or trigger a critical misread.
 The user selects exactly six studies for vector refinement.
 
-### 3. Form refinement
+### Process reassessment — awaiting method decision
+
+The completed research is recorded in
+[`PROCESS_REASSESSMENT.md`](PROCESS_REASSESSMENT.md). Design production remains
+paused. The proposed method first verifies a spatial authoring stack through
+one non-Glean reference reconstruction, then uses a coherent 3D model only to
+derive flat, optically corrected source layers. Blender material renders do not
+become the icon, and Icon Composer remains downstream of form and palette.
+
+Gate: the user approves or rejects the reference-reconstruction calibration
+method. Approval authorizes toolchain setup and one disposable calibration
+object only; it does not authorize a Round 2 Glean candidate.
+
+### 3. Form refinement — cancelled Round 1 path
+
+This section is retained as historical design intent only. Because no Round 1
+form advanced, none of the instructions below are executable.
 
 - Manually develop the six selected studies into editable vectors `V01`–`V06`.
 - Present coded candidates together, without rationale, at 16, 32, 64, and
@@ -215,7 +241,10 @@ The user selects exactly six studies for vector refinement.
 Gate: the user advances no more than three forms. A critical misread vetoes a
 candidate regardless of its other scores.
 
-### 4. Independent palette study
+### 4. Independent palette study — cancelled Round 1 path
+
+This section is dormant until a future form passes the revised method and a
+new user decision explicitly reauthorizes palette work.
 
 - Choose eight named, attributable, non-AI physical references from distinct
   material and hue territories; do not generate palettes from mood adjectives.
@@ -231,7 +260,10 @@ candidate regardless of its other scores.
 Gate: the user selects one form/palette combination and one backup. Petrol or
 teal paired with amber or gold remains excluded for the entire round.
 
-### 5. Final vector construction
+### 5. Final vector construction — cancelled Round 1 path
+
+This section is dormant; it cannot consume any `F` or hypothetical `V` study
+from Round 1.
 
 - Refine the selected combination and backup with deliberate Bézier contours,
   optical centering, corrected repeated edges, and clear overlap.
@@ -239,12 +271,14 @@ teal paired with amber or gold remains excluded for the entire round.
   translucency, glass, lighting, or full-canvas mask.
 - The icon must collapse to two to four perceptual masses at 32 px. Additional
   physical SVG surfaces are allowed only when grouped into no more than four
-  material groups.
+  Icon Composer groups.
 
 Gate: both flat vector candidates pass the small-size and misreading review;
 the user chooses one for material development.
 
-### 6. Icon Composer material
+### 6. Icon Composer material — cancelled Round 1 path
+
+This section is dormant until a newly approved form and palette exist.
 
 - Import the approved flat layers into Icon Composer 2.
 - Use native refraction, specular response, translucency, and local shadow only
@@ -257,7 +291,9 @@ the user chooses one for material development.
 Gate: the user approves one material treatment after reviewing every appearance
 at actual sizes.
 
-### 7. Integration
+### 7. Integration — cancelled Round 1 path
+
+This section is dormant. The shipping icon remains unchanged.
 
 - Replace `Resources/AppIcon.icon` only after final approval is recorded.
 - Generate compatibility assets through the existing shared
@@ -441,3 +477,63 @@ Every future icon-design session must:
 - **Next action:** Show the blind boards and collect immediate misreadings plus
   exactly six selected IDs. Do not reveal the construction register first and
   do not begin `V01`–`V06` until the selection is recorded.
+
+### 2026-08-11 — Round 1 form gate rejected; production paused
+
+- **Phase:** Process reassessment; design production paused.
+- **Reviewed artifacts:** The complete `F01`–`F30` blind review and the user's
+  direct critique of their visible craft.
+- **Decision:** The user rejected the Round 1 form set rather than selecting six
+  candidates. This counts as the first unsuccessful structured exploration
+  round. Every `F` study is frozen as failed process evidence; none may advance
+  to `V01`–`V06` or be revived through incremental polishing.
+- **Rationale:** The studies exhibit lazy, blob-like Bézier construction and do
+  not show meticulous intent behind every contour and visual element. The
+  batch-coded SVG authoring method produced compliance and consistency without
+  professional visual intelligence. Its geometry was typed as path coordinates
+  and assessed mainly after rendering, rather than authored through continuous
+  direct manipulation, measured physical construction, or a constrained spatial
+  model. Passing mechanical and internal review therefore did not establish the
+  required craft bar.
+- **Rejected traits:** Code-authored freehand curves, large serial matrices used
+  as a substitute for drawing quality, post-render rationalization, and further
+  refinement of Round 1 candidates.
+- **Retained traits:** The locked dense academic-packet thesis, attributable
+  physical references, Apple craft research, anti-reference discipline, small-
+  size testing, layered Icon Composer delivery, and explicit user aesthetic
+  gates.
+- **Next action:** Research why visually strong agent work succeeds in spatial
+  authoring tools such as Blender, audit locally available design/3D tooling,
+  and present a revised Round 2 authoring method before producing any artwork.
+
+### 2026-08-11 — Process reassessment completed; calibration method proposed
+
+- **Phase:** Process reassessment; awaiting user method decision.
+- **Reviewed artifacts:** The Round 1 generator and source contract, all
+  authoring and gate mechanics, Apple HIG and WWDC icon guidance, Blender's
+  official scene/camera/modifier/API documentation, a professional icon
+  designer's documented 3D-to-vector practice, and the locally available
+  authoring tools.
+- **Decision:** No aesthetic decision was made. Research is complete and design
+  production remains paused. A reference-reconstruction calibration is
+  proposed as the prerequisite to any Round 2 Glean artwork.
+- **Rationale:** Round 1's thirty outputs reduced to two shared packet bodies
+  emitted as hard-coded SVG coordinates, with family identity added as
+  accessory tokens. Its checks established determinism rather than curve
+  quality or physical coherence. Spatial DCC work performs better when a
+  persistent scene, one camera, measured object relationships, an external
+  reference target, and immediate visual feedback constrain the result.
+  Blender can provide that upstream construction discipline, but Apple advises
+  that realistic 3D rendering can compete with system material; the final
+  source must therefore return to simple flat layers for Icon Composer.
+- **Rejected traits:** Raw generated path strings as authoritative geometry,
+  reference boards without geometry registration, quantity before craft
+  calibration, recognition-only boards without contour inspection, and glossy
+  3D rendering as final art.
+- **Retained traits:** The dense academic-packet thesis, attributable physical
+  evidence, small-size recognition, explicit user gates, flat layered delivery,
+  and native Icon Composer material remain valid.
+- **Next action:** The user approves or rejects the calibration method in
+  `PROCESS_REASSESSMENT.md`. Approval permits installation/verification of the
+  spatial and vector authoring stack plus one non-Glean reference
+  reconstruction; it does not permit candidate production.
