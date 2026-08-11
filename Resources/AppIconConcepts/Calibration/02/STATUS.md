@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-11T14:07:48Z
+Updated: 2026-08-11T14:12:55Z
 
 ## Lane
 
@@ -13,19 +13,19 @@ Updated: 2026-08-11T14:07:48Z
 - Branch: `codex/icon-calibration-round-2`
 - Worktree: `/Users/miyawaki/tools/glean-mac`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row: pending readback update for the authoritative Swift-supervisor
-  recovery dispatch.
+- Monitor row:
+  `/Users/miyawaki/.codex/state/terminal-handoffs/lane-registration-5117455b82f295d98cbf4ba23251601c8a1427e42d00bf5e2e37820522bd2b99.json`
 
 ## Current State
 
 - Phase: `background_authoring_stack_setup`
-- Gate state: `in_progress`
-- Terminal status: `RUNNING_WITH_RECENT_PROGRESS`
-- Next allowed action: `start_declared_CAL02_A1_background_control_path`
-- Active work interval: resumed at `2026-08-11T14:05:00Z`
-- Active substep: replace the prior Python/System Events sentinel with a tracked
-  Swift NSWorkspace/CoreGraphics/Darwin supervisor and rerun static audit before
-  any Blender/Inkscape/ictool launch.
+- Gate state: `blocked`
+- Terminal status: `BLOCKED`
+- Next allowed action: `parent_recovery_decision_for_CAL02_A1_validator_blocker`
+- Active work interval: closed at `2026-08-11T14:12:55Z`
+- Active substep: stopped after the declared `CAL02-A1` audit rerun because the
+  one allowed focused remediation had already been used and the validator hit a
+  new Blender 5.2 API/contract failure.
 - Attempt: `CAL02-A1`
 
 ## Evidence
@@ -99,23 +99,51 @@ Updated: 2026-08-11T14:07:48Z
   Blender Team ID `68UA947AUU`, Inkscape Team ID `SW3D6BB6A6`, Icon Composer
   Team ID `59GAB85EFG`, independent `ictool` architecture/signature checks, and
   design generation 27 support.
+- Pre-attempt hardening/toolchain checkpoint committed and pushed as `828cc81`.
+- Declared `CAL02-A1` background control-path run started at
+  `2026-08-11T14:09:06Z`.
+- `CAL02-A1` focused remediation 1 used at `2026-08-11T14:09:49Z`: the first
+  audit process failed because Blender did not place the Calibration 02 scripts
+  directory on `sys.path`, so `cp02_contract` could not import. The correction
+  is narrowly scoped to adding the script directory to `sys.path` in the
+  Blender helper scripts that import the shared contract. No tool switch,
+  geometry change, protected-path change, or GUI activation occurred.
+- Static pre-attempt audit rerun passed at `2026-08-11T14:12:09Z` after the
+  import-path remediation; `git diff --check` also passed.
+- Declared `CAL02-A1` stopped at `2026-08-11T14:12:55Z`. The post-remediation
+  audit rerun failed in `cp02_contract.py` because Blender 5.2 `Object` lacks
+  `delta_rotation_axis_angle`; the exact traceback is preserved in
+  `.build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl` run
+  `1786457543394-75828`. That same supervisor report also recorded
+  `max sample gap exceeded 250 ms` with max sample gap
+  `0.34513699999661185`, so the native sentinel correctly failed closed. This
+  is a second mechanical failure after the single allowed remediation, so no
+  further patch was made in this attempt.
+- Blocker checkpoint:
+  `Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-blocker-01.json`.
 
 ## Storage Disposition
 
 - Cleanup manifest id: `cleanup-cal02-background-round-2`
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
-- Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: active user-owned calibration decision and successor gates
-  remain pending; do not archive this task or delete evidence.
+- Cleanup state: `cleanup_deferred_with_blocker`
+- Archive blocker: parent recovery/successor decision is required for the
+  blocked `CAL02-A1` validator/sentinel failure; do not archive this task or
+  delete evidence.
 
 ## Blockers
 
-- None currently. The lane is still in pre-attempt hardening; earlier failed
-  implementation probes are preserved in `.build` sentinel logs but are not
-  treated as the declared CP02 mechanical attempt.
+- `CAL02-A1` cannot continue without parent-authorized recovery. The validator
+  calls `obj.delta_rotation_axis_angle[0]` in
+  `Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py`, but
+  Blender 5.2 objects do not expose that attribute. The failed guarded audit
+  exited through the native Swift supervisor with exit code `98`, command exit
+  code `1`, and an additional `max sample gap exceeded 250 ms` violation.
 
 ## Next Action
 
-Commit and push the pre-attempt hardening/toolchain checkpoint, then start the
-declared `CAL02-A1` background control-path run through the native supervisor.
+Parent/orchestrator must choose the recovery path for the blocked
+`CAL02-A1` control-path validator/sentinel issue. This child must not apply a
+second remediation or relaunch Blender/Inkscape/ictool until explicitly
+resumed.

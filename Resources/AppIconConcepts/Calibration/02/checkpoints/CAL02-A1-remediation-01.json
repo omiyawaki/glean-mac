@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "attempt": "CAL02-A1",
+  "recorded_at": "2026-08-11T14:09:49Z",
+  "classification": "focused_mechanical_remediation",
+  "failure": {
+    "step": "audit_cp02_blend first audit",
+    "summary": "Blender Python could not import cp02_contract because the Calibration 02 scripts directory was not on sys.path.",
+    "evidence": ".build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl"
+  },
+  "correction": {
+    "summary": "Add the helper script directory to sys.path before importing cp02_contract in Blender helper scripts.",
+    "files": [
+      "scripts/audit_cp02_blend.py",
+      "scripts/edit_cp02_blend.py",
+      "scripts/edit_unrelated_probe.py",
+      "scripts/render_cp02_blend_mask.py",
+      "scripts/serialize_cp02_svg.py"
+    ]
+  },
+  "attempt_policy": {
+    "focused_remediation_used": 1,
+    "max_focused_remediations": 1,
+    "next_mechanical_failure_requires_stop": true
+  }
+}

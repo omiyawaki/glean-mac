@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "checkpoint_id": "CAL02-A1-blocker-01",
+  "created_at": "2026-08-11T14:12:55Z",
+  "dispatch_id": "td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0",
+  "contract_sha256": "391b771061c807845373be7954cefbf322e37bb1d0a93f211a32087c7e043a0c",
+  "lane_id": "glean-icon-calibration-background-round-2",
+  "parent_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+  "child_thread_id": "019ff0e9-910d-7fd0-ae73-b562cfc2ac25",
+  "attempt": "CAL02-A1",
+  "status": "BLOCKED",
+  "remediation_budget": {
+    "allowed_focused_remediations": 1,
+    "used_focused_remediations": 1,
+    "used_checkpoint": "Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-remediation-01.json",
+    "second_remediation_allowed": false
+  },
+  "summary": "The post-remediation CP02 audit rerun failed in the Blender 5.2 validator after the single allowed focused remediation was already used.",
+  "blocking_failures": [
+    {
+      "kind": "blender_api_contract_mismatch",
+      "command": "CAL02_SENTINEL_LOG=.build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl CAL02_COMMAND_TIMEOUT_SECONDS=300 Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh --python Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py -- --input Resources/AppIconConcepts/Calibration/02/control-path/cp02-control.blend --output Resources/AppIconConcepts/Calibration/02/control-path/audits/cp02-audit-first.json",
+      "supervisor_run_id": "1786457543394-75828",
+      "command_exit_code": 1,
+      "wrapper_exit_code": 98,
+      "traceback_anchor": "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py:128",
+      "error": "AttributeError: 'Object' object has no attribute 'delta_rotation_axis_angle'. Did you mean: 'rotation_axis_angle'?",
+      "blocked_reason": "The CP02 identity-transform validator references a Blender object attribute that is absent in the installed pinned Blender 5.2 runtime."
+    },
+    {
+      "kind": "sentinel_contract_violation",
+      "supervisor_run_id": "1786457543394-75828",
+      "max_sample_gap_seconds": 0.34513699999661185,
+      "allowed_max_sample_gap_seconds": 0.25,
+      "violation": "max sample gap exceeded 250 ms",
+      "blocked_reason": "The native Swift supervisor failed closed during the same guarded audit run."
+    }
+  ],
+  "evidence": {
+    "status_artifact": "Resources/AppIconConcepts/Calibration/02/STATUS.md",
+    "stage0_supervisor_log": ".build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl",
+    "failing_supervisor_report": ".build/app-icon-calibration/02/logs/focus-supervisor-runs/1786457543394-75828/report.json",
+    "static_audit": "Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
+    "control_blend": "Resources/AppIconConcepts/Calibration/02/control-path/cp02-control.blend",
+    "prior_remediation": "Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-remediation-01.json"
+  },
+  "non_actions": [
+    "No second remediation was applied.",
+    "No tool switch was attempted.",
+    "No GUI was activated.",
+    "No protected path was modified."
+  ],
+  "required_next_action": "Parent/orchestrator recovery decision before any further Blender/Inkscape/ictool launch."
+}
