@@ -1,6 +1,6 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T06:22:30Z
+Updated: 2026-08-11T06:35:00Z
 
 ## Lane
 
@@ -17,12 +17,12 @@ Updated: 2026-08-11T06:22:30Z
 
 - Phase: `authoring_stack_setup`
 - Gate state: `in_progress`
-- Next allowed action: `verify_remote_authoring_stack`
+- Terminal status: `BLOCKED`
+- Next allowed action: `recover_safe_gui_isolation_for_stage_0`
 - Active work interval: `2026-08-11T06:00:00Z` onward
-- Active substep: continue the three Stage 0 direct-manipulation round trips
-  after this dossier-audit reconciliation is committed and pushed. Do not
-  transition to reference reconstruction until all three Stage 0 GUI round
-  trips pass and are inspected.
+- Active substep: stopped during the Blender control-path quit/reopen gate.
+  Do not transition to reference reconstruction until a safe isolated GUI
+  session completes the Blender, Inkscape, and Icon Composer round trips.
 
 ## Evidence
 
@@ -87,17 +87,34 @@ Updated: 2026-08-11T06:22:30Z
   Smithsonian licensing disposition. Smithsonian source pixels, overlays, and
   comparison boards containing restricted pixels remain untracked under
   `.build/app-icon-calibration/01/`.
+- Dossier reconciliation was committed and pushed as `7e84ed5`.
+- Blender first visible control-path save produced
+  `Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend`
+  (99,485 bytes; SHA-256
+  `4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46`).
+- CLI inspection of the saved `.blend` reported required objects:
+  `Camera_Icon`, `Cover`, `Light`, and `PaperBlock`; see
+  `control-path/CONTROL_PATH_REPORT.md`.
+- Reopening the exact `.blend` through Blender failed the strict GUI isolation
+  requirement: the host again presented unrelated Simulator/microphone/system
+  overlay state, Blender had no named accessible window for the reopened file,
+  and Computer Use could not positively scope a safe Blender file window for
+  the required second visible edit.
+- Stop condition evidence:
+  `.build/app-icon-calibration/01/control-path/gui-captures/blender-reopen-attempt.png`.
 
 ## Blockers
 
-- None after the dossier-audit reconciliation is pushed. Stage 0 remains
-  in-progress and cannot transition to reference reconstruction until all three
-  direct-manipulation round trips pass.
+- The home desktop is not GUI-isolated enough for the required Blender
+  quit/reopen/second-visible-edit path while unrelated Simulator/microphone and
+  system-overlay state is present. This lane must not interact with that
+  unrelated UI and must not bypass the visible-GUI requirement with scripted
+  geometry.
 
 ## Next Action
 
-Continue the three Stage 0 direct-manipulation round trips. Active GUI substep:
-finish the Blender control-path round trip from the positively scoped
-`/Applications/Blender.app` window by setting the selected `Cover` transform,
-saving `control-path/roundtrip.blend`, reopening it, making a second visible
-edit, and only then using CLI inspection/render evidence.
+Parent recovery decision: resume Stage 0 in an isolated local desktop session
+or alternate safe authoring host with no active Simulator/iPhone mirroring or
+other task overlays. Reopen `control-path/roundtrip.blend`, perform the required
+second visible Blender edit/save, then continue the Inkscape and Icon Composer
+control paths.
