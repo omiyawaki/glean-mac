@@ -6,9 +6,22 @@
     "ictool": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture arm64):\tMach-O 64-bit executable arm64",
     "inkscape": "/Applications/Inkscape.app/Contents/MacOS/inkscape: Mach-O 64-bit executable arm64"
   },
+  "audit_reconciliation": {
+    "audit_checkpoint": "fe32e28",
+    "reconciled_after_independent_read_only_audit": true,
+    "reconciliation_dispatch_id": "td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505"
+  },
+  "checkpoint_provenance": {
+    "branch": "codex/icon-calibration-round-2",
+    "initial_toolchain_lock_commit": "fe32e28",
+    "initial_toolchain_lock_commit_subject": "Record icon calibration toolchain setup",
+    "remote": "origin",
+    "self_referential_commit_limitation": "A file cannot contain the hash of the commit that first introduces that same file before the commit exists. The initial lock was therefore published in fe32e28 and this follow-up dossier reconciliation records that provenance explicitly."
+  },
   "codesign": {
     "icon_composer_display": "Executable=/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer\nIdentifier=com.apple.IconComposer\nFormat=bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=826 flags=0x2000(library-validation) hashes=15+7 location=embedded\nVersionPlatform=1\nVersionMin=1704960\nVersionSDK=1769472\nHash type=sha256 size=32\nCandidateCDHash sha256=ea56aa216662e8707332a3f43d82de8ec88082df\nCandidateCDHashFull sha256=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nHash choices=sha256\nCMSDigest=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=16384\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=ea56aa216662e8707332a3f43d82de8ec88082df\nSignature size=4442\nAuthority=Software Signing\nAuthority=Apple Code Signing Certification Authority\nAuthority=Apple Root CA\nSigned Time=Jul 17, 2026 at 1:47:23\u202fAM\nInfo.plist entries=22\nTeamIdentifier=59GAB85EFG\nSealed Resources version=2 rules=13 files=13\nInternal requirements count=1 size=72",
-    "icon_composer_verify_strict_deep": "--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: satisfies its Designated Requirement"
+    "icon_composer_verify_strict_deep": "--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: satisfies its Designated Requirement",
+    "legacy_note": "Superseded by signature_verification, retained for compatibility with fe32e28 audit readers."
   },
   "computer_name": "home",
   "created_at": "2026-08-11T06:03:51Z",
@@ -243,6 +256,13 @@
     "ProductName": "macOS",
     "ProductVersion": "26.6.1"
   },
+  "path_reconciliation": {
+    "agreement_status_home": "not_exercised_in_gui_during_this_calibration; ictool CLI worked, but if the Icon Composer GUI presents an agreement prompt on home, stop with NEEDS_USER rather than accepting it.",
+    "agreement_status_main_or_prior_local": "workflow records prior accepted agreement/version verification elsewhere, but that does not authorize accepting any home-host first-launch prompt.",
+    "canonical_workflow_path_recorded_before_home_calibration": "/Applications/Icon Composer 2 Beta.app",
+    "home_host_calibration_path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app",
+    "home_host_calibration_path_reason": "Installed under the home user Applications directory from the verified beta 4 DMG transferred from main; do not infer that the canonical /Applications path exists on home."
+  },
   "paths": {
     "blender_app": "/Applications/Blender.app",
     "blender_executable": "/Applications/Blender.app/Contents/MacOS/Blender",
@@ -283,6 +303,119 @@
     "remote_origin": "https://github.com/omiyawaki/glean-mac.git"
   },
   "schema_version": 1,
+  "signature_verification": {
+    "blender": {
+      "app_path": "/Applications/Blender.app",
+      "codesign_display": {
+        "command": [
+          "codesign",
+          "-dv",
+          "--verbose=4",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "output": "Executable=/Applications/Blender.app/Contents/MacOS/Blender\nIdentifier=org.blenderfoundation.blender\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=1420681 flags=0x10000(runtime) hashes=44385+7 location=embedded\nVersionPlatform=1\nVersionMin=721408\nVersionSDK=1704192\nHash type=sha256 size=32\nCandidateCDHash sha256=fb5999f05356076fd7d4278d159eb7ec4f850f00\nCandidateCDHashFull sha256=fb5999f05356076fd7d4278d159eb7ec4f850f00cb1f8873271e0b60b85dddff\nHash choices=sha256\nCMSDigest=fb5999f05356076fd7d4278d159eb7ec4f850f00cb1f8873271e0b60b85dddff\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=124796928\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=fb5999f05356076fd7d4278d159eb7ec4f850f00\nSignature size=9005\nAuthority=Developer ID Application: Stichting Blender Foundation (68UA947AUU)\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTimestamp=Jul 13, 2026 at 10:29:09\u202fPM\nInfo.plist entries=19\nTeamIdentifier=68UA947AUU\nRuntime Version=26.1.0\nSealed Resources version=2 rules=13 files=6490\nInternal requirements count=1 size=192"
+      },
+      "codesign_verify_strict_deep": {
+        "command": [
+          "codesign",
+          "--verify",
+          "--strict",
+          "--deep",
+          "--verbose=4",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "output": "--prepared:/Applications/Blender.app/Contents/PlugIns/blender-thumbnailer.appex\n--validated:/Applications/Blender.app/Contents/PlugIns/blender-thumbnailer.appex\n/Applications/Blender.app: valid on disk\n/Applications/Blender.app: satisfies its Designated Requirement"
+      },
+      "spctl_exec": {
+        "command": [
+          "spctl",
+          "-a",
+          "-vv",
+          "-t",
+          "exec",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "output": "/Applications/Blender.app: accepted\nsource=Notarized Developer ID\norigin=Developer ID Application: Stichting Blender Foundation (68UA947AUU)"
+      }
+    },
+    "icon_composer_home_calibration": {
+      "app_path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app",
+      "codesign_display": {
+        "command": [
+          "codesign",
+          "-dv",
+          "--verbose=4",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 0,
+        "output": "Executable=/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer\nIdentifier=com.apple.IconComposer\nFormat=bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=826 flags=0x2000(library-validation) hashes=15+7 location=embedded\nVersionPlatform=1\nVersionMin=1704960\nVersionSDK=1769472\nHash type=sha256 size=32\nCandidateCDHash sha256=ea56aa216662e8707332a3f43d82de8ec88082df\nCandidateCDHashFull sha256=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nHash choices=sha256\nCMSDigest=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=16384\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=ea56aa216662e8707332a3f43d82de8ec88082df\nSignature size=4442\nAuthority=Software Signing\nAuthority=Apple Code Signing Certification Authority\nAuthority=Apple Root CA\nSigned Time=Jul 17, 2026 at 1:47:23\u202fAM\nInfo.plist entries=22\nTeamIdentifier=59GAB85EFG\nSealed Resources version=2 rules=13 files=13\nInternal requirements count=1 size=72"
+      },
+      "codesign_verify_strict_deep": {
+        "command": [
+          "codesign",
+          "--verify",
+          "--strict",
+          "--deep",
+          "--verbose=4",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 0,
+        "output": "--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: satisfies its Designated Requirement"
+      },
+      "spctl_exec": {
+        "command": [
+          "spctl",
+          "-a",
+          "-vv",
+          "-t",
+          "exec",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 3,
+        "output": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app: rejected (the code is valid but does not seem to be an app)\norigin=Software Signing"
+      }
+    },
+    "inkscape": {
+      "app_path": "/Applications/Inkscape.app",
+      "codesign_display": {
+        "command": [
+          "codesign",
+          "-dv",
+          "--verbose=4",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "output": "Executable=/Applications/Inkscape.app/Contents/MacOS/inkscape\nIdentifier=org.inkscape.Inkscape\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=1185 flags=0x10000(runtime) hashes=30+3 location=embedded\nVersionPlatform=1\nVersionMin=721664\nVersionSDK=721664\nHash type=sha256 size=32\nCandidateCDHash sha256=14b19306a9171491a5d598f0e89c600ffd00bc88\nCandidateCDHashFull sha256=14b19306a9171491a5d598f0e89c600ffd00bc88f55cb4f4dc398121d3acd1d4\nHash choices=sha256\nCMSDigest=14b19306a9171491a5d598f0e89c600ffd00bc88f55cb4f4dc398121d3acd1d4\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=81920\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=14b19306a9171491a5d598f0e89c600ffd00bc88\nSignature size=8982\nAuthority=Developer ID Application: Rene de Hesselle (SW3D6BB6A6)\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTimestamp=May 4, 2026 at 7:42:15\u202fPM\nInfo.plist entries=31\nTeamIdentifier=SW3D6BB6A6\nRuntime Version=11.3.0\nSealed Resources version=2 rules=13 files=10143\nInternal requirements count=1 size=184"
+      },
+      "codesign_verify_strict_deep": {
+        "command": [
+          "codesign",
+          "--verify",
+          "--strict",
+          "--deep",
+          "--verbose=4",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "output": "--prepared:/Applications/Inkscape.app/Contents/Frameworks/Python.framework/Versions/Current/.\n--validated:/Applications/Inkscape.app/Contents/Frameworks/Python.framework/Versions/Current/.\n/Applications/Inkscape.app: valid on disk\n/Applications/Inkscape.app: satisfies its Designated Requirement"
+      },
+      "spctl_exec": {
+        "command": [
+          "spctl",
+          "-a",
+          "-vv",
+          "-t",
+          "exec",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "output": "/Applications/Inkscape.app: accepted\nsource=Notarized Developer ID\norigin=Developer ID Application: Rene de Hesselle (SW3D6BB6A6)"
+      }
+    }
+  },
   "spctl": {
     "expected_valid_signature_but_unclassified": true,
     "icon_composer_exec": {

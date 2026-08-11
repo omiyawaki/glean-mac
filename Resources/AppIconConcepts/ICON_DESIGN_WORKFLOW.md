@@ -70,6 +70,12 @@ renders the frozen proof. The Xcode-bundled `ictool` remains available at
 version 1.6 for compatibility; Round 1 evidence rendering uses the verified
 standalone version 2 tool.
 
+Round 2 home-host calibration records a host-scoped Icon Composer 2 Beta path
+at `/Users/miyawaki/Applications/Icon Composer 2 Beta.app`. This does not
+invalidate the prior canonical path record, and it does not authorize accepting
+any future first-launch agreement prompt on `home`; if the GUI requests an
+agreement, stop for `NEEDS_USER`.
+
 ## Locked intent
 
 ### Object thesis

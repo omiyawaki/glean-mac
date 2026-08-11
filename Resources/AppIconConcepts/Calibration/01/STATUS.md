@@ -1,17 +1,17 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T06:12:00Z
+Updated: 2026-08-11T06:22:30Z
 
 ## Lane
 
-- Dispatch: `td1:44d8ef62b6e3f0211e16b0afec4be4c019c0c711c16e58b663de0d2c6cd9c8db`
+- Dispatch: `td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505`
 - Lane: `icon-calibration-round-2-home-fork`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Child thread: `019fef62-c249-7820-a477-4488817f02b0`
 - Branch: `codex/icon-calibration-round-2`
 - Worktree: `/Users/miyawaki/tools/glean-mac`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T06:00:00Z`
+- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T06:22:30Z`
 
 ## Current State
 
@@ -19,6 +19,10 @@ Updated: 2026-08-11T06:12:00Z
 - Gate state: `in_progress`
 - Next allowed action: `verify_remote_authoring_stack`
 - Active work interval: `2026-08-11T06:00:00Z` onward
+- Active substep: continue the three Stage 0 direct-manipulation round trips
+  after this dossier-audit reconciliation is committed and pushed. Do not
+  transition to reference reconstruction until all three Stage 0 GUI round
+  trips pass and are inspected.
 
 ## Evidence
 
@@ -46,12 +50,54 @@ Updated: 2026-08-11T06:12:00Z
 - Standalone `ictool` reported `2.0 (121)` and rendered the frozen proof with
   design generations 26 and 27.
 - Durable lock: `toolchain-lock.json`.
+- Pushed checkpoint `fe32e28` published the initial toolchain lock. The
+  self-referential Git limitation is recorded in
+  `toolchain-lock.json.checkpoint_provenance`.
+- Correction dispatch
+  `td1:dec6d93cc44fe9eaf6c2ce15b22cf4d53c35c17a1695edb8efd997a6c30bf176`
+  superseded the initial GUI-isolation assumptions. The live monitor row was
+  updated in place and read back as exactly one active owner for child
+  `019fef62-c249-7820-a477-4488817f02b0` and monitor
+  `019fe4e6-80ea-7d50-9371-97436a4b5492`.
+- An unrelated iOS Simulator microphone permission prompt was identified as
+  outside the Glean calibration lane. No further interaction with Simulator,
+  CoreServicesUIAgent, TCC records, or global-coordinate clicking is permitted
+  in this lane.
+- Blender was positively scoped through Computer Use as `/Applications/Blender.app`,
+  window `* Untitled - Blender 5.2.0 LTS`; capture:
+  `.build/app-icon-calibration/01/control-path/gui-captures/blender-positive-scope-after-correction.png`.
+- Blender GUI edit in progress: default cube was renamed to `PaperBlock` through
+  the visible Blender UI.
+- Independent read-only audit of `fe32e28` passed branch provenance,
+  hashes/versions, JSON validity, workflow-state preservation, and confirmed no
+  shipping icon or app-source diff.
+- Dossier audit dispatch
+  `td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505`
+  requires reconciliation before Stage 0 may transition.
+- `toolchain-lock.json` now records structured signature verification commands,
+  exit codes, and output for Blender, Inkscape, and the home-host Icon Composer
+  beta.
+- Icon Composer path reconciliation: the canonical workflow's prior
+  `/Applications/Icon Composer 2 Beta.app` path must not be assumed on `home`;
+  this calibration verifies
+  `/Users/miyawaki/Applications/Icon Composer 2 Beta.app`. The home-host GUI
+  first-launch agreement was not exercised; if the Icon Composer GUI prompts
+  for agreement, stop with `NEEDS_USER`.
+- README now records current gate, reproducibility/inspection commands, and the
+  Smithsonian licensing disposition. Smithsonian source pixels, overlays, and
+  comparison boards containing restricted pixels remain untracked under
+  `.build/app-icon-calibration/01/`.
 
 ## Blockers
 
-- None at Stage 0 start.
+- None after the dossier-audit reconciliation is pushed. Stage 0 remains
+  in-progress and cannot transition to reference reconstruction until all three
+  direct-manipulation round trips pass.
 
 ## Next Action
 
-Commit/push the verified toolchain setup checkpoint, then execute the Blender,
-Inkscape, and Icon Composer direct-manipulation control-path round trips.
+Continue the three Stage 0 direct-manipulation round trips. Active GUI substep:
+finish the Blender control-path round trip from the positively scoped
+`/Applications/Blender.app` window by setting the selected `Cover` transform,
+saving `control-path/roundtrip.blend`, reopening it, making a second visible
+edit, and only then using CLI inspection/render evidence.
