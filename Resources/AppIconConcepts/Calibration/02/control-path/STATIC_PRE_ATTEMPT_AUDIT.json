@@ -1,0 +1,24 @@
+{
+  "audited_files": [
+    "audit_cp02_blend.py",
+    "audit_static_cp02.py",
+    "cp02_contract.py",
+    "create_cp02_blend.py",
+    "edit_cp02_blend.py",
+    "edit_unrelated_probe.py",
+    "focus_supervisor.swift",
+    "render_cp02_blend_mask.py",
+    "run_blender_background.sh",
+    "run_focus_supervisor.sh",
+    "run_ictool_headless.sh",
+    "run_inkscape_cli.sh",
+    "serialize_cp02_svg.py",
+    "verify_cp02_stage0.py",
+    "verify_toolchain.py"
+  ],
+  "failures": [],
+  "generated_at": "2026-08-11T14:05:21Z",
+  "schema_version": 1,
+  "scope": "static pre-attempt CP02 contract audit; no target executables launched",
+  "status": "passed"
+}

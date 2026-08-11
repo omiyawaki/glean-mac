@@ -1,12 +1,14 @@
 ---
 workflow_version: 1
 status: active
-current_phase: authoring_stack_setup
+current_phase: background_authoring_stack_setup
 gate_state: in_progress
-next_allowed_action: verify_remote_authoring_stack
+next_allowed_action: verify_background_authoring_stack
 exploration_round: 1
+calibration_round: 2
 unsuccessful_rounds: 1
 design_production_status: paused
+vector_authority: blender_native_2d_curves
 round_1_form_gate: rejected
 proposed_round_2_method: spatial_calibration_then_flat_layer_reduction
 locked_thesis: "A dense, overfilled packet of academic papers—gathered, kept, and repeatedly handled."
@@ -564,3 +566,30 @@ Every future icon-design session must:
   reduction, and user-owned aesthetic gates remain authoritative.
 - **Next action:** Verify pinned Blender and Inkscape cask metadata, then install
   or verify the exact authoring stack and continue through Stage 0 control paths.
+
+### 2026-08-11 — Background-first Calibration 02 authorized
+
+- **Phase:** Background authoring stack setup; in progress.
+- **Reviewed artifacts:** Superseded Calibration 01 evidence, user correction
+  dispatch
+  `td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0`,
+  repository workflow, and current Apple primary app-icon guidance named in the
+  approved plan.
+- **Decision:** Replace the foreground GUI control-path lane with a
+  background-only Calibration 02. The active child is
+  `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`; the stopped foreground child
+  `019fef62-c249-7820-a477-4488817f02b0` remains historical evidence only.
+- **Rationale:** OSRS work owns the visible desktop, so Blender, Inkscape, Icon
+  Composer, and all other GUI apps may not be activated or controlled during
+  this phase. The calibration shifts the vector-authority proof to native
+  Blender 2D curves plus deterministic background serialization, with Inkscape
+  and `ictool` used only headlessly until the user schedules the final Icon
+  Composer GUI checkpoint.
+- **Rejected traits:** Foreground GUI interaction during the background phase,
+  raw SVG as authoritative geometry, aesthetic parameter sweeps, candidate
+  matrices, and any Glean icon production remain prohibited.
+- **Retained traits:** The dense academic-packet thesis, non-Glean reference
+  reconstruction calibration, flat layered delivery, user-owned aesthetic gates,
+  restricted-pixel handling, and unchanged shipping icon remain authoritative.
+- **Next action:** Verify the background authoring stack and run the Stage 0
+  background control proof under the focus/window sentinel.

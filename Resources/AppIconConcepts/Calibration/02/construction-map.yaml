@@ -1,0 +1,9 @@
+schema_version: 1
+attempt_id: CAL02-A1
+status: pending_reference_freeze
+object_bound_D: null
+semantic_objects: []
+edges_over_5_percent_D: []
+documented_vs_inferred_dimensions: []
+contacts_occlusions_folds_hinges_bindings: []
+optical_corrections: []

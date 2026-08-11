@@ -1,0 +1,525 @@
+"""Shared CP02 Blender-native vector contract validation."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from typing import Any
+
+import bpy
+from mathutils import Matrix
+
+
+CANVAS = 1024
+CONTROL_LABEL = "CP02 - CONTROL PATH, NOT ARTWORK"
+SAFE_ID = re.compile(r"^[A-Z0-9_]+$")
+SAFE_NAME = re.compile(r"^[A-Za-z0-9_. -]+$")
+SRGB_HEX = re.compile(r"^#[0-9a-f]{6}$")
+EXPECTED_ROOTS = ["REFERENCE_3D", "CAMERAS_AND_LANDMARKS", "ICON_VECTOR"]
+EXPECTED_GROUPS = [
+    {
+        "collection_name": "MATERIAL_01_PAPER",
+        "semantic_id": "MAT_PAPER",
+        "order": 1,
+        "group": "Paper",
+        "object_name": "CP02_Paper_overlapped_cubic",
+        "path_id": "PATH_PAPER_OUTER",
+        "layer_id": "LAYER_PAPER",
+        "material_name": "CP02_MATERIAL_01_PAPER",
+        "srgb_hex": "#ebe6d1",
+        "svg_fill_rule": "nonzero",
+        "blender_fill_rule": "NONZERO",
+    },
+    {
+        "collection_name": "MATERIAL_02_COVER",
+        "semantic_id": "MAT_COVER",
+        "order": 2,
+        "group": "Cover",
+        "object_name": "CP02_Cover_evenodd_compound",
+        "path_id": "PATH_COVER_COMPOUND",
+        "layer_id": "LAYER_COVER",
+        "material_name": "CP02_MATERIAL_02_COVER",
+        "srgb_hex": "#2e3847",
+        "svg_fill_rule": "evenodd",
+        "blender_fill_rule": "EVEN_ODD",
+    },
+]
+EXPECTED_PROBE = {
+    "collection": "REFERENCE_3D",
+    "object_name": "CP02_Unrelated_3D_probe",
+    "mesh_name": "CP02_Unrelated_3D_probe_mesh",
+    "semantic_id": "REFERENCE_3D_PROBE_01",
+}
+SVG_FILL_FOR_BLENDER = {"NONZERO": "nonzero", "EVEN_ODD": "evenodd"}
+ALLOWED_HANDLE_TYPES = {"FREE", "ALIGNED", "VECTOR"}
+REQUIRED_FILL_SOLVER = "CDT"
+
+
+def _round(value: float) -> float:
+    return round(float(value), 6)
+
+
+def _is_zero(value: float) -> bool:
+    return abs(float(value)) <= 1e-6
+
+
+def _is_one(value: float) -> bool:
+    return abs(float(value) - 1.0) <= 1e-6
+
+
+def _finite(value: float) -> bool:
+    return math.isfinite(float(value))
+
+
+def _finite_canvas(value: float) -> bool:
+    return _finite(value) and 0.0 <= float(value) <= float(CANVAS)
+
+
+def _prop(obj: Any, key: str, failures: list[str], owner: str) -> Any:
+    if key not in obj:
+        failures.append(f"{owner} missing custom property {key}")
+        return None
+    return obj[key]
+
+
+def _check_safe_id(value: Any, failures: list[str], owner: str, field: str) -> None:
+    if not isinstance(value, str) or not SAFE_ID.fullmatch(value):
+        failures.append(f"{owner} invalid {field}: {value!r}")
+
+
+def _check_identity_matrix(matrix: Matrix, failures: list[str], owner: str, field: str) -> None:
+    identity = Matrix.Identity(4)
+    actual = matrix.to_4x4()
+    for row in range(4):
+        for col in range(4):
+            if abs(float(actual[row][col]) - float(identity[row][col])) > 1e-6:
+                failures.append(f"{owner} {field} must be identity")
+                return
+
+
+def _check_identity_transform(obj: bpy.types.Object, failures: list[str], owner: str) -> None:
+    if obj.parent is not None:
+        failures.append(f"{owner} parent is forbidden")
+    if obj.constraints:
+        failures.append(f"{owner} constraints are forbidden")
+    if obj.animation_data is not None:
+        failures.append(f"{owner} animation data/drivers are forbidden")
+    if any(not _is_zero(v) for v in obj.location):
+        failures.append(f"{owner} location must be zero: {tuple(obj.location)}")
+    if any(not _is_zero(v) for v in obj.rotation_euler):
+        failures.append(f"{owner} Euler rotation must be zero: {tuple(obj.rotation_euler)}")
+    if any(not _is_one(v) for v in obj.scale):
+        failures.append(f"{owner} scale must be one: {tuple(obj.scale)}")
+    if any(not _is_zero(v) for v in obj.delta_location):
+        failures.append(f"{owner} delta_location must be zero: {tuple(obj.delta_location)}")
+    if any(not _is_zero(v) for v in obj.delta_rotation_euler):
+        failures.append(f"{owner} delta_rotation_euler must be zero: {tuple(obj.delta_rotation_euler)}")
+    if any(not _is_one(v) for v in obj.delta_scale):
+        failures.append(f"{owner} delta_scale must be one: {tuple(obj.delta_scale)}")
+    quat = obj.rotation_quaternion
+    if not (_is_one(quat.w) and _is_zero(quat.x) and _is_zero(quat.y) and _is_zero(quat.z)):
+        failures.append(f"{owner} quaternion rotation must be identity: {tuple(quat)}")
+    delta_quat = obj.delta_rotation_quaternion
+    if not (_is_one(delta_quat.w) and _is_zero(delta_quat.x) and _is_zero(delta_quat.y) and _is_zero(delta_quat.z)):
+        failures.append(f"{owner} delta quaternion rotation must be identity: {tuple(delta_quat)}")
+    if not _is_zero(obj.rotation_axis_angle[0]):
+        failures.append(f"{owner} axis-angle rotation angle must be zero: {tuple(obj.rotation_axis_angle)}")
+    if not _is_zero(obj.delta_rotation_axis_angle[0]):
+        failures.append(f"{owner} delta axis-angle rotation angle must be zero: {tuple(obj.delta_rotation_axis_angle)}")
+    _check_identity_matrix(obj.matrix_basis, failures, owner, "matrix_basis")
+    _check_identity_matrix(obj.matrix_local, failures, owner, "matrix_local")
+    _check_identity_matrix(obj.matrix_world, failures, owner, "matrix_world")
+    _check_identity_matrix(obj.matrix_parent_inverse, failures, owner, "matrix_parent_inverse")
+
+
+def _collection_dict(parent: bpy.types.Collection) -> dict[str, bpy.types.Collection]:
+    return {collection.name: collection for collection in parent.children}
+
+
+def _validate_scene_roots(failures: list[str]) -> dict[str, bpy.types.Collection]:
+    root_names = [collection.name for collection in bpy.context.scene.collection.children]
+    if root_names != EXPECTED_ROOTS:
+        failures.append(f"scene-root collections must be exactly {EXPECTED_ROOTS} in order; observed {root_names}")
+    roots = _collection_dict(bpy.context.scene.collection)
+    for name in EXPECTED_ROOTS:
+        collection = roots.get(name)
+        if collection is None:
+            continue
+        if _prop(collection, "cal02_contract", failures, name) != CONTROL_LABEL:
+            failures.append(f"{name} contract label mismatch")
+        if _prop(collection, "cal02_collection_role", failures, name) != "scene_root":
+            failures.append(f"{name} role must be scene_root")
+        if _prop(collection, "cal02_semantic_id", failures, name) != name:
+            failures.append(f"{name} semantic id must be {name}")
+    return roots
+
+
+def _validate_materials(failures: list[str]) -> None:
+    expected = {item["material_name"]: item for item in EXPECTED_GROUPS}
+    material_names = sorted(bpy.data.materials.keys())
+    if material_names != sorted(expected.keys()):
+        failures.append(f"materials must be exactly {sorted(expected.keys())}; observed {material_names}")
+    for name, spec in expected.items():
+        mat = bpy.data.materials.get(name)
+        if mat is None:
+            continue
+        if mat.use_nodes:
+            failures.append(f"{name} material nodes/gradients are forbidden")
+        if _prop(mat, "cal02_material_role", failures, name) != "solid_srgb_fill":
+            failures.append(f"{name} material role mismatch")
+        if _prop(mat, "cal02_semantic_id", failures, name) != spec["semantic_id"]:
+            failures.append(f"{name} semantic id mismatch")
+        if _prop(mat, "cal02_order", failures, name) != spec["order"]:
+            failures.append(f"{name} order mismatch")
+        if _prop(mat, "cal02_srgb_fill_hex", failures, name) != spec["srgb_hex"]:
+            failures.append(f"{name} sRGB metadata mismatch")
+        if _prop(mat, "cal02_authoritative_color_space", failures, name) != "sRGB":
+            failures.append(f"{name} authoritative color space must be sRGB")
+
+
+def _validate_datablocks(failures: list[str]) -> None:
+    expected_objects = {item["object_name"] for item in EXPECTED_GROUPS} | {EXPECTED_PROBE["object_name"]}
+    observed_objects = set(bpy.data.objects.keys())
+    if observed_objects != expected_objects:
+        failures.append(f"objects must be exactly {sorted(expected_objects)}; observed {sorted(observed_objects)}")
+    expected_curves = {item["object_name"] for item in EXPECTED_GROUPS}
+    observed_curves = set(bpy.data.curves.keys())
+    if observed_curves != expected_curves:
+        failures.append(f"curves must be exactly {sorted(expected_curves)}; observed {sorted(observed_curves)}")
+    observed_meshes = set(bpy.data.meshes.keys())
+    if observed_meshes != {EXPECTED_PROBE["mesh_name"]}:
+        failures.append(f"meshes must be exactly {[EXPECTED_PROBE['mesh_name']]}; observed {sorted(observed_meshes)}")
+    for collection_name in sorted(bpy.data.collections.keys()):
+        allowed = set(EXPECTED_ROOTS) | {item["collection_name"] for item in EXPECTED_GROUPS}
+        if collection_name not in allowed:
+            failures.append(f"unexpected collection datablock: {collection_name}")
+    blocked_stores = [
+        ("images", bpy.data.images),
+        ("texts", bpy.data.texts),
+        ("fonts", bpy.data.fonts),
+        ("cameras", bpy.data.cameras),
+        ("lights", bpy.data.lights),
+        ("actions", bpy.data.actions),
+        ("masks", bpy.data.masks),
+        ("movieclips", bpy.data.movieclips),
+        ("node_groups", bpy.data.node_groups),
+    ]
+    for name, store in blocked_stores:
+        if len(store):
+            failures.append(f"{name} datablocks are forbidden: {list(store.keys())}")
+
+
+def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str]) -> dict:
+    report: dict[str, Any] = {"expected": EXPECTED_PROBE, "status": "missing"}
+    reference = roots.get("REFERENCE_3D")
+    if reference is None:
+        failures.append("REFERENCE_3D root missing")
+        return report
+    if list(reference.children):
+        failures.append(f"REFERENCE_3D child collections are forbidden: {[c.name for c in reference.children]}")
+    objects = list(reference.objects)
+    if [obj.name for obj in objects] != [EXPECTED_PROBE["object_name"]]:
+        failures.append(f"REFERENCE_3D must contain exactly {EXPECTED_PROBE['object_name']}; observed {[obj.name for obj in objects]}")
+        return report
+    obj = objects[0]
+    report["status"] = "present"
+    report["object_name"] = obj.name
+    if obj.type != "MESH":
+        failures.append(f"{obj.name} must be an unrelated MESH probe, observed {obj.type}")
+        return report
+    _check_identity_transform(obj, failures, obj.name)
+    if obj.modifiers:
+        failures.append(f"{obj.name} modifiers are forbidden")
+    if obj.data.materials:
+        failures.append(f"{obj.name} materials are forbidden")
+    if getattr(obj.data, "shape_keys", None) is not None:
+        failures.append(f"{obj.name} shape keys are forbidden")
+    if len(obj.users_collection) != 1 or obj.users_collection[0].name != "REFERENCE_3D":
+        failures.append(f"{obj.name} must be linked only to REFERENCE_3D; links={[c.name for c in obj.users_collection]}")
+    if _prop(obj, "cal02_sanctioned_nonvector_probe", failures, obj.name) is not True:
+        failures.append(f"{obj.name} is not marked as the sanctioned nonvector probe")
+    if _prop(obj, "cal02_semantic_id", failures, obj.name) != EXPECTED_PROBE["semantic_id"]:
+        failures.append(f"{obj.name} semantic id mismatch")
+    if _prop(obj, "cal02_order", failures, obj.name) != 1:
+        failures.append(f"{obj.name} order mismatch")
+    if _prop(obj, "cal02_export_impact", failures, obj.name) != "must_not_affect_icon_vector_audit_or_svg_hashes":
+        failures.append(f"{obj.name} export-impact metadata mismatch")
+    for vertex in obj.data.vertices:
+        co = vertex.co
+        if not (_finite(co.x) and _finite(co.y) and _finite(co.z)):
+            failures.append(f"{obj.name} has nonfinite mesh vertex {vertex.index}: {tuple(co)}")
+    report["vertex_count"] = len(obj.data.vertices)
+    return report
+
+
+def _validate_empty_root(roots: dict[str, bpy.types.Collection], failures: list[str], name: str) -> None:
+    collection = roots.get(name)
+    if collection is None:
+        failures.append(f"{name} root missing")
+        return
+    if list(collection.children):
+        failures.append(f"{name} child collections are forbidden in Stage 0: {[c.name for c in collection.children]}")
+    if list(collection.objects):
+        failures.append(f"{name} objects are forbidden in Stage 0: {[o.name for o in collection.objects]}")
+
+
+def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collection, spec: dict, failures: list[str]) -> dict:
+    owner = obj.name
+    if owner != spec["object_name"]:
+        failures.append(f"{collection.name} object name mismatch: expected {spec['object_name']} observed {owner}")
+    if not SAFE_NAME.fullmatch(owner):
+        failures.append(f"{owner} has noncanonical Blender display name")
+    if len(obj.users_collection) != 1 or obj.users_collection[0].name != collection.name:
+        failures.append(f"{owner} must be linked only to {collection.name}; links={[c.name for c in obj.users_collection]}")
+    if obj.type != "CURVE":
+        failures.append(f"{owner} unsupported object type {obj.type}")
+        return {"name": owner, "status": "invalid_type"}
+    _check_identity_transform(obj, failures, owner)
+    if obj.modifiers:
+        failures.append(f"{owner} has modifiers")
+    if getattr(obj.data, "shape_keys", None) is not None:
+        failures.append(f"{owner} has shape keys")
+
+    group = _prop(obj, "cal02_group", failures, owner)
+    group_order = _prop(obj, "cal02_group_order", failures, owner)
+    layer_id = _prop(obj, "cal02_layer_semantic_id", failures, owner)
+    path_id = _prop(obj, "cal02_path_semantic_id", failures, owner)
+    path_order = _prop(obj, "cal02_path_order", failures, owner)
+    srgb_hex = _prop(obj, "cal02_srgb_fill_hex", failures, owner)
+    svg_fill_rule = _prop(obj, "cal02_svg_fill_rule", failures, owner)
+    blender_fill_rule = _prop(obj, "cal02_blender_fill_rule", failures, owner)
+    blender_fill_solver = _prop(obj, "cal02_blender_fill_solver", failures, owner)
+    if group != spec["group"]:
+        failures.append(f"{owner} group mismatch: {group!r}")
+    if group_order != spec["order"]:
+        failures.append(f"{owner} group order mismatch: {group_order!r}")
+    if path_order != spec["order"]:
+        failures.append(f"{owner} path order mismatch: {path_order!r}")
+    if layer_id != spec["layer_id"]:
+        failures.append(f"{owner} layer semantic id mismatch: {layer_id!r}")
+    if path_id != spec["path_id"]:
+        failures.append(f"{owner} path semantic id mismatch: {path_id!r}")
+    if isinstance(layer_id, str):
+        _check_safe_id(layer_id, failures, owner, "cal02_layer_semantic_id")
+    if isinstance(path_id, str):
+        _check_safe_id(path_id, failures, owner, "cal02_path_semantic_id")
+    if srgb_hex != spec["srgb_hex"] or not isinstance(srgb_hex, str) or not SRGB_HEX.fullmatch(srgb_hex):
+        failures.append(f"{owner} invalid or mismatched cal02_srgb_fill_hex: {srgb_hex!r}")
+
+    curve = obj.data
+    if curve.users != 1:
+        failures.append(f"{owner} curve datablock must have one user, observed {curve.users}")
+    if curve.dimensions != "2D":
+        failures.append(f"{owner} curve dimensions must be 2D")
+    if curve.fill_mode != "BOTH":
+        failures.append(f"{owner} curve fill_mode must be BOTH: {curve.fill_mode}")
+    if curve.fill_rule != blender_fill_rule:
+        failures.append(f"{owner} curve fill_rule mismatch: actual={curve.fill_rule!r} metadata={blender_fill_rule!r}")
+    if curve.fill_solver != blender_fill_solver:
+        failures.append(f"{owner} curve fill_solver mismatch: actual={curve.fill_solver!r} metadata={blender_fill_solver!r}")
+    if blender_fill_rule != spec["blender_fill_rule"]:
+        failures.append(f"{owner} Blender fill rule mismatch: {blender_fill_rule!r}")
+    elif svg_fill_rule != SVG_FILL_FOR_BLENDER[blender_fill_rule]:
+        failures.append(f"{owner} SVG fill rule does not match Blender fill rule: {svg_fill_rule!r} vs {blender_fill_rule!r}")
+    if svg_fill_rule != spec["svg_fill_rule"]:
+        failures.append(f"{owner} SVG fill rule mismatch: {svg_fill_rule!r}")
+    if blender_fill_solver != REQUIRED_FILL_SOLVER or curve.fill_solver != REQUIRED_FILL_SOLVER:
+        failures.append(f"{owner} Blender fill solver must be {REQUIRED_FILL_SOLVER}: actual={curve.fill_solver!r} metadata={blender_fill_solver!r}")
+    if not _is_zero(curve.bevel_depth) or curve.bevel_resolution != 0:
+        failures.append(f"{owner} bevel/stroke state is not empty")
+    if not _is_zero(curve.extrude):
+        failures.append(f"{owner} extrusion is not zero")
+    if not _is_zero(curve.offset):
+        failures.append(f"{owner} offset is not zero")
+    if not curve.use_fill_caps:
+        failures.append(f"{owner} fill caps must be enabled for closed 2D fill")
+    if len(curve.materials) != 1:
+        failures.append(f"{owner} must have exactly one solid sRGB display material")
+    else:
+        mat = curve.materials[0]
+        if mat is None or mat.name != spec["material_name"]:
+            failures.append(f"{owner} material mismatch: expected {spec['material_name']} observed {getattr(mat, 'name', None)}")
+        elif mat.get("cal02_srgb_fill_hex") != srgb_hex:
+            failures.append(f"{owner} material sRGB metadata does not match object metadata")
+
+    splines = list(curve.splines)
+    if not splines:
+        failures.append(f"{owner} has no splines")
+    spline_reports = []
+    for spline_index, spline in enumerate(splines):
+        if spline.type != "BEZIER":
+            failures.append(f"{owner}[{spline_index}] unsupported spline type {spline.type}")
+            continue
+        if not spline.use_cyclic_u:
+            failures.append(f"{owner}[{spline_index}] must be cyclic")
+        if len(spline.bezier_points) < 3:
+            failures.append(f"{owner}[{spline_index}] must have at least three Bezier points")
+        point_reports = []
+        for point_index, point in enumerate(spline.bezier_points):
+            for attr_name in ("co", "handle_left", "handle_right"):
+                value = getattr(point, attr_name)
+                if not _finite_canvas(value.x) or not _finite_canvas(value.y) or not _is_zero(value.z):
+                    failures.append(
+                        f"{owner}[{spline_index}][{point_index}] {attr_name} out of contract: "
+                        f"({_round(value.x)}, {_round(value.y)}, {_round(value.z)})"
+                    )
+            if point.handle_left_type not in ALLOWED_HANDLE_TYPES or point.handle_right_type not in ALLOWED_HANDLE_TYPES:
+                failures.append(
+                    f"{owner}[{spline_index}][{point_index}] unsupported handle types: "
+                    f"{point.handle_left_type}/{point.handle_right_type}"
+                )
+            if "AUTO" in {point.handle_left_type, point.handle_right_type}:
+                failures.append(f"{owner}[{spline_index}][{point_index}] AUTO handles are forbidden")
+            point_reports.append(
+                {
+                    "index": point_index,
+                    "co": [_round(point.co.x), _round(point.co.y), _round(point.co.z)],
+                    "handle_left": [_round(point.handle_left.x), _round(point.handle_left.y), _round(point.handle_left.z)],
+                    "handle_right": [_round(point.handle_right.x), _round(point.handle_right.y), _round(point.handle_right.z)],
+                    "handle_left_type": point.handle_left_type,
+                    "handle_right_type": point.handle_right_type,
+                }
+            )
+        spline_reports.append({"index": spline_index, "point_count": len(spline.bezier_points), "points": point_reports})
+
+    return {
+        "name": obj.name,
+        "collection": collection.name,
+        "group": obj.get("cal02_group"),
+        "group_order": obj.get("cal02_group_order"),
+        "layer_semantic_id": obj.get("cal02_layer_semantic_id"),
+        "path_semantic_id": obj.get("cal02_path_semantic_id"),
+        "path_order": obj.get("cal02_path_order"),
+        "srgb_fill_hex": obj.get("cal02_srgb_fill_hex"),
+        "svg_fill_rule": obj.get("cal02_svg_fill_rule"),
+        "blender_fill_rule": obj.data.fill_rule,
+        "blender_fill_solver": obj.data.fill_solver,
+        "spline_count": len(obj.data.splines),
+        "splines": spline_reports,
+    }
+
+
+def validate_scene() -> tuple[list[bpy.types.Object], dict]:
+    failures: list[str] = []
+    if bpy.context.scene.get("cal02_contract") != CONTROL_LABEL:
+        failures.append("scene contract label mismatch")
+    if bpy.context.scene.get("cal02_vector_authority") != "blender_native_2d_curves":
+        failures.append("scene vector authority mismatch")
+    if bpy.context.scene.get("cal02_canvas") != CANVAS:
+        failures.append("scene canvas metadata must be 1024")
+
+    roots = _validate_scene_roots(failures)
+    _validate_empty_root(roots, failures, "CAMERAS_AND_LANDMARKS")
+    probe_report = _validate_probe(roots, failures)
+    _validate_materials(failures)
+    _validate_datablocks(failures)
+
+    icon_vector = roots.get("ICON_VECTOR")
+    material_collections: list[tuple[int, bpy.types.Collection, dict]] = []
+    if icon_vector is None:
+        failures.append("ICON_VECTOR root missing")
+    else:
+        child_by_name = _collection_dict(icon_vector)
+        expected_children = {item["collection_name"] for item in EXPECTED_GROUPS}
+        if set(child_by_name.keys()) != expected_children:
+            failures.append(f"ICON_VECTOR children must be exactly {sorted(expected_children)}; observed {sorted(child_by_name.keys())}")
+        if list(icon_vector.objects):
+            failures.append(f"ICON_VECTOR root must not directly contain objects: {[o.name for o in icon_vector.objects]}")
+        for expected in EXPECTED_GROUPS:
+            collection = child_by_name.get(expected["collection_name"])
+            if collection is None:
+                failures.append(f"missing material collection {expected['collection_name']}")
+                continue
+            if list(collection.children):
+                failures.append(f"{collection.name} nested child collections are forbidden")
+            role = _prop(collection, "cal02_collection_role", failures, collection.name)
+            semantic_id = _prop(collection, "cal02_semantic_id", failures, collection.name)
+            order = _prop(collection, "cal02_order", failures, collection.name)
+            if role != "material_group":
+                failures.append(f"{collection.name} role must be material_group")
+            if semantic_id != expected["semantic_id"]:
+                failures.append(f"{collection.name} semantic id mismatch: {semantic_id!r}")
+            if order != expected["order"]:
+                failures.append(f"{collection.name} order mismatch: {order!r}")
+            material_collections.append((int(expected["order"]), collection, expected))
+
+    collection_ids: list[str] = []
+    collection_orders: list[int] = []
+    for _, collection, _expected in material_collections:
+        semantic_id = collection.get("cal02_semantic_id")
+        order = collection.get("cal02_order")
+        if isinstance(semantic_id, str):
+            collection_ids.append(semantic_id)
+            _check_safe_id(semantic_id, failures, collection.name, "cal02_semantic_id")
+        if isinstance(order, int):
+            collection_orders.append(order)
+    if len(collection_ids) != len(set(collection_ids)):
+        failures.append(f"duplicate material collection semantic ids: {collection_ids}")
+    if len(collection_orders) != len(set(collection_orders)):
+        failures.append(f"duplicate material collection orders: {collection_orders}")
+
+    ordered_objects: list[bpy.types.Object] = []
+    layer_ids: list[str] = []
+    path_ids: list[str] = []
+    group_orders: list[int] = []
+    path_orders: list[int] = []
+    object_reports = []
+
+    for _order, collection, expected in sorted(material_collections, key=lambda item: item[0]):
+        objects = list(collection.objects)
+        if len(objects) != 1:
+            failures.append(f"{collection.name} must contain exactly one object, found {len(objects)}")
+            continue
+        obj = objects[0]
+        ordered_objects.append(obj)
+        report = _validate_curve_object(obj, collection, expected, failures)
+        object_reports.append(report)
+        for value, target, field in (
+            (obj.get("cal02_layer_semantic_id"), layer_ids, "layer"),
+            (obj.get("cal02_path_semantic_id"), path_ids, "path"),
+        ):
+            if isinstance(value, str):
+                target.append(value)
+        for value, target in ((obj.get("cal02_group_order"), group_orders), (obj.get("cal02_path_order"), path_orders)):
+            if isinstance(value, int):
+                target.append(value)
+
+    if len(layer_ids) != len(set(layer_ids)):
+        failures.append(f"duplicate layer semantic IDs: {layer_ids}")
+    if len(path_ids) != len(set(path_ids)):
+        failures.append(f"duplicate path semantic IDs: {path_ids}")
+    if len(group_orders) != len(set(group_orders)):
+        failures.append(f"duplicate group orders: {group_orders}")
+    if len(path_orders) != len(set(path_orders)):
+        failures.append(f"duplicate path orders: {path_orders}")
+    if group_orders and sorted(group_orders) != list(range(1, len(group_orders) + 1)):
+        failures.append(f"group orders must be contiguous from 1: {group_orders}")
+    if path_orders and sorted(path_orders) != list(range(1, len(path_orders) + 1)):
+        failures.append(f"path orders must be contiguous from 1: {path_orders}")
+
+    report = {
+        "schema_version": 1,
+        "contract": CONTROL_LABEL,
+        "canvas": CANVAS,
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "hierarchy": {
+            "scene_roots": [collection.name for collection in bpy.context.scene.collection.children],
+            "material_groups": [
+                {
+                    "collection": collection.name,
+                    "semantic_id": collection.get("cal02_semantic_id"),
+                    "order": collection.get("cal02_order"),
+                }
+                for _order, collection, _expected in sorted(material_collections, key=lambda item: item[0])
+            ],
+            "sanctioned_nonvector_probe": probe_report,
+        },
+        "objects": object_reports,
+    }
+    return ordered_objects, report
+
+
+def report_json(report: dict) -> str:
+    return json.dumps(report, indent=2, sort_keys=True) + "\n"

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "attempt_id": "CAL02-A1",
+  "canvas": {
+    "master_px": 2048,
+    "registered_px": 1024,
+    "reductions_px": [1024, 512, 256, 128, 64, 32, 16]
+  },
+  "camera": {
+    "projection": "locked_after_reference_freeze",
+    "registration_allowed": "translation_plus_uniform_scale_only",
+    "nonuniform_warp_allowed": false
+  },
+  "passes": [
+    "neutral_clay",
+    "object_id",
+    "binary_silhouette",
+    "wireframe",
+    "registered_source_overlay"
+  ],
+  "render_constraints": {
+    "transparent_background": true,
+    "textures": false,
+    "depth_of_field": false,
+    "bloom": false,
+    "cosmetic_post": false,
+    "baked_shadow_in_source_art": false
+  }
+}

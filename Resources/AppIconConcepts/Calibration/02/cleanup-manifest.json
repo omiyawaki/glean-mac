@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "cleanup_manifest_id": "cleanup-cal02-background-round-2",
+  "exact_task_or_lane_id": "glean-icon-calibration-background-round-2",
+  "owner": "parent-orchestrator-after-user-gate",
+  "cleanup_state": "cleanup_not_allowed_yet",
+  "storage_disposition": "preserve-active-calibration-evidence",
+  "tracked_paths": [
+    "Resources/AppIconConcepts/Calibration/02",
+    "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"
+  ],
+  "local_untracked_roots": [
+    ".build/app-icon-calibration/02"
+  ],
+  "restricted_pixel_roots": [
+    ".build/app-icon-calibration/02/reference",
+    ".build/app-icon-calibration/02/restricted"
+  ],
+  "cleanup_blockers": [
+    "active calibration lane",
+    "user-owned Icon Composer checkpoint not scheduled",
+    "terminal handoff not yet consumed",
+    "successor gate not closed"
+  ],
+  "never_cleanup_without_explicit_authorization": [
+    "restricted reference pixels",
+    "review evidence",
+    "native Blender sources",
+    "tracked manifests",
+    "terminal handoff payloads"
+  ]
+}

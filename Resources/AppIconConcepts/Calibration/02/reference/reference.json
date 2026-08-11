@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "attempt_id": "CAL02-A1",
+  "primary_candidate": {
+    "id": "REF-CAL02-SI-FOUR-FLAP",
+    "status": "pending_eligibility_test",
+    "source_url": "https://siarchives.si.edu/blog/fitting-unusual-collections-standard-boxes",
+    "terms_url": "https://www.si.edu/termsofuse",
+    "object": "Smithsonian Institution Archives custom four-flap enclosure containing the paper contents of Accession 18-009, Frank A. Taylor Papers",
+    "tracked_pixel_policy": "source pixels, crops, overlays, and boards containing restricted pixels remain untracked under .build/app-icon-calibration/02/",
+    "eligibility_requirements": [
+      "two same-object views",
+      "primary landmark coverage >= 8",
+      "secondary landmark coverage >= 6",
+      "at least two landmarks per major visible part",
+      "freeze bytes, crop, camera, landmarks, masks, and thresholds before geometry"
+    ]
+  },
+  "fallback_candidate": {
+    "id": "REF-CAL02-SMEAD-71109-71111",
+    "status": "available_if_primary_fails_before_geometry",
+    "source_url": "https://www.smead.com/products/tear-resistant-redrope-expanding-wallets-with-elastic-cord-5-1-4-inch-expansion",
+    "object": "Smead 71109/71111 Redrope wallet fallback",
+    "tracked_pixel_policy": "pixels remain untracked and disposable; trade dress cannot influence later Glean design"
+  },
+  "open_construction_evidence": [
+    {
+      "id": "REF-CAL02-NA-PAPER-FILES-GUIDANCE",
+      "source_url": "https://cdn.nationalarchives.gov.uk/documents/paper-files-preparation-guidance.pdf",
+      "use": "construction and binding evidence only"
+    }
+  ],
+  "frozen_before_modeling": false,
+  "geometry_started": false
+}

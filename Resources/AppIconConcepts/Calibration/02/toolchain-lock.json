@@ -1,0 +1,457 @@
+{
+  "blender": {
+    "app_path": "/Applications/Blender.app",
+    "bundle_id": {
+      "argv": [
+        "/usr/libexec/PlistBuddy",
+        "-c",
+        "Print :CFBundleIdentifier",
+        "/Applications/Blender.app/Contents/Info.plist"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:08Z",
+      "stderr": "",
+      "stdout": "org.blenderfoundation.blender"
+    },
+    "expected_team_id": "68UA947AUU",
+    "expected_version": "5.2.0 LTS",
+    "file": {
+      "argv": [
+        "/usr/bin/file",
+        "/Applications/Blender.app/Contents/MacOS/Blender"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:16Z",
+      "stderr": "",
+      "stdout": "/Applications/Blender.app/Contents/MacOS/Blender: Mach-O 64-bit executable arm64"
+    },
+    "path": "/Applications/Blender.app/Contents/MacOS/Blender",
+    "required_invocation_flags": [
+      "--background",
+      "--disable-autoexec",
+      "--python-exit-code",
+      "1",
+      "--threads",
+      "2"
+    ],
+    "sha256": "60ba7a9b6743f7acf101274361fa76409e382ae07cd2007ce07dea30f6b129f2",
+    "signature": {
+      "codesign_display": {
+        "argv": [
+          "/usr/bin/codesign",
+          "-dv",
+          "--verbose=4",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:09Z",
+        "stderr": "Executable=/Applications/Blender.app/Contents/MacOS/Blender\nIdentifier=org.blenderfoundation.blender\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=1420681 flags=0x10000(runtime) hashes=44385+7 location=embedded\nVersionPlatform=1\nVersionMin=721408\nVersionSDK=1704192\nHash type=sha256 size=32\nCandidateCDHash sha256=fb5999f05356076fd7d4278d159eb7ec4f850f00\nCandidateCDHashFull sha256=fb5999f05356076fd7d4278d159eb7ec4f850f00cb1f8873271e0b60b85dddff\nHash choices=sha256\nCMSDigest=fb5999f05356076fd7d4278d159eb7ec4f850f00cb1f8873271e0b60b85dddff\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=124796928\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=fb5999f05356076fd7d4278d159eb7ec4f850f00\nSignature size=9005\nAuthority=Developer ID Application: Stichting Blender Foundation (68UA947AUU)\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTimestamp=Jul 13, 2026 at 10:29:09\u202fPM\nInfo.plist entries=19\nTeamIdentifier=68UA947AUU\nRuntime Version=26.1.0\nSealed Resources version=2 rules=13 files=6490\nInternal requirements count=1 size=192",
+        "stdout": ""
+      },
+      "codesign_verify_deep_strict": {
+        "argv": [
+          "/usr/bin/codesign",
+          "--verify",
+          "--deep",
+          "--strict",
+          "--verbose=2",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:08Z",
+        "stderr": "--prepared:/Applications/Blender.app/Contents/PlugIns/blender-thumbnailer.appex\n--validated:/Applications/Blender.app/Contents/PlugIns/blender-thumbnailer.appex\n/Applications/Blender.app: valid on disk\n/Applications/Blender.app: satisfies its Designated Requirement",
+        "stdout": ""
+      },
+      "spctl_execute": {
+        "argv": [
+          "/usr/sbin/spctl",
+          "--assess",
+          "--type",
+          "execute",
+          "--verbose=4",
+          "/Applications/Blender.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:09Z",
+        "stderr": "/Applications/Blender.app: accepted\nsource=Notarized Developer ID",
+        "stdout": ""
+      },
+      "team_id": "68UA947AUU"
+    },
+    "version_command": {
+      "argv": [
+        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh",
+        "--version"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:00Z",
+      "stderr": "",
+      "stdout": "Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:31:22)\nBlender 5.2.0 LTS\n\tbuild date: 2026-07-14\n\tbuild time: 01:31:22\n\tbuild commit date: 2026-07-13\n\tbuild commit time: 15:20\n\tbuild hash: fbe6228777e7\n\tbuild branch: blender-v5.2-release\n\tbuild platform: Darwin\n\tbuild type: Release\n\tbuild c flags:  -Wall -Werror=implicit-function-declaration -Werror=return-type -Wno-tautological-compare -Wno-unknown-pragmas -Wno-char-subscripts -Wstrict-prototypes -Wmissing-prototypes -Wunused-parameter -Wundef -Wundef-prefix -Werror=unguarded-availability-new  -mmacosx-version-min=11.2  -std=gnu11  -pipe -funsigned-char -fno-strict-aliasing -ffp-contract=off  \n\tbuild c++ flags:  -Wall -Wno-tautological-compare -Wno-unknown-pragmas -Wno-char-subscripts -Wno-overloaded-virtual -Wno-sign-compare -Wno-invalid-offsetof -Wno-suggest-override -Wundef -Wundef-prefix -Wunused-parameter -Wmismatched-tags -Werror=unguarded-availability-new  -mmacosx-version-min=11.2 -ftemplate-depth=1024   -pipe -funsigned-char -fno-strict-aliasing -ffp-contract=off  \n\tbuild link flags: -fexceptions -framework CoreServices -framework Foundation -framework IOKit -framework AppKit -framework Cocoa -framework Carbon -framework AudioUnit -framework AudioToolbox -framework CoreAudio -framework Metal -framework QuartzCore -framework CoreImage -framework OpenGL -framework Accelerate -liconv -Xlinker -no_warn_duplicate_libraries\n\tbuild system: CMake\nError: Not freed memory blocks: 1, total unfreed memory 0.000023 MB"
+    }
+  },
+  "calibration": "02",
+  "generated_at": "2026-08-11T14:07:18Z",
+  "git": {
+    "branch": {
+      "argv": [
+        "/usr/bin/git",
+        "-C",
+        "/Users/miyawaki/tools/glean-mac",
+        "branch",
+        "--show-current"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:18Z",
+      "stderr": "",
+      "stdout": "codex/icon-calibration-round-2"
+    },
+    "head": {
+      "argv": [
+        "/usr/bin/git",
+        "-C",
+        "/Users/miyawaki/tools/glean-mac",
+        "rev-parse",
+        "HEAD"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:18Z",
+      "stderr": "",
+      "stdout": "4ee4753d209c9470f0d1f36d0487f32e7a43cbb7"
+    },
+    "origin": {
+      "argv": [
+        "/usr/bin/git",
+        "-C",
+        "/Users/miyawaki/tools/glean-mac",
+        "remote",
+        "get-url",
+        "origin"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:18Z",
+      "stderr": "",
+      "stdout": "https://github.com/omiyawaki/glean-mac.git"
+    },
+    "root": "/Users/miyawaki/tools/glean-mac"
+  },
+  "host": {
+    "argv": [
+      "/bin/hostname"
+    ],
+    "exit_code": 0,
+    "started_at": "2026-08-11T14:07:18Z",
+    "stderr": "",
+    "stdout": "home"
+  },
+  "icon_composer": {
+    "actual_team_id": "59GAB85EFG",
+    "build": {
+      "argv": [
+        "/usr/libexec/PlistBuddy",
+        "-c",
+        "Print :CFBundleVersion",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Info.plist"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:08Z",
+      "stderr": "",
+      "stdout": "121"
+    },
+    "bundle_id": {
+      "argv": [
+        "/usr/libexec/PlistBuddy",
+        "-c",
+        "Print :CFBundleIdentifier",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Info.plist"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:08Z",
+      "stderr": "",
+      "stdout": "com.apple.IconComposer"
+    },
+    "bundle_path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app",
+    "executable_path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer",
+    "executable_sha256": "85c96c60d62e1bceb4134bb07072d6302dd60e0e81a44e320e90e7ddf56ebc91",
+    "expected_build": "121",
+    "expected_release": "beta 4",
+    "expected_team_id": "59GAB85EFG",
+    "expected_version": "2.0",
+    "file": {
+      "argv": [
+        "/usr/bin/file",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:16Z",
+      "stderr": "",
+      "stdout": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer (for architecture arm64):\tMach-O 64-bit executable arm64"
+    },
+    "gui_allowed": false,
+    "short_version": {
+      "argv": [
+        "/usr/libexec/PlistBuddy",
+        "-c",
+        "Print :CFBundleShortVersionString",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Info.plist"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:08Z",
+      "stderr": "",
+      "stdout": "2.0"
+    },
+    "signature": {
+      "codesign_display": {
+        "argv": [
+          "/usr/bin/codesign",
+          "-dv",
+          "--verbose=4",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:13Z",
+        "stderr": "Executable=/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer\nIdentifier=com.apple.IconComposer\nFormat=bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=826 flags=0x2000(library-validation) hashes=15+7 location=embedded\nVersionPlatform=1\nVersionMin=1704960\nVersionSDK=1769472\nHash type=sha256 size=32\nCandidateCDHash sha256=ea56aa216662e8707332a3f43d82de8ec88082df\nCandidateCDHashFull sha256=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nHash choices=sha256\nCMSDigest=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=16384\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=ea56aa216662e8707332a3f43d82de8ec88082df\nSignature size=4442\nAuthority=Software Signing\nAuthority=Apple Code Signing Certification Authority\nAuthority=Apple Root CA\nSigned Time=Jul 17, 2026 at 1:47:23\u202fAM\nInfo.plist entries=22\nTeamIdentifier=59GAB85EFG\nSealed Resources version=2 rules=13 files=13\nInternal requirements count=1 size=72",
+        "stdout": ""
+      },
+      "codesign_verify_deep_strict": {
+        "argv": [
+          "/usr/bin/codesign",
+          "--verify",
+          "--deep",
+          "--strict",
+          "--verbose=2",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:13Z",
+        "stderr": "--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: satisfies its Designated Requirement",
+        "stdout": ""
+      },
+      "spctl_execute": {
+        "argv": [
+          "/usr/sbin/spctl",
+          "--assess",
+          "--type",
+          "execute",
+          "--verbose=4",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+        ],
+        "exit_code": 3,
+        "started_at": "2026-08-11T14:07:13Z",
+        "stderr": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app: rejected (the code is valid but does not seem to be an app)",
+        "stdout": ""
+      },
+      "team_id": "59GAB85EFG"
+    },
+    "team_id_matches_expected": true
+  },
+  "ictool": {
+    "expected_build": "121",
+    "expected_design_generation": 27,
+    "expected_version": "2.0",
+    "file": {
+      "argv": [
+        "/usr/bin/file",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:16Z",
+      "stderr": "",
+      "stdout": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture arm64):\tMach-O 64-bit executable arm64"
+    },
+    "help_command": {
+      "argv": [
+        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh",
+        "--help"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:15Z",
+      "stderr": "",
+      "stdout": "ictool processes Icon Composer documents\n\nUsage:\n\n    ictool input-document --export-image --output-file <output-file-path> --platform <platform> --rendition <rendition> --width <width> --height <height> --scale <scale> [--tint-color <tint-color>] [--tint-strength <tint-strength>] [--design-generation <26 or 27>]\n\n    ictool --version\n\nExample Invocations:\n\n    ictool input-document.icon --export-image --output-file output.png --platform iOS --rendition Default --width 1024 --height 1024 --scale 2\n    ictool input-document.icon --export-image --output-file output.png --platform iOS --rendition TintedDark --width 1024 --height 1024 --scale 2 --tint-color 0.25 --tint-strength 0.75\n    ictool input-document.icon --export-image --output-file output.png --platform iOS --rendition Default --width 1024 --height 1024 --scale 2 --design-generation 26"
+    },
+    "path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+    "sha256": "4b50b1ad7e24d8547c2d3cafda88b2c5c1a77dae0d24451849f4dd69f86fe7af",
+    "signature": {
+      "codesign_display": {
+        "argv": [
+          "/usr/bin/codesign",
+          "-dv",
+          "--verbose=4",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:13Z",
+        "stderr": "Executable=/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool\nIdentifier=com.apple.IconComposerTool\nFormat=Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=958 flags=0x2000(library-validation) hashes=19+7 location=embedded\nVersionPlatform=1\nVersionMin=917504\nVersionSDK=1769472\nHash type=sha256 size=32\nCandidateCDHash sha256=064a1d17db650b373f5f1ee5ec74c54bac0e9770\nCandidateCDHashFull sha256=064a1d17db650b373f5f1ee5ec74c54bac0e9770a9e8ca2d4336a89cf857b6cc\nHash choices=sha256\nCMSDigest=064a1d17db650b373f5f1ee5ec74c54bac0e9770a9e8ca2d4336a89cf857b6cc\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=32768\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=064a1d17db650b373f5f1ee5ec74c54bac0e9770\nSignature size=4442\nAuthority=Software Signing\nAuthority=Apple Code Signing Certification Authority\nAuthority=Apple Root CA\nSigned Time=Jul 16, 2026 at 1:24:45\u202fPM\nInfo.plist entries=20\nTeamIdentifier=59GAB85EFG\nSealed Resources=none\nInternal requirements count=1 size=76",
+        "stdout": ""
+      },
+      "codesign_verify_strict": {
+        "argv": [
+          "/usr/bin/codesign",
+          "--verify",
+          "--strict",
+          "--verbose=2",
+          "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:13Z",
+        "stderr": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool: satisfies its Designated Requirement",
+        "stdout": ""
+      },
+      "team_id": "59GAB85EFG"
+    },
+    "version_command": {
+      "argv": [
+        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh",
+        "--version"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:13Z",
+      "stderr": "",
+      "stdout": "{\n  \"bundle-version\" : \"121\",\n  \"short-bundle-version\" : \"2.0\"\n}"
+    }
+  },
+  "inkscape": {
+    "app_path": "/Applications/Inkscape.app",
+    "bundle_id": {
+      "argv": [
+        "/usr/libexec/PlistBuddy",
+        "-c",
+        "Print :CFBundleIdentifier",
+        "/Applications/Inkscape.app/Contents/Info.plist"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:08Z",
+      "stderr": "",
+      "stdout": "org.inkscape.Inkscape"
+    },
+    "expected_team_id": "SW3D6BB6A6",
+    "expected_version": "1.4.4",
+    "file": {
+      "argv": [
+        "/usr/bin/file",
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:16Z",
+      "stderr": "",
+      "stdout": "/Applications/Inkscape.app/Contents/MacOS/inkscape: Mach-O 64-bit executable arm64"
+    },
+    "mode": "CLI-only",
+    "path": "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+    "sha256": "bc6f69314a2da068749dbd5c5e8e41948be63f81b60e5e171c1a01174ba1518d",
+    "signature": {
+      "codesign_display": {
+        "argv": [
+          "/usr/bin/codesign",
+          "-dv",
+          "--verbose=4",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:12Z",
+        "stderr": "Executable=/Applications/Inkscape.app/Contents/MacOS/inkscape\nIdentifier=org.inkscape.Inkscape\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20500 size=1185 flags=0x10000(runtime) hashes=30+3 location=embedded\nVersionPlatform=1\nVersionMin=721664\nVersionSDK=721664\nHash type=sha256 size=32\nCandidateCDHash sha256=14b19306a9171491a5d598f0e89c600ffd00bc88\nCandidateCDHashFull sha256=14b19306a9171491a5d598f0e89c600ffd00bc88f55cb4f4dc398121d3acd1d4\nHash choices=sha256\nCMSDigest=14b19306a9171491a5d598f0e89c600ffd00bc88f55cb4f4dc398121d3acd1d4\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=81920\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=14b19306a9171491a5d598f0e89c600ffd00bc88\nSignature size=8982\nAuthority=Developer ID Application: Rene de Hesselle (SW3D6BB6A6)\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTimestamp=May 4, 2026 at 7:42:15\u202fPM\nInfo.plist entries=31\nTeamIdentifier=SW3D6BB6A6\nRuntime Version=11.3.0\nSealed Resources version=2 rules=13 files=10143\nInternal requirements count=1 size=184",
+        "stdout": ""
+      },
+      "codesign_verify_deep_strict": {
+        "argv": [
+          "/usr/bin/codesign",
+          "--verify",
+          "--deep",
+          "--strict",
+          "--verbose=2",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:10Z",
+        "stderr": "--prepared:/Applications/Inkscape.app/Contents/Frameworks/Python.framework/Versions/Current/.\n--validated:/Applications/Inkscape.app/Contents/Frameworks/Python.framework/Versions/Current/.\n/Applications/Inkscape.app: valid on disk\n/Applications/Inkscape.app: satisfies its Designated Requirement",
+        "stdout": ""
+      },
+      "spctl_execute": {
+        "argv": [
+          "/usr/sbin/spctl",
+          "--assess",
+          "--type",
+          "execute",
+          "--verbose=4",
+          "/Applications/Inkscape.app"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:12Z",
+        "stderr": "/Applications/Inkscape.app: accepted\nsource=Notarized Developer ID",
+        "stdout": ""
+      },
+      "team_id": "SW3D6BB6A6"
+    },
+    "version_command": {
+      "argv": [
+        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh",
+        "--version"
+      ],
+      "exit_code": 0,
+      "started_at": "2026-08-11T14:07:06Z",
+      "stderr": "",
+      "stdout": "Inkscape 1.4.4 (dcaf3e7, 2026-05-05)"
+    }
+  },
+  "pinned_provenance": {
+    "blender_cask": {
+      "expected_sha256": "ed4d8390166dec5ea0a2813a03db6221f206ce016442be7f59f41d760972568a",
+      "expected_url": "https://download.blender.org/release/Blender5.2/blender-5.2.0-macos-arm64.dmg",
+      "expected_version": "5.2.0",
+      "homebrew_cask_json": {
+        "argv": [
+          "/opt/homebrew/bin/brew",
+          "info",
+          "--cask",
+          "--json=v2",
+          "blender"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:16Z",
+        "stderr": "",
+        "stdout": "{\n  \"formulae\": [],\n  \"casks\": [\n    {\n      \"token\": \"blender\",\n      \"full_token\": \"blender\",\n      \"old_tokens\": [],\n      \"tap\": \"homebrew/cask\",\n      \"name\": [\n        \"Blender\"\n      ],\n      \"desc\": \"3D creation suite\",\n      \"homepage\": \"https://www.blender.org/\",\n      \"url\": \"https://download.blender.org/release/Blender5.2/blender-5.2.0-macos-arm64.dmg\",\n      \"url_specs\": {},\n      \"version\": \"5.2.0\",\n      \"autobump\": true,\n      \"no_autobump_message\": null,\n      \"skip_livecheck\": false,\n      \"installed\": \"5.2.0\",\n      \"installed_time\": 1786442764,\n      \"bundle_version\": \"5.2.0\",\n      \"bundle_short_version\": \"5.2.0\",\n      \"pinned\": false,\n      \"pinned_version\": null,\n      \"outdated\": false,\n      \"sha256\": \"ed4d8390166dec5ea0a2813a03db6221f206ce016442be7f59f41d760972568a\",\n      \"artifacts\": [\n        {\n          \"preflight_steps\": [\n            {\n              \"steps\": [\n                {\n                  \"paths\": [\n                    {\n                      \"base\": \"staged_path\",\n                      \"path\": \"*.app/**/__pycache__\"\n                    }\n                  ],\n                  \"permissions\": \"u+w\",\n                  \"non_recursive\": true,\n                  \"type\": \"set_permissions\"\n                }\n              ]\n            }\n          ]\n        },\n        {\n          \"app\": [\n            \"Blender.app\"\n          ],\n          \"target\": \"/Applications/Blender.app\"\n        },\n        {\n          \"command_wrapper\": [\n            \"blender\",\n            {\n              \"executable\": \"/Applications/Blender.app/Contents/MacOS/Blender\"\n            }\n          ],\n          \"target\": \"/opt/homebrew/bin/blender\"\n        },\n        {\n          \"zap\": [\n            {\n              \"trash\": [\n                \"~/Library/Application Support/Blender\",\n                \"~/Library/Saved Application State/org.blenderfoundation.blender.savedState\"\n              ]\n            }\n          ]\n        }\n      ],\n      \"caveats\": null,\n      \"caveats_rosetta\": null,\n      \"depends_on\": {\n        \"macos\": {\n          \">=\": [\n            \"11\"\n          ]\n        }\n      },\n      \"conflicts_with\": {\n        \"cask\": [\n          \"blender@lts\"\n        ]\n      },\n      \"container\": null,\n      \"rename\": [],\n      \"auto_updates\": null,\n      \"deprecated\": false,\n      \"deprecation_date\": null,\n      \"deprecation_reason\": null,\n      \"deprecation_replacement_formula\": null,\n      \"deprecation_replacement_cask\": null,\n      \"deprecate_args\": null,\n      \"disabled\": false,\n      \"disable_date\": null,\n      \"disable_reason\": null,\n      \"disable_replacement_formula\": null,\n      \"disable_replacement_cask\": null,\n      \"disable_args\": null,\n      \"tap_git_head\": \"7e490539115e18c5c25e11386c42cc44ec91c9dc\",\n      \"languages\": [],\n      \"ruby_source_path\": \"Casks/b/blender.rb\",\n      \"ruby_source_checksum\": {\n        \"sha256\": \"3e777c0947278610dfa1961d3f5cec3de3ece7db4b6d2b01979d207bfda7331b\"\n      }\n    }\n  ]\n}"
+      }
+    },
+    "icon_composer_installer": {
+      "expected_dmg_sha256": "46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06",
+      "transferred_dmg_path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/01/installers/Icon_Composer_2_beta_4.dmg",
+      "transferred_dmg_sha256": "46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06"
+    },
+    "inkscape_cask": {
+      "expected_sha256": "eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1",
+      "expected_url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg",
+      "expected_version": "1.4.4",
+      "homebrew_cask_json": {
+        "argv": [
+          "/opt/homebrew/bin/brew",
+          "info",
+          "--cask",
+          "--json=v2",
+          "inkscape"
+        ],
+        "exit_code": 0,
+        "started_at": "2026-08-11T14:07:17Z",
+        "stderr": "",
+        "stdout": "{\n  \"formulae\": [],\n  \"casks\": [\n    {\n      \"token\": \"inkscape\",\n      \"full_token\": \"inkscape\",\n      \"old_tokens\": [],\n      \"tap\": \"homebrew/cask\",\n      \"name\": [\n        \"Inkscape\"\n      ],\n      \"desc\": \"Vector graphics editor\",\n      \"homepage\": \"https://inkscape.org/\",\n      \"url\": \"https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg\",\n      \"url_specs\": {},\n      \"version\": \"1.4.4\",\n      \"autobump\": true,\n      \"no_autobump_message\": null,\n      \"skip_livecheck\": false,\n      \"installed\": \"1.4.4\",\n      \"installed_time\": 1786442765,\n      \"bundle_version\": \"34085\",\n      \"bundle_short_version\": \"1.4.4\",\n      \"pinned\": false,\n      \"pinned_version\": null,\n      \"outdated\": false,\n      \"sha256\": \"eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1\",\n      \"artifacts\": [\n        {\n          \"app\": [\n            \"Inkscape.app\"\n          ],\n          \"target\": \"/Applications/Inkscape.app\"\n        },\n        {\n          \"command_wrapper\": [\n            \"inkscape\",\n            {\n              \"executable\": \"/opt/homebrew/Caskroom/inkscape/1.4.4/Inkscape.app/Contents/MacOS/inkscape\"\n            }\n          ],\n          \"target\": \"/opt/homebrew/bin/inkscape\"\n        },\n        {\n          \"zap\": [\n            {\n              \"trash\": [\n                \"~/.config/inkscape\",\n                \"~/Library/Application Support/Inkscape\",\n                \"~/Library/Application Support/org.inkscape.Inkscape\",\n                \"~/Library/Caches/org.inkscape.Inkscape*\",\n                \"~/Library/Preferences/org.inkscape.Inkscape.plist\",\n                \"~/Library/Saved Application State/org.inkscape.Inkscape.savedState\"\n              ]\n            }\n          ]\n        }\n      ],\n      \"caveats\": null,\n      \"caveats_rosetta\": null,\n      \"depends_on\": {\n        \"macos\": {\n          \">=\": [\n            \"11\"\n          ]\n        }\n      },\n      \"conflicts_with\": null,\n      \"container\": null,\n      \"rename\": [],\n      \"auto_updates\": null,\n      \"deprecated\": false,\n      \"deprecation_date\": null,\n      \"deprecation_reason\": null,\n      \"deprecation_replacement_formula\": null,\n      \"deprecation_replacement_cask\": null,\n      \"deprecate_args\": null,\n      \"disabled\": false,\n      \"disable_date\": null,\n      \"disable_reason\": null,\n      \"disable_replacement_formula\": null,\n      \"disable_replacement_cask\": null,\n      \"disable_args\": null,\n      \"tap_git_head\": \"7e490539115e18c5c25e11386c42cc44ec91c9dc\",\n      \"languages\": [],\n      \"ruby_source_path\": \"Casks/i/inkscape.rb\",\n      \"ruby_source_checksum\": {\n        \"sha256\": \"38221cc0346a7d7210179fc477207f7240661e3072e6f945287384d3aa10d93c\"\n      }\n    }\n  ]\n}"
+      }
+    }
+  },
+  "platform": {
+    "mac_ver": "26.6.1",
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "policy_gap": {
+    "codex_apple_app_icon_policy_exists": false,
+    "codex_apple_app_icon_policy_path": "/Users/miyawaki/.codex/policies/apple-app-icon-design.md",
+    "current_apple_primary_guidance_checked": [
+      "https://developer.apple.com/design/human-interface-guidelines/app-icons",
+      "https://developer.apple.com/videos/play/wwdc2025/361/",
+      "https://developer.apple.com/videos/play/wwdc2026/8012/"
+    ],
+    "operative_policy_source": "repository workflow plus current Apple primary guidance",
+    "substitute_provider_policy_used": false
+  },
+  "schema_version": 1,
+  "validation_failures": [],
+  "validation_status": "passed"
+}

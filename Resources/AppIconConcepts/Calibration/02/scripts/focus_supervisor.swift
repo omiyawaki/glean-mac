@@ -1,0 +1,931 @@
+import AppKit
+import CoreGraphics
+import Darwin
+
+let schemaVersion = 1
+let supervisorName = "swift-nsworkspace-cgwindow-supervisor"
+let pollIntervalUsec: useconds_t = 50_000
+let stableReadUsec: useconds_t = 100_000
+let graceUsec: useconds_t = 1_000_000
+let heartbeatLimitSeconds = 0.500
+let maxSampleGapSeconds = 0.250
+let initialHeartbeatLimitSeconds = 0.500
+
+struct Target {
+    let name: String
+    let bundleID: String
+    let processNames: [String]
+}
+
+struct SpawnedTarget {
+    let pid: pid_t
+    let stdoutFD: Int32
+    let stderrFD: Int32
+}
+
+func usage() -> Never {
+    fputs("""
+    usage:
+      focus_supervisor --log <jsonl> [--timeout-seconds n] --target name:bundle:process[,process] -- command...
+      focus_supervisor --probe --run-dir <dir> --target name:bundle:process[,process]
+      focus_supervisor --self-test --output <json>
+    """, stderr)
+    exit(64)
+}
+
+func monotonicSeconds() -> Double {
+    var ts = timespec()
+    clock_gettime(CLOCK_MONOTONIC, &ts)
+    return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1_000_000_000.0
+}
+
+func wallStamp() -> String {
+    ISO8601DateFormatter().string(from: Date())
+}
+
+func parseTargets(_ values: [String]) -> [Target] {
+    values.map { value in
+        let parts = value.split(separator: ":", maxSplits: 2).map(String.init)
+        if parts.count != 3 { usage() }
+        return Target(name: parts[0], bundleID: parts[1], processNames: parts[2].split(separator: ",").map(String.init))
+    }
+}
+
+func dictTarget(_ target: Target) -> [String: Any] {
+    ["name": target.name, "bundle_id": target.bundleID, "process_names": target.processNames]
+}
+
+func frontmostIdentity() -> [String: Any]? {
+    guard let app = NSWorkspace.shared.frontmostApplication else {
+        return nil
+    }
+    return [
+        "pid": Int(app.processIdentifier),
+        "bundle_id": app.bundleIdentifier ?? "",
+        "localized_name": app.localizedName ?? "",
+        "path": app.executableURL?.path ?? ""
+    ]
+}
+
+func sameIdentity(_ left: [String: Any]?, _ right: [String: Any]?) -> Bool {
+    guard let left, let right else { return false }
+    for key in ["pid", "bundle_id", "localized_name", "path"] {
+        if String(describing: left[key] ?? "") != String(describing: right[key] ?? "") {
+            return false
+        }
+    }
+    return true
+}
+
+func canonicalContentsRoots(_ target: Target) -> [String] {
+    var roots: [String] = []
+    switch target.bundleID {
+    case "org.blenderfoundation.blender":
+        roots.append("/Applications/Blender.app/Contents/")
+    case "org.inkscape.Inkscape":
+        roots.append("/Applications/Inkscape.app/Contents/")
+    case "com.apple.IconComposer":
+        roots.append("/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/")
+    default:
+        break
+    }
+    for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier == target.bundleID {
+        if let bundle = app.bundleURL?.path, bundle.hasSuffix(".app") {
+            roots.append(bundle + "/Contents/")
+        }
+        if let executable = app.executableURL?.path, let range = executable.range(of: ".app/Contents/") {
+            roots.append(String(executable[..<range.upperBound]))
+        }
+    }
+    return Array(Set(roots)).sorted()
+}
+
+func pathMatchesCanonicalRoot(_ path: String, target: Target) -> Bool {
+    canonicalContentsRoots(target).contains { path.hasPrefix($0) }
+}
+
+func runningApplicationPIDs(targets: [Target]) -> Set<Int32> {
+    var pids = Set<Int32>()
+    let rootsByBundle = Dictionary(uniqueKeysWithValues: targets.map { ($0.bundleID, canonicalContentsRoots($0)) })
+    for app in NSWorkspace.shared.runningApplications {
+        let bundleID = app.bundleIdentifier ?? ""
+        let executable = app.executableURL?.path ?? ""
+        for target in targets {
+            let roots = rootsByBundle[target.bundleID] ?? []
+            if bundleID == target.bundleID || roots.contains(where: { executable.hasPrefix($0) }) {
+                pids.insert(app.processIdentifier)
+            }
+        }
+    }
+    return pids
+}
+
+func pidPath(_ pid: Int32) -> String? {
+    var buffer = [CChar](repeating: 0, count: 4096)
+    let count = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    if count <= 0 {
+        return nil
+    }
+    return String(cString: buffer)
+}
+
+func fallbackPIDs(targets: [Target]) -> Set<Int32> {
+    let capacity = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
+    if capacity <= 0 {
+        return []
+    }
+    var raw = [pid_t](repeating: 0, count: Int(capacity) / MemoryLayout<pid_t>.stride)
+    let rawByteCount = Int32(raw.count * MemoryLayout<pid_t>.stride)
+    let bytes = raw.withUnsafeMutableBufferPointer { ptr in
+        proc_listpids(UInt32(PROC_ALL_PIDS), 0, ptr.baseAddress, rawByteCount)
+    }
+    if bytes <= 0 {
+        return []
+    }
+    let count = Int(bytes) / MemoryLayout<pid_t>.stride
+    var result = Set<Int32>()
+    for pid in raw.prefix(count) where pid > 0 {
+        guard let path = pidPath(pid) else { continue }
+        for target in targets where pathMatchesCanonicalRoot(path, target: target) {
+            result.insert(pid)
+        }
+    }
+    return result
+}
+
+func targetPIDs(targets: [Target]) -> Set<Int32> {
+    runningApplicationPIDs(targets: targets).union(fallbackPIDs(targets: targets))
+}
+
+func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> Set<Int32> {
+    var pids = runningApplicationPIDs(targets: targets)
+    let rootsByBundle = Dictionary(uniqueKeysWithValues: targets.map { ($0.bundleID, canonicalContentsRoots($0)) })
+    let windowPIDs = Set(
+        infos.compactMap { info -> Int32? in
+            (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+        }
+    )
+    for pid in windowPIDs {
+        guard let path = pidPath(pid) else { continue }
+        for roots in rootsByBundle.values where roots.contains(where: { path.hasPrefix($0) }) {
+            pids.insert(pid)
+        }
+    }
+    return pids
+}
+
+func finitePositiveBounds(_ value: Any?) -> Bool {
+    guard let dict = value as? [String: Any] else { return false }
+    let width = (dict["Width"] as? NSNumber)?.doubleValue ?? (dict["width"] as? NSNumber)?.doubleValue ?? .nan
+    let height = (dict["Height"] as? NSNumber)?.doubleValue ?? (dict["height"] as? NSNumber)?.doubleValue ?? .nan
+    let x = (dict["X"] as? NSNumber)?.doubleValue ?? (dict["x"] as? NSNumber)?.doubleValue ?? .nan
+    let y = (dict["Y"] as? NSNumber)?.doubleValue ?? (dict["y"] as? NSNumber)?.doubleValue ?? .nan
+    return x.isFinite && y.isFinite && width.isFinite && height.isFinite && width > 0 && height > 0
+}
+
+func targetRowsFromWindowInfos(_ infos: [[String: Any]], targetPIDs: Set<Int32>) -> [[String: Any]] {
+    var targetRows: [[String: Any]] = []
+    for info in infos {
+        let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? (info["pid"] as? NSNumber)?.int32Value ?? -1
+        let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? (info["alpha"] as? NSNumber)?.doubleValue ?? 0
+        let bounds = info[kCGWindowBounds as String] ?? info["bounds"]
+        if targetPIDs.contains(pid) && alpha.isFinite && alpha > 0 && finitePositiveBounds(bounds) {
+            targetRows.append([
+                "pid": Int(pid),
+                "owner_name": info[kCGWindowOwnerName as String] as? String ?? info["owner_name"] as? String ?? "",
+                "window_name": info[kCGWindowName as String] as? String ?? info["window_name"] as? String ?? "",
+                "alpha": alpha,
+                "bounds": bounds ?? [:]
+            ])
+        }
+    }
+    return targetRows
+}
+
+func windowRows(targets: [Target]) -> ([[String: Any]], [[String: Any]], [String], Set<Int32>) {
+    guard let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+        return ([], [], ["CGWindowListCopyWindowInfo returned nil"], [])
+    }
+    let pids = targetPIDsFromWindowInfos(infos, targets: targets)
+    let rows = infos.map { info -> [String: Any] in
+        [
+            "pid": (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue ?? -1,
+            "owner_name": info[kCGWindowOwnerName as String] as? String ?? "",
+            "window_name": info[kCGWindowName as String] as? String ?? "",
+            "layer": (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
+            "alpha": (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0,
+            "bounds": info[kCGWindowBounds as String] ?? [:]
+        ]
+    }
+    return (rows, targetRowsFromWindowInfos(infos, targetPIDs: pids), [], pids)
+}
+
+func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[String: Any]], sessionEvents: [[String: Any]]) -> [String: Any] {
+    let now = monotonicSeconds()
+    var violations: [String] = []
+    let frontmost = frontmostIdentity()
+    if frontmost == nil {
+        violations.append("NSWorkspace frontmostApplication returned nil")
+    } else if baseline != nil && !sameIdentity(frontmost, baseline) {
+        violations.append("frontmost identity changed from exact baseline")
+    }
+    if !activationEvents.isEmpty {
+        violations.append("NSWorkspace activation notification observed")
+    }
+    if !sessionEvents.isEmpty {
+        violations.append("session resign/sleep notification observed")
+    }
+    let (windows, targetWindows, windowFailures, pids) = windowRows(targets: targets)
+    violations.append(contentsOf: windowFailures)
+    if !targetWindows.isEmpty {
+        violations.append("target-owned onscreen alpha-positive finite-bounds window row observed")
+    }
+    return [
+        "sampled_at": wallStamp(),
+        "monotonic_seconds": now,
+        "frontmost_identity": frontmost as Any,
+        "target_pids": pids.sorted().map(Int.init),
+        "target_window_rows": targetWindows,
+        "window_count": windows.count,
+        "activation_event_count": activationEvents.count,
+        "session_event_count": sessionEvents.count,
+        "violations": violations
+    ]
+}
+
+func writeAll(fd: Int32, data: Data) throws {
+    try data.withUnsafeBytes { rawBuffer in
+        guard let base = rawBuffer.baseAddress else { return }
+        var sent = 0
+        while sent < data.count {
+            let written = Darwin.write(fd, base.advanced(by: sent), data.count - sent)
+            if written < 0 {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "write failed"])
+            }
+            sent += written
+        }
+    }
+}
+
+func writeAtomicJSON(_ object: Any, to path: String) throws {
+    let url = URL(fileURLWithPath: path)
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+    let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp-\(getpid())-\(Int(monotonicSeconds() * 1_000_000))")
+    try data.write(to: tmp)
+    if rename(tmp.path, url.path) != 0 {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "atomic rename failed"])
+    }
+}
+
+func appendJSONLine(_ object: Any, to path: String) throws {
+    let url = URL(fileURLWithPath: path)
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    if !FileManager.default.fileExists(atPath: path) {
+        FileManager.default.createFile(atPath: path, contents: nil)
+    }
+    let handle = try FileHandle(forWritingTo: url)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: data)
+    try handle.write(contentsOf: Data("\n".utf8))
+    try handle.close()
+}
+
+func emitPipeMessage(_ object: [String: Any]) throws {
+    let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) + Data("\n".utf8)
+    try writeAll(fd: STDOUT_FILENO, data: data)
+}
+
+func readAvailableLines(fd: Int32, buffer: inout Data) -> [[String: Any]] {
+    var messages: [[String: Any]] = []
+    var tmp = [UInt8](repeating: 0, count: 8192)
+    while true {
+        let n = Darwin.read(fd, &tmp, tmp.count)
+        if n > 0 {
+            buffer.append(tmp, count: n)
+            while let newline = buffer.firstIndex(of: 10) {
+                let line = buffer.subdata(in: buffer.startIndex..<newline)
+                buffer.removeSubrange(buffer.startIndex...newline)
+                if let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
+                    messages.append(object)
+                }
+            }
+            continue
+        }
+        if n == 0 || errno == EAGAIN || errno == EWOULDBLOCK {
+            break
+        }
+        break
+    }
+    return messages
+}
+
+func stdinStopRequested(buffer: inout Data) -> Bool {
+    let messages = readAvailableLines(fd: STDIN_FILENO, buffer: &buffer)
+    return messages.contains { ($0["kind"] as? String) == "STOP" }
+}
+
+func emitProbeFailure(_ runDir: String, _ message: String, first: [String: Any]? = nil, second: [String: Any]? = nil) -> Int32 {
+    let report: [String: Any] = [
+        "kind": "FINAL",
+        "schema_version": schemaVersion,
+        "status": "failed",
+        "failure": message,
+        "first": first as Any,
+        "second": second as Any,
+        "finished_at": wallStamp()
+    ]
+    do {
+        try writeAtomicJSON(report, to: "\(runDir)/probe-final.json")
+        try emitPipeMessage(report)
+    } catch {
+        fputs("probe failure reporting failed: \(error)\n", stderr)
+    }
+    return 97
+}
+
+func runProbe(args: [String]) -> Int32 {
+    _ = fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL, 0) | O_NONBLOCK)
+    var runDir: String?
+    var targetValues: [String] = []
+    var index = 0
+    while index < args.count {
+        switch args[index] {
+        case "--run-dir":
+            index += 1
+            if index >= args.count { usage() }
+            runDir = args[index]
+        case "--target":
+            index += 1
+            if index >= args.count { usage() }
+            targetValues.append(args[index])
+        default:
+            usage()
+        }
+        index += 1
+    }
+    guard let runDir else { usage() }
+    let targets = parseTargets(targetValues)
+    var activationEvents: [[String: Any]] = []
+    var sessionEvents: [[String: Any]] = []
+    var samples: [[String: Any]] = []
+    let center = NSWorkspace.shared.notificationCenter
+    let activationToken = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil) { note in
+        let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        activationEvents.append([
+            "observed_at": wallStamp(),
+            "pid": Int(app?.processIdentifier ?? -1),
+            "bundle_id": app?.bundleIdentifier ?? "",
+            "localized_name": app?.localizedName ?? ""
+        ])
+    }
+    let sessionNames: [NSNotification.Name] = [
+        NSWorkspace.sessionDidResignActiveNotification,
+        NSWorkspace.willSleepNotification,
+        NSWorkspace.screensDidSleepNotification
+    ]
+    var sessionTokens: [NSObjectProtocol] = []
+    for name in sessionNames {
+        sessionTokens.append(center.addObserver(forName: name, object: nil, queue: nil) { note in
+            sessionEvents.append(["observed_at": wallStamp(), "name": note.name.rawValue])
+        })
+    }
+    let first = frontmostIdentity()
+    usleep(stableReadUsec)
+    let second = frontmostIdentity()
+    guard first != nil, sameIdentity(first, second) else {
+        return emitProbeFailure(runDir, "frontmost baseline was nil or unstable across two 100 ms reads", first: first, second: second)
+    }
+    let baseline = second!
+    let cleanBaselineSample = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
+    samples.append(cleanBaselineSample)
+    if let violations = cleanBaselineSample["violations"] as? [String], !violations.isEmpty {
+        return emitProbeFailure(runDir, "clean target-window sample before READY failed: \(violations)")
+    }
+    do {
+        try writeAtomicJSON(["status": "READY", "baseline": baseline, "ready_at": wallStamp()], to: "\(runDir)/READY.json")
+        try emitPipeMessage(["kind": "READY", "schema_version": schemaVersion, "baseline": baseline, "ready_at": wallStamp()])
+    } catch {
+        return emitProbeFailure(runDir, "READY reporting failed: \(error)")
+    }
+    if ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY"] == "1" {
+        sleep(5)
+        return 99
+    }
+    var stdinBuffer = Data()
+    while true {
+        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001))
+        if stdinStopRequested(buffer: &stdinBuffer) {
+            break
+        }
+        let item = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
+        samples.append(item)
+        let heartbeat: [String: Any] = [
+            "kind": "HEARTBEAT",
+            "schema_version": schemaVersion,
+            "heartbeat_at": wallStamp(),
+            "monotonic_seconds": item["monotonic_seconds"] ?? monotonicSeconds(),
+            "sample": item
+        ]
+        do {
+            try appendJSONLine(item, to: "\(runDir)/samples.jsonl")
+            try writeAtomicJSON(heartbeat, to: "\(runDir)/HEARTBEAT.json")
+            try emitPipeMessage(heartbeat)
+        } catch {
+            return emitProbeFailure(runDir, "heartbeat/reporting failed: \(error)")
+        }
+        usleep(pollIntervalUsec)
+    }
+    let violations = samples.flatMap { ($0["violations"] as? [String]) ?? [] }
+    let report: [String: Any] = [
+        "kind": "FINAL",
+        "schema_version": schemaVersion,
+        "status": violations.isEmpty ? "passed" : "failed",
+        "baseline": baseline,
+        "sample_count": samples.count,
+        "violations": Array(Set(violations)).sorted(),
+        "finished_at": wallStamp()
+    ]
+    do {
+        try writeAtomicJSON(report, to: "\(runDir)/probe-final.json")
+        try emitPipeMessage(report)
+    } catch {
+        fputs("probe FINAL reporting failed: \(error)\n", stderr)
+        return 97
+    }
+    center.removeObserver(activationToken)
+    for token in sessionTokens {
+        center.removeObserver(token)
+    }
+    return violations.isEmpty ? 0 : 98
+}
+
+func makeCStringArray(_ values: [String]) -> ([UnsafeMutablePointer<CChar>?], [UnsafeMutablePointer<CChar>]) {
+    let allocated = values.map { strdup($0)! }
+    var array = allocated.map { Optional($0) }
+    array.append(nil)
+    return (array, allocated)
+}
+
+func spawnTarget(_ command: [String]) throws -> SpawnedTarget {
+    var stdoutPipe = [Int32](repeating: 0, count: 2)
+    var stderrPipe = [Int32](repeating: 0, count: 2)
+    if pipe(&stdoutPipe) != 0 || pipe(&stderrPipe) != 0 {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "pipe failed"])
+    }
+    _ = fcntl(stdoutPipe[0], F_SETFL, fcntl(stdoutPipe[0], F_GETFL, 0) | O_NONBLOCK)
+    _ = fcntl(stderrPipe[0], F_SETFL, fcntl(stderrPipe[0], F_GETFL, 0) | O_NONBLOCK)
+    var actions: posix_spawn_file_actions_t?
+    var attr: posix_spawnattr_t?
+    posix_spawn_file_actions_init(&actions)
+    posix_spawnattr_init(&attr)
+    posix_spawn_file_actions_adddup2(&actions, stdoutPipe[1], STDOUT_FILENO)
+    posix_spawn_file_actions_adddup2(&actions, stderrPipe[1], STDERR_FILENO)
+    posix_spawn_file_actions_addclose(&actions, stdoutPipe[0])
+    posix_spawn_file_actions_addclose(&actions, stderrPipe[0])
+    let flags = Int16(POSIX_SPAWN_SETPGROUP)
+    posix_spawnattr_setflags(&attr, flags)
+    posix_spawnattr_setpgroup(&attr, 0)
+    var pid = pid_t()
+    let (argv, allocated) = makeCStringArray(command)
+    let status = argv.withUnsafeBufferPointer { pointer -> Int32 in
+        posix_spawnp(&pid, pointer[0], &actions, &attr, UnsafeMutablePointer(mutating: pointer.baseAddress!), environ)
+    }
+    for ptr in allocated {
+        free(ptr)
+    }
+    posix_spawn_file_actions_destroy(&actions)
+    posix_spawnattr_destroy(&attr)
+    close(stdoutPipe[1])
+    close(stderrPipe[1])
+    if status != 0 {
+        close(stdoutPipe[0])
+        close(stderrPipe[0])
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: "posix_spawnp failed"])
+    }
+    return SpawnedTarget(pid: pid, stdoutFD: stdoutPipe[0], stderrFD: stderrPipe[0])
+}
+
+func drain(_ fd: Int32) -> String {
+    var output = Data()
+    var buffer = [UInt8](repeating: 0, count: 8192)
+    while true {
+        let n = read(fd, &buffer, buffer.count)
+        if n > 0 {
+            output.append(buffer, count: n)
+            continue
+        }
+        if n == 0 || errno == EAGAIN || errno == EWOULDBLOCK {
+            break
+        }
+        break
+    }
+    return String(data: output, encoding: .utf8) ?? ""
+}
+
+func waitForPID(_ pid: pid_t, noHang: Bool) -> (Bool, Int32) {
+    var status: Int32 = 0
+    let result = waitpid(pid, &status, noHang ? WNOHANG : 0)
+    if result == pid {
+        let waitStatus = status & 0x7f
+        if waitStatus == 0 {
+            return (true, Int32((status >> 8) & 0xff))
+        }
+        if waitStatus != 0x7f {
+            return (true, -Int32(waitStatus))
+        }
+        return (true, status)
+    }
+    return (false, 0)
+}
+
+func writeStopPipe(_ pipe: Pipe?) {
+    guard let pipe else { return }
+    let message = try? JSONSerialization.data(withJSONObject: ["kind": "STOP"], options: [.sortedKeys]) + Data("\n".utf8)
+    if let message {
+        try? pipe.fileHandleForWriting.write(contentsOf: message)
+    }
+}
+
+func terminateProbe(_ probe: Process, violations: inout [String]) {
+    if !probe.isRunning {
+        return
+    }
+    probe.terminate()
+    let deadline = Date().addingTimeInterval(1.0)
+    while probe.isRunning && Date() < deadline {
+        usleep(50_000)
+    }
+    if probe.isRunning {
+        kill(probe.processIdentifier, SIGKILL)
+        let killDeadline = Date().addingTimeInterval(1.0)
+        while probe.isRunning && Date() < killDeadline {
+            usleep(50_000)
+        }
+    }
+    if probe.isRunning {
+        violations.append("failed to terminate/reap stalled probe")
+    }
+}
+
+func terminateProcessGroup(_ pid: pid_t, violations: inout [String]) {
+    if kill(-pid, SIGTERM) != 0 {
+        violations.append("failed to terminate target process group with SIGTERM errno=\(errno)")
+        return
+    }
+    let deadline = monotonicSeconds() + 2.0
+    while monotonicSeconds() < deadline {
+        let waited = waitForPID(pid, noHang: true)
+        if waited.0 {
+            return
+        }
+        usleep(50_000)
+    }
+    if kill(-pid, SIGKILL) != 0 {
+        violations.append("failed to terminate target process group with SIGKILL errno=\(errno)")
+    }
+}
+
+func startProbe(runDir: String, targets: [Target], environment: [String: String]) throws -> (Process, Pipe, Pipe, Pipe, Int32) {
+    let stdoutPipe = Pipe()
+    let stderrPipe = Pipe()
+    let stdinPipe = Pipe()
+    let probe = Process()
+    probe.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+    probe.arguments = ["--probe", "--run-dir", runDir] + targets.flatMap { ["--target", "\($0.name):\($0.bundleID):\($0.processNames.joined(separator: ","))"] }
+    var env = ProcessInfo.processInfo.environment
+    for (key, value) in environment {
+        env[key] = value
+    }
+    probe.environment = env
+    probe.standardOutput = stdoutPipe
+    probe.standardError = stderrPipe
+    probe.standardInput = stdinPipe
+    try probe.run()
+    let fd = stdoutPipe.fileHandleForReading.fileDescriptor
+    _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK)
+    return (probe, stdinPipe, stdoutPipe, stderrPipe, fd)
+}
+
+func collectProbeMessages(fd: Int32, buffer: inout Data, samples: inout [[String: Any]], violations: inout [String], lastHeartbeat: inout Double?, ready: inout [String: Any]?, probeFinal: inout [String: Any]?) {
+    for message in readAvailableLines(fd: fd, buffer: &buffer) {
+        let kind = message["kind"] as? String ?? ""
+        if kind == "READY" {
+            ready = message
+        } else if kind == "HEARTBEAT" {
+            lastHeartbeat = monotonicSeconds()
+            if let sample = message["sample"] as? [String: Any] {
+                samples.append(sample)
+                violations.append(contentsOf: (sample["violations"] as? [String]) ?? [])
+            }
+        } else if kind == "FINAL" {
+            probeFinal = message
+            violations.append(contentsOf: (message["violations"] as? [String]) ?? [])
+        }
+    }
+}
+
+func supervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:]) -> [String: Any] {
+    let runID = "\(Int(Date().timeIntervalSince1970 * 1000))-\(getpid())"
+    let baseDir = reportDir ?? "\(URL(fileURLWithPath: logPath).deletingLastPathComponent().path)/focus-supervisor-runs"
+    let runDir = "\(baseDir)/\(runID)"
+    let reportPath = "\(runDir)/report.json"
+    do {
+        try FileManager.default.createDirectory(atPath: runDir, withIntermediateDirectories: true)
+    } catch {
+        return ["schema_version": schemaVersion, "supervisor": supervisorName, "exit_code": 98, "violations": ["could not create supervisor run directory: \(error)"]]
+    }
+
+    var violations: [String] = []
+    var probeBuffer = Data()
+    var samples: [[String: Any]] = []
+    var ready: [String: Any]? = nil
+    var probeFinal: [String: Any]? = nil
+    var lastHeartbeat: Double? = nil
+    let probeTuple: (Process, Pipe, Pipe, Pipe, Int32)
+    do {
+        probeTuple = try startProbe(runDir: runDir, targets: targets, environment: probeEnvironment)
+    } catch {
+        violations.append("failed to start native probe process: \(error)")
+        let report: [String: Any] = ["schema_version": schemaVersion, "supervisor": supervisorName, "run_id": runID, "violations": violations, "exit_code": 98]
+        return report
+    }
+    let probe = probeTuple.0
+    let probeStdin = probeTuple.1
+    let probeStdoutFD = probeTuple.4
+    let readyDeadline = monotonicSeconds() + 5.0
+    var readyObservedAt: Double? = nil
+    while monotonicSeconds() < readyDeadline {
+        collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
+        if ready != nil && readyObservedAt == nil {
+            readyObservedAt = monotonicSeconds()
+        }
+        if ready != nil && lastHeartbeat != nil {
+            break
+        }
+        if let readyObservedAt, lastHeartbeat == nil, monotonicSeconds() - readyObservedAt > initialHeartbeatLimitSeconds {
+            violations.append("missing initial heartbeat after READY")
+            terminateProbe(probe, violations: &violations)
+            break
+        }
+        if !probe.isRunning && ready == nil {
+            violations.append("probe exited before READY")
+            break
+        }
+        usleep(25_000)
+    }
+    if ready == nil {
+        violations.append("probe READY timeout")
+    } else if lastHeartbeat == nil {
+        violations.append("missing initial heartbeat")
+    }
+
+    var capturedStdout = ""
+    var capturedStderr = ""
+    var targetPID: pid_t = -1
+    var commandExit: Int32? = nil
+    var timeoutTriggered = false
+    let targetStartedAt = wallStamp()
+    if violations.isEmpty {
+        do {
+            let spawned = try spawnTarget(command)
+            targetPID = spawned.pid
+            let deadline = monotonicSeconds() + timeout
+            while true {
+                collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
+                capturedStdout += drain(spawned.stdoutFD)
+                capturedStderr += drain(spawned.stderrFD)
+                let waited = waitForPID(spawned.pid, noHang: true)
+                if waited.0 {
+                    commandExit = waited.1
+                    break
+                }
+                if monotonicSeconds() > deadline {
+                    timeoutTriggered = true
+                    violations.append("target command timeout")
+                    terminateProcessGroup(spawned.pid, violations: &violations)
+                    commandExit = waitForPID(spawned.pid, noHang: false).1
+                    break
+                }
+                if let heartbeat = lastHeartbeat, monotonicSeconds() - heartbeat > heartbeatLimitSeconds {
+                    violations.append("probe heartbeat stall exceeded 500 ms")
+                    terminateProbe(probe, violations: &violations)
+                    terminateProcessGroup(spawned.pid, violations: &violations)
+                    commandExit = waitForPID(spawned.pid, noHang: false).1
+                    break
+                }
+                usleep(50_000)
+            }
+            let graceEnd = monotonicSeconds() + Double(graceUsec) / 1_000_000.0
+            while monotonicSeconds() < graceEnd {
+                collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
+                capturedStdout += drain(spawned.stdoutFD)
+                capturedStderr += drain(spawned.stderrFD)
+                if let heartbeat = lastHeartbeat, monotonicSeconds() - heartbeat > heartbeatLimitSeconds {
+                    violations.append("probe heartbeat stall exceeded 500 ms during one-second grace")
+                    break
+                }
+                usleep(50_000)
+            }
+            capturedStdout += drain(spawned.stdoutFD)
+            capturedStderr += drain(spawned.stderrFD)
+            close(spawned.stdoutFD)
+            close(spawned.stderrFD)
+            if commandExit != 0 {
+                violations.append("command exited \(commandExit ?? -9999)")
+            }
+        } catch {
+            violations.append("target spawn failed: \(error)")
+        }
+    }
+    writeStopPipe(probeStdin)
+    let probeStopDeadline = Date().addingTimeInterval(2.0)
+    while probe.isRunning && Date() < probeStopDeadline {
+        collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
+        usleep(50_000)
+    }
+    if probe.isRunning {
+        terminateProbe(probe, violations: &violations)
+    }
+    var maxGap = 0.0
+    var previous: Double?
+    for item in samples {
+        if let value = item["monotonic_seconds"] as? Double {
+            if let previous {
+                maxGap = max(maxGap, value - previous)
+            }
+            previous = value
+        }
+    }
+    if maxGap > maxSampleGapSeconds {
+        violations.append("max sample gap exceeded 250 ms")
+    }
+    let uniqueViolations = Array(Set(violations)).sorted()
+    let report: [String: Any] = [
+        "schema_version": schemaVersion,
+        "supervisor": supervisorName,
+        "run_id": runID,
+        "started_at": targetStartedAt,
+        "finished_at": wallStamp(),
+        "command": command,
+        "targets": targets.map(dictTarget),
+        "target_pid": Int(targetPID),
+        "baseline_frontmost_identity": ready?["baseline"] ?? NSNull(),
+        "samples": samples,
+        "during_sample_count": samples.count,
+        "max_sample_gap_seconds": maxGap,
+        "timeout_triggered": timeoutTriggered,
+        "command_exit_code": commandExit as Any,
+        "stdout": capturedStdout,
+        "stderr": capturedStderr,
+        "probe_final": probeFinal ?? [:],
+        "report_path": reportPath,
+        "violations": uniqueViolations,
+        "exit_code": uniqueViolations.isEmpty ? 0 : 98
+    ]
+    do {
+        try writeAtomicJSON(report, to: reportPath)
+        try appendJSONLine(report, to: logPath)
+    } catch {
+        var failedReport = report
+        failedReport["violations"] = uniqueViolations + ["report/log write failed: \(error)"]
+        failedReport["exit_code"] = 98
+        return failedReport
+    }
+    return report
+}
+
+func shasum(_ path: String) -> String {
+    let proc = Process()
+    let pipe = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/shasum")
+    proc.arguments = ["-a", "256", path]
+    proc.standardOutput = pipe
+    do {
+        try proc.run()
+        proc.waitUntilExit()
+    } catch {
+        return ""
+    }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    let text = String(data: data, encoding: .utf8) ?? ""
+    return text.split(separator: " ").first.map(String.init) ?? ""
+}
+
+func selfTest(output: String) -> Int32 {
+    let base = "\(URL(fileURLWithPath: output).deletingLastPathComponent().path)/focus-supervisor-selftest-\(getpid())"
+    let log = "\(base)/selftest.jsonl"
+    let emptyTargets = [Target(name: "SelfTestNoTarget", bundleID: "invalid.selftest.no-target", processNames: ["no-such-process-\(getpid())"])]
+    let trueReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
+    let sleepReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "14.0"], timeout: 20.0, reportDir: "\(base)/reports")
+    let timeoutReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
+    let stallReport = supervise(
+        logPath: log,
+        targets: emptyTargets,
+        command: ["/usr/bin/true"],
+        timeout: 5.0,
+        reportDir: "\(base)/reports",
+        probeEnvironment: ["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY": "1"]
+    )
+    let injected = targetRowsFromWindowInfos(
+        [[
+            "pid": NSNumber(value: getpid()),
+            "alpha": NSNumber(value: 1.0),
+            "bounds": ["X": 1.0, "Y": 1.0, "Width": 10.0, "Height": 10.0],
+            "owner_name": "SelfTest",
+            "window_name": "Injected"
+        ]],
+        targetPIDs: [getpid()]
+    )
+    let reportSchema = ["schema_version", "supervisor", "run_id", "command", "samples", "violations", "exit_code"].allSatisfy { trueReport.keys.contains($0) }
+    let binary = CommandLine.arguments[0]
+    let binaryHash = shasum(binary)
+    let checks: [String: Bool] = [
+        "true_command_passes": (trueReport["exit_code"] as? Int) == 0,
+        "sleep_sampling_collects_200_stable_samples": ((sleepReport["samples"] as? [[String: Any]])?.count ?? 0) >= 200 && (sleepReport["exit_code"] as? Int) == 0,
+        "timeout_reaping_fails_closed": (timeoutReport["timeout_triggered"] as? Bool) == true && (timeoutReport["exit_code"] as? Int) != 0,
+        "injected_target_window_matching_fails_closed": injected.count == 1,
+        "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat after READY") || ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat"),
+        "report_schema": reportSchema,
+        "binary_hash_present": !binaryHash.isEmpty
+    ]
+    let failures = checks.filter { !$0.value }.map { $0.key }.sorted()
+    let report: [String: Any] = [
+        "schema_version": schemaVersion,
+        "supervisor": supervisorName,
+        "generated_at": wallStamp(),
+        "status": failures.isEmpty ? "passed" : "failed",
+        "failures": failures,
+        "checks": checks,
+        "binary_path": binary,
+        "binary_sha256": binaryHash,
+        "log": log
+    ]
+    do {
+        try writeAtomicJSON(report, to: output)
+    } catch {
+        fputs("self-test report write failed: \(error)\n", stderr)
+        return 1
+    }
+    return failures.isEmpty ? 0 : 1
+}
+
+func main() -> Int32 {
+    signal(SIGPIPE, SIG_IGN)
+    let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--probe" {
+        return runProbe(args: Array(args.dropFirst()))
+    }
+    if args.first == "--self-test" {
+        if args.count != 3 || args[1] != "--output" { usage() }
+        return selfTest(output: args[2])
+    }
+    var logPath: String?
+    var targetValues: [String] = []
+    var timeout = 3600.0
+    var command: [String] = []
+    var index = 0
+    while index < args.count {
+        switch args[index] {
+        case "--log":
+            index += 1
+            if index >= args.count { usage() }
+            logPath = args[index]
+        case "--target":
+            index += 1
+            if index >= args.count { usage() }
+            targetValues.append(args[index])
+        case "--timeout-seconds":
+            index += 1
+            if index >= args.count || Double(args[index]) == nil { usage() }
+            timeout = Double(args[index])!
+        case "--":
+            command = Array(args[(index + 1)...])
+            index = args.count
+            continue
+        default:
+            usage()
+        }
+        index += 1
+    }
+    guard let logPath, !targetValues.isEmpty, !command.isEmpty else {
+        usage()
+    }
+    let report = supervise(logPath: logPath, targets: parseTargets(targetValues), command: command, timeout: timeout, reportDir: nil)
+    if let capturedOutput = report["stdout"] as? String, !capturedOutput.isEmpty {
+        FileHandle.standardOutput.write(Data(capturedOutput.utf8))
+    }
+    if let capturedError = report["stderr"] as? String, !capturedError.isEmpty {
+        FileHandle.standardError.write(Data(capturedError.utf8))
+    }
+    if let code = report["exit_code"] as? Int32 {
+        return code
+    }
+    if let code = report["exit_code"] as? Int {
+        return Int32(code)
+    }
+    return 98
+}
+
+exit(main())

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "attempt_id": "CAL02-A1",
+  "status": "pre_attempt_hardening",
+  "hash_algorithm": "sha256",
+  "tracked_artifacts": [],
+  "untracked_evidence": [],
+  "verification_runs": [],
+  "protected_path_diff_checks": []
+}

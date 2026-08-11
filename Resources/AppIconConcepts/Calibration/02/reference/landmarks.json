@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "attempt_id": "CAL02-A1",
+  "normalization": {
+    "D": "diagonal of frozen object bounds in registered 1024 primary crop",
+    "registration": "translation plus uniform scale only"
+  },
+  "thresholds": {
+    "primary_landmark_minimum": 8,
+    "primary_rms_max_percent_D": 3.0,
+    "primary_max_error_percent_D": 5.0,
+    "primary_silhouette_iou_min": 0.9,
+    "secondary_landmark_minimum": 6,
+    "secondary_rms_max_percent_D": 5.0,
+    "secondary_max_error_percent_D": 8.0,
+    "secondary_silhouette_iou_min": 0.85
+  },
+  "primary_landmarks": [],
+  "secondary_landmarks": [],
+  "freeze_status": "not_frozen"
+}

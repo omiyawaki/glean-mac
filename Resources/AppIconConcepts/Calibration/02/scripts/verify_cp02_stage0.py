@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""Verify CP02 Stage 0 outputs after background generation."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[5]
+CAL = ROOT / "Resources/AppIconConcepts/Calibration/02"
+BUILD = ROOT / ".build/app-icon-calibration/02/control-path"
+SVG_DIR = CAL / "control-path/svg"
+AUDIT_DIR = CAL / "control-path/audits"
+EXPORT_DIR = BUILD / "inkscape-exports"
+ICON_RENDER_DIR = BUILD / "ictool-renders"
+DETERMINISM_DIR = BUILD / "determinism"
+UNRELATED_EDIT_DIR = BUILD / "unrelated-3d-edit/svg"
+SENTINEL_LOG = Path(os.environ.get("CAL02_SENTINEL_LOG", ROOT / ".build/app-icon-calibration/02/logs/focus-sentinel.jsonl"))
+SUPERSAMPLE_SCALE = 4
+ALPHA_THRESHOLD = 128
+ALLOWED_TAGS = {"{http://www.w3.org/2000/svg}svg", "{http://www.w3.org/2000/svg}g", "{http://www.w3.org/2000/svg}path"}
+ALLOWED_ATTRS = {
+    "{http://www.w3.org/2000/svg}svg": {"width", "height", "viewBox"},
+    "{http://www.w3.org/2000/svg}g": {"id", "data-cal02-group", "data-cal02-order"},
+    "{http://www.w3.org/2000/svg}path": {"id", "data-cal02-order", "d", "fill", "fill-rule"},
+}
+FORBIDDEN_LOCAL_NAMES = {"image", "text", "mask", "filter", "clipPath", "foreignObject", "script", "style", "title"}
+EXPECTED_IDS = {"LAYER_PAPER", "PATH_PAPER_OUTER", "LAYER_COVER", "PATH_COVER_COMPOUND"}
+EXPECTED_PATHS = {
+    "PATH_PAPER_OUTER": {"fill": "#ebe6d1", "fill-rule": "nonzero", "order": "1"},
+    "PATH_COVER_COMPOUND": {"fill": "#2e3847", "fill-rule": "evenodd", "order": "2"},
+}
+EXPECTED_SVGS = ["cp02-review.svg", "Paper.svg", "Cover.svg"]
+EXPECTED_GROUP_SVGS = {
+    "Paper.svg": {
+        "ids": ["LAYER_PAPER", "PATH_PAPER_OUTER"],
+        "path_ids": ["PATH_PAPER_OUTER"],
+        "group_id": "LAYER_PAPER",
+        "path_id": "PATH_PAPER_OUTER",
+        "fill": "#ebe6d1",
+        "fill-rule": "nonzero",
+        "group_order": "1",
+        "path_order": "1",
+        "path_count": 1,
+    },
+    "Cover.svg": {
+        "ids": ["LAYER_COVER", "PATH_COVER_COMPOUND"],
+        "path_ids": ["PATH_COVER_COMPOUND"],
+        "group_id": "LAYER_COVER",
+        "path_id": "PATH_COVER_COMPOUND",
+        "fill": "#2e3847",
+        "fill-rule": "evenodd",
+        "group_order": "2",
+        "path_order": "2",
+        "path_count": 1,
+    },
+}
+EXPECTED_QUERY_BOUNDS = {
+    "LAYER_PAPER": (167.227929, 165.678737, 692.900338, 656.626854),
+    "PATH_PAPER_OUTER": (167.227929, 165.678737, 692.900338, 656.626854),
+    "LAYER_COVER": (118.586494, 128.63981, 794.114725, 770.406867),
+    "PATH_COVER_COMPOUND": (118.586494, 128.63981, 794.114725, 770.406867),
+}
+BOUND_TOLERANCE = 0.02
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run(argv: list[str], timeout: int = 180) -> dict:
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout)
+    return {"argv": argv, "exit_code": proc.returncode, "stdout": proc.stdout.strip(), "stderr": proc.stderr.strip()}
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def validate_svg(path: Path) -> dict:
+    failures = []
+    if not path.exists():
+        return {"path": str(path), "sha256": None, "failures": [f"missing SVG {path}"], "path_count": 0}
+    tree = ET.parse(path)
+    root = tree.getroot()
+    ids: list[str] = []
+    orders: list[str] = []
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        failures.append("root is not svg")
+    if root.attrib.get("width") != "1024" or root.attrib.get("height") != "1024":
+        failures.append(f"width/height not 1024: {root.attrib.get('width')} {root.attrib.get('height')}")
+    if root.attrib.get("viewBox") != "0 0 1024 1024":
+        failures.append(f"viewBox not 1024 square: {root.attrib.get('viewBox')}")
+    for elem in root.iter():
+        local = elem.tag.split("}")[-1]
+        if elem.tag not in ALLOWED_TAGS or local in FORBIDDEN_LOCAL_NAMES:
+            failures.append(f"unsupported SVG element {elem.tag}")
+        allowed_attrs = ALLOWED_ATTRS.get(elem.tag, set())
+        for attr in elem.attrib:
+            if attr not in allowed_attrs:
+                failures.append(f"unsupported SVG attribute on {local}: {attr}")
+            if attr.startswith("on"):
+                failures.append(f"event handler attribute forbidden: {attr}")
+        if "id" in elem.attrib:
+            ids.append(elem.attrib["id"])
+        if "data-cal02-order" in elem.attrib:
+            orders.append(elem.attrib["data-cal02-order"])
+    if len(ids) != len(set(ids)):
+        failures.append(f"duplicate SVG IDs: {ids}")
+    if path.name == "cp02-review.svg":
+        missing_ids = sorted(EXPECTED_IDS - set(ids))
+        if missing_ids:
+            failures.append(f"review SVG missing expected IDs: {missing_ids}")
+        observed_path_ids = []
+        for elem in root.iter("{http://www.w3.org/2000/svg}path"):
+            path_id = elem.attrib.get("id")
+            observed_path_ids.append(path_id)
+            spec = EXPECTED_PATHS.get(path_id or "")
+            if spec is None:
+                failures.append(f"unexpected path id {path_id!r}")
+                continue
+            for field in ("fill", "fill-rule"):
+                if elem.attrib.get(field) != spec[field]:
+                    failures.append(f"{path_id} {field} mismatch: {elem.attrib.get(field)!r}")
+            if elem.attrib.get("data-cal02-order") != spec["order"]:
+                failures.append(f"{path_id} order mismatch: {elem.attrib.get('data-cal02-order')!r}")
+            if not elem.attrib.get("d", "").startswith("M "):
+                failures.append(f"{path_id} has noncanonical path data start")
+        if observed_path_ids != ["PATH_PAPER_OUTER", "PATH_COVER_COMPOUND"]:
+            failures.append(f"review SVG path order mismatch: {observed_path_ids}")
+        if orders != ["1", "1", "2", "2"]:
+            failures.append(f"review SVG group/path orders mismatch: {orders}")
+    elif path.name in EXPECTED_GROUP_SVGS:
+        spec = EXPECTED_GROUP_SVGS[path.name]
+        if ids != spec["ids"]:
+            failures.append(f"{path.name} ids mismatch: {ids}")
+        groups = list(root.iter("{http://www.w3.org/2000/svg}g"))
+        paths = list(root.iter("{http://www.w3.org/2000/svg}path"))
+        if len(groups) != 1 or len(paths) != spec["path_count"]:
+            failures.append(f"{path.name} expected one group and {spec['path_count']} path; observed {len(groups)} groups {len(paths)} paths")
+        if groups:
+            group = groups[0]
+            if group.attrib.get("id") != spec["group_id"]:
+                failures.append(f"{path.name} group id mismatch: {group.attrib.get('id')!r}")
+            if group.attrib.get("data-cal02-order") != spec["group_order"]:
+                failures.append(f"{path.name} group order mismatch: {group.attrib.get('data-cal02-order')!r}")
+        if paths:
+            elem = paths[0]
+            if elem.attrib.get("id") != spec["path_id"]:
+                failures.append(f"{path.name} path id mismatch: {elem.attrib.get('id')!r}")
+            if elem.attrib.get("fill") != spec["fill"]:
+                failures.append(f"{path.name} fill mismatch: {elem.attrib.get('fill')!r}")
+            if elem.attrib.get("fill-rule") != spec["fill-rule"]:
+                failures.append(f"{path.name} fill-rule mismatch: {elem.attrib.get('fill-rule')!r}")
+            if elem.attrib.get("data-cal02-order") != spec["path_order"]:
+                failures.append(f"{path.name} path order mismatch: {elem.attrib.get('data-cal02-order')!r}")
+    path_count = sum(1 for elem in root.iter("{http://www.w3.org/2000/svg}path"))
+    return {"path": str(path), "sha256": sha256(path), "failures": failures, "path_count": path_count, "ids": ids}
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    proc = subprocess.run(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)], text=True, capture_output=True, check=True)
+    width = height = None
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("pixelWidth:"):
+            width = int(line.split(":", 1)[1])
+        if line.startswith("pixelHeight:"):
+            height = int(line.split(":", 1)[1])
+    if width is None or height is None:
+        raise RuntimeError(f"could not read PNG size for {path}")
+    return width, height
+
+
+def alpha_bytes(path: Path) -> tuple[int, int, bytes]:
+    width, height = png_size(path)
+    proc = subprocess.run(["magick", str(path), "-alpha", "extract", "-depth", "8", "gray:-"], capture_output=True, check=True)
+    return width, height, proc.stdout
+
+
+def downsampled_alpha_mask(path: Path, scale: int, threshold: int) -> tuple[int, int, set[tuple[int, int]]]:
+    width, height, data = alpha_bytes(path)
+    if width % scale or height % scale:
+        raise RuntimeError(f"{path} dimensions {width}x{height} not divisible by supersample scale {scale}")
+    out_w = width // scale
+    out_h = height // scale
+    mask: set[tuple[int, int]] = set()
+    block_area = scale * scale
+    for y in range(out_h):
+        base_y = y * scale
+        for x in range(out_w):
+            base_x = x * scale
+            total = 0
+            for dy in range(scale):
+                row = (base_y + dy) * width
+                for dx in range(scale):
+                    total += data[row + base_x + dx]
+            if (total / block_area) >= threshold:
+                mask.add((x, y))
+    return out_w, out_h, mask
+
+
+def boundary(mask: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    result = set()
+    for x, y in mask:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if (x + dx, y + dy) not in mask:
+                result.add((x, y))
+                break
+    return result
+
+
+def dilate(mask: set[tuple[int, int]], radius: int) -> set[tuple[int, int]]:
+    result = set()
+    for x, y in mask:
+        for dx in range(-radius, radius + 1):
+            for dy in range(-radius, radius + 1):
+                result.add((x + dx, y + dy))
+    return result
+
+
+def compare_alpha(a: Path, b: Path) -> dict:
+    aw, ah, aset = downsampled_alpha_mask(a, SUPERSAMPLE_SCALE, ALPHA_THRESHOLD)
+    bw, bh, bset = downsampled_alpha_mask(b, SUPERSAMPLE_SCALE, ALPHA_THRESHOLD)
+    if (aw, ah) != (bw, bh):
+        return {"status": "failed", "failure": f"size mismatch {(aw, ah)} {(bw, bh)}"}
+    inter = len(aset & bset)
+    union = len(aset | bset)
+    iou = 1.0 if union == 0 else inter / union
+    ab = boundary(aset)
+    bb = boundary(bset)
+    bd = dilate(bb, 1)
+    ad = dilate(ab, 1)
+    boundary_ok = ab.issubset(bd) and bb.issubset(ad)
+    return {
+        "status": "passed" if iou >= 0.999 and boundary_ok else "failed",
+        "procedure": {
+            "supersample_scale": SUPERSAMPLE_SCALE,
+            "alpha_threshold": ALPHA_THRESHOLD,
+            "downsample": "mean-alpha-per-output-pixel",
+            "boundary_tolerance_output_pixels": 1,
+        },
+        "iou": iou,
+        "boundary_within_one_output_px": boundary_ok,
+        "a_foreground_pixels": len(aset),
+        "b_foreground_pixels": len(bset),
+    }
+
+
+def validate_query(query: dict) -> dict:
+    failures = []
+    observed: dict[str, tuple[float, float, float, float]] = {}
+    if query["exit_code"] != 0:
+        failures.append("inkscape query failed")
+        return {"status": "failed", "failures": failures, "observed": observed}
+    for line in query["stdout"].splitlines():
+        parts = line.split(",")
+        if len(parts) != 5:
+            continue
+        item_id = parts[0]
+        try:
+            observed[item_id] = tuple(float(value) for value in parts[1:5])  # type: ignore[assignment]
+        except ValueError:
+            failures.append(f"query row has nonnumeric bounds: {line!r}")
+    missing = sorted(EXPECTED_IDS - set(observed))
+    if missing:
+        failures.append(f"inkscape query missing expected IDs: {missing}")
+    unexpected = sorted(set(observed) - EXPECTED_IDS)
+    if unexpected:
+        failures.append(f"inkscape query returned unexpected IDs: {unexpected}")
+    for item_id, expected in EXPECTED_QUERY_BOUNDS.items():
+        if item_id not in observed:
+            continue
+        actual = observed[item_id]
+        deltas = [abs(actual[index] - expected[index]) for index in range(4)]
+        if any(delta > BOUND_TOLERANCE for delta in deltas):
+            failures.append(f"{item_id} bounds mismatch: actual={actual} expected={expected} deltas={deltas}")
+    return {"status": "passed" if not failures else "failed", "failures": failures, "observed": observed}
+
+
+def point_map(audit: dict) -> dict[tuple[str, int, int, str], list[float]]:
+    result: dict[tuple[str, int, int, str], list[float]] = {}
+    for obj in audit.get("objects", []):
+        path_id = obj.get("path_semantic_id")
+        for spline in obj.get("splines", []):
+            for point in spline.get("points", []):
+                for attr in ("co", "handle_left", "handle_right"):
+                    result[(path_id, int(spline["index"]), int(point["index"]), attr)] = [float(v) for v in point[attr]]
+    return result
+
+
+def canonical_audit_state(audit: dict) -> dict:
+    return {
+        "canvas": audit.get("canvas"),
+        "contract": audit.get("contract"),
+        "hierarchy": audit.get("hierarchy"),
+        "objects": audit.get("objects"),
+        "status": audit.get("status"),
+    }
+
+
+def diff_states(before: Any, after: Any, path: str = "$") -> list[dict]:
+    if type(before) is not type(after):
+        return [{"path": path, "before": before, "after": after}]
+    if isinstance(before, dict):
+        diffs: list[dict] = []
+        for key in sorted(set(before) | set(after)):
+            if key not in before or key not in after:
+                diffs.append({"path": f"{path}.{key}", "before": before.get(key), "after": after.get(key)})
+            else:
+                diffs.extend(diff_states(before[key], after[key], f"{path}.{key}"))
+        return diffs
+    if isinstance(before, list):
+        diffs = []
+        if len(before) != len(after):
+            diffs.append({"path": f"{path}.length", "before": len(before), "after": len(after)})
+        for index, (left, right) in enumerate(zip(before, after)):
+            diffs.extend(diff_states(left, right, f"{path}[{index}]"))
+        return diffs
+    return [] if before == after else [{"path": path, "before": before, "after": after}]
+
+
+def validate_handle_delta(first_path: Path, reopen_first_path: Path, second_path: Path, reopen_second_path: Path) -> dict:
+    failures = []
+    required_paths = [first_path, reopen_first_path, second_path, reopen_second_path]
+    missing = [str(path) for path in required_paths if not path.exists()]
+    if missing:
+        return {"status": "failed", "failures": [f"missing handle/reopen audit files: {missing}"]}
+    first = read_json(first_path)
+    reopen_first = read_json(reopen_first_path)
+    second = read_json(second_path)
+    reopen_second = read_json(reopen_second_path)
+    for label, audit in (("first", first), ("reopen_first", reopen_first), ("second", second), ("reopen_second", reopen_second)):
+        if audit.get("status") != "passed":
+            failures.append(f"{label} audit did not pass")
+    first_state = canonical_audit_state(first)
+    reopen_first_state = canonical_audit_state(reopen_first)
+    second_state = canonical_audit_state(second)
+    reopen_second_state = canonical_audit_state(reopen_second)
+    first_reopen_diffs = diff_states(first_state, reopen_first_state)
+    second_reopen_diffs = diff_states(second_state, reopen_second_state)
+    if first_reopen_diffs:
+        failures.append("pre-edit reopen-survival canonical state changed")
+    if second_reopen_diffs:
+        failures.append("post-edit reopen-survival canonical state changed")
+    before = point_map(reopen_first)
+    after = point_map(second)
+    if before.keys() != after.keys():
+        failures.append("audit point maps changed shape")
+    target = ("PATH_COVER_COMPOUND", 0, 1, "handle_right")
+    changed = []
+    for key in sorted(before.keys()):
+        delta = [round(after[key][index] - before[key][index], 6) for index in range(3)]
+        if any(abs(value) > 1e-6 for value in delta):
+            changed.append({"key": key, "delta": delta})
+    if len(changed) != 1 or changed[0]["key"] != target or changed[0]["delta"] != [18.0, -24.0, 0.0]:
+        failures.append(f"expected exactly one named handle delta {target} +18,-24,0; observed {changed}")
+    full_state_diff = diff_states(reopen_first_state, second_state)
+    return {
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "changed": changed,
+        "full_canonical_state_diff": full_state_diff,
+        "pre_edit_reopen_survival_diff": first_reopen_diffs,
+        "post_edit_reopen_survival_diff": second_reopen_diffs,
+    }
+
+
+def validate_hash_isolation() -> dict:
+    failures = []
+    hashes: dict[str, dict[str, str | None]] = {}
+    for name in EXPECTED_SVGS:
+        canonical = SVG_DIR / name
+        edited = UNRELATED_EDIT_DIR / name
+        hashes[name] = {
+            "canonical": sha256(canonical) if canonical.exists() else None,
+            "unrelated_3d_edit": sha256(edited) if edited.exists() else None,
+        }
+        if hashes[name]["canonical"] != hashes[name]["unrelated_3d_edit"]:
+            failures.append(f"{name} hash changed after unrelated 3D edit")
+    return {"status": "passed" if not failures else "failed", "failures": failures, "hashes": hashes}
+
+
+def validate_determinism() -> dict:
+    failures = []
+    hashes: dict[str, dict[str, str | None]] = {}
+    for name in EXPECTED_SVGS:
+        canonical = SVG_DIR / name
+        first = DETERMINISM_DIR / "svg-pass-1" / name
+        second = DETERMINISM_DIR / "svg-pass-2" / name
+        reopened_first = DETERMINISM_DIR / "reopened-svg-pass-1" / name
+        reopened_second = DETERMINISM_DIR / "reopened-svg-pass-2" / name
+        hashes[name] = {
+            "canonical": sha256(canonical) if canonical.exists() else None,
+            "first": sha256(first) if first.exists() else None,
+            "second": sha256(second) if second.exists() else None,
+            "reopened_first": sha256(reopened_first) if reopened_first.exists() else None,
+            "reopened_second": sha256(reopened_second) if reopened_second.exists() else None,
+        }
+        if any(value is None for value in hashes[name].values()):
+            failures.append(f"missing determinism SVG output for {name}")
+        elif len(set(hashes[name].values())) != 1:
+            failures.append(f"{name} canonical/reopened fresh-process SVG hash mismatch: {hashes[name]}")
+    return {"status": "passed" if not failures else "failed", "failures": failures, "hashes": hashes}
+
+
+def validate_sentinel_log(path: Path) -> dict:
+    failures = []
+    records = []
+    if not path.exists():
+        return {"status": "failed", "failures": [f"missing sentinel log {path}"], "records_checked": 0}
+    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        records.append(record)
+        if record.get("exit_code") != 0:
+            failures.append(f"sentinel record {line_no} exit_code={record.get('exit_code')}")
+        if record.get("violations"):
+            failures.append(f"sentinel record {line_no} violations={record.get('violations')}")
+        baseline = record.get("baseline_frontmost_identity")
+        if not baseline:
+            failures.append(f"sentinel record {line_no} missing baseline")
+            continue
+        for sample in record.get("samples", []):
+            observed = sample.get("frontmost_identity")
+            if observed != baseline:
+                failures.append(f"sentinel record {line_no} frontmost identity {observed!r} != baseline {baseline!r}")
+    return {
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "records_checked": len(records),
+        "path": str(path),
+    }
+
+
+def main() -> int:
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    ICON_RENDER_DIR.mkdir(parents=True, exist_ok=True)
+    failures = []
+
+    svgs = [SVG_DIR / name for name in EXPECTED_SVGS]
+    svg_reports = [validate_svg(path) for path in svgs]
+    for report in svg_reports:
+        failures.extend(f"{report['path']}: {failure}" for failure in report["failures"])
+
+    handle_delta = validate_handle_delta(
+        AUDIT_DIR / "cp02-audit-first.json",
+        AUDIT_DIR / "cp02-audit-reopen-before-edit.json",
+        AUDIT_DIR / "cp02-audit-second.json",
+        AUDIT_DIR / "cp02-audit-reopen-after-edit.json",
+    )
+    failures.extend(handle_delta["failures"])
+    hash_isolation = validate_hash_isolation()
+    failures.extend(hash_isolation["failures"])
+    determinism = validate_determinism()
+    failures.extend(determinism["failures"])
+
+    exports = []
+    for size in [1024, 128, 32, 16]:
+        out = EXPORT_DIR / f"cp02-review-{size}.png"
+        cmd = [
+            str(CAL / "scripts/run_inkscape_cli.sh"),
+            str(SVG_DIR / "cp02-review.svg"),
+            f"--export-width={size}",
+            f"--export-height={size}",
+            "--export-type=png",
+            f"--export-filename={out}",
+        ]
+        result = run(cmd, timeout=240)
+        if result["exit_code"] != 0:
+            failures.append(f"inkscape export {size} failed")
+            size_report = None
+        else:
+            width, height = png_size(out)
+            size_report = {"width": width, "height": height}
+            if (width, height) != (size, size):
+                failures.append(f"inkscape export {size} produced {width}x{height}")
+        exports.append({"size": size, "path": str(out), "sha256": sha256(out) if out.exists() else None, "size_report": size_report, "command": result})
+
+    supersample_out = EXPORT_DIR / f"cp02-review-{1024 * SUPERSAMPLE_SCALE}.png"
+    supersample_result = run(
+        [
+            str(CAL / "scripts/run_inkscape_cli.sh"),
+            str(SVG_DIR / "cp02-review.svg"),
+            f"--export-width={1024 * SUPERSAMPLE_SCALE}",
+            f"--export-height={1024 * SUPERSAMPLE_SCALE}",
+            "--export-type=png",
+            f"--export-filename={supersample_out}",
+        ],
+        timeout=360,
+    )
+    if supersample_result["exit_code"] != 0:
+        failures.append("inkscape supersample export failed")
+
+    query = run([str(CAL / "scripts/run_inkscape_cli.sh"), "--query-all", str(SVG_DIR / "cp02-review.svg")], timeout=120)
+    query_report = validate_query(query)
+    failures.extend(query_report["failures"])
+
+    blender_mask = BUILD / f"blender-mask-{1024 * SUPERSAMPLE_SCALE}.png"
+    if not blender_mask.exists() or not supersample_out.exists():
+        parity = {"status": "failed", "failure": "missing supersampled Blender or Inkscape parity input"}
+    else:
+        parity = compare_alpha(blender_mask, supersample_out)
+    if parity["status"] != "passed":
+        failures.append(f"alpha parity failed: {parity}")
+
+    icon_renders = []
+    icon = ROOT / "Resources/AppIconConcepts/ArchivalPacket.icon"
+    if not icon.exists():
+        failures.append(f"frozen ArchivalPacket.icon missing at {icon}")
+    for rendition in ["Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"]:
+        out = ICON_RENDER_DIR / f"ArchivalPacket-{rendition}.png"
+        cmd = [
+            str(CAL / "scripts/run_ictool_headless.sh"),
+            str(icon),
+            "--export-image",
+            "--output-file",
+            str(out),
+            "--platform",
+            "macOS",
+            "--rendition",
+            rendition,
+            "--width",
+            "1024",
+            "--height",
+            "1024",
+            "--scale",
+            "1",
+            "--design-generation",
+            "27",
+        ]
+        result = run(cmd, timeout=240)
+        if result["exit_code"] != 0:
+            failures.append(f"ictool render {rendition} failed")
+        elif out.exists():
+            width, height = png_size(out)
+            if (width, height) != (1024, 1024):
+                failures.append(f"ictool render {rendition} produced {width}x{height}")
+        icon_renders.append({"rendition": rendition, "path": str(out), "sha256": sha256(out) if out.exists() else None, "command": result})
+
+    sentinel_report = validate_sentinel_log(SENTINEL_LOG)
+    failures.extend(sentinel_report["failures"])
+
+    report = {
+        "schema_version": 1,
+        "generated_at": utc_now(),
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "svg_reports": svg_reports,
+        "handle_delta": handle_delta,
+        "hash_isolation": hash_isolation,
+        "fresh_process_determinism": determinism,
+        "inkscape_query": query,
+        "inkscape_query_report": query_report,
+        "inkscape_exports": exports,
+        "inkscape_supersample_export": {"path": str(supersample_out), "sha256": sha256(supersample_out) if supersample_out.exists() else None, "command": supersample_result},
+        "alpha_parity": parity,
+        "ictool_source": str(icon),
+        "ictool_renders": icon_renders,
+        "sentinel_report": sentinel_report,
+    }
+    out_report = CAL / "control-path/STAGE0_BACKGROUND_REPORT.json"
+    out_report.parent.mkdir(parents=True, exist_ok=True)
+    out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
