@@ -7,14 +7,15 @@ Glean app-icon workflow.
 
 - Phase: `authoring_stack_setup`
 - Gate state: `in_progress`
-- Current substep: blocked in the Inkscape visible vector control path after
-  one focused remediation. Blender Stage 0 passed after the user-cleared
-  recovery, but Inkscape did not expose a positively scoped document window to
-  Computer Use on `home`.
-- Parent/orchestrator consumed the blocked handoff with disposition
-  `needs-user`. The successor is pending the user's direct vector-authoring
-  recovery choice; preserve this branch and all evidence, and do not resume or
-  archive autonomously.
+- Current substep: active Inkscape recovery. Blender Stage 0 passed after the
+  user-cleared recovery. The historical Inkscape timeout evidence remains
+  preserved, but the user explicitly chose to continue with Inkscape after a
+  read-only diagnostic showed the prior blocker was a Gatekeeper first-launch
+  approval/UI-contention issue rather than an Inkscape or hardware
+  incompatibility.
+- Parent/orchestrator consumed the historical blocked handoff with disposition
+  `needs-user`. The successor is now active under dispatch
+  `td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`.
 - Stage 0 is not passed. The reference-reconstruction phase may not begin until
   the Blender, Inkscape, and Icon Composer direct-manipulation round trips are
   complete, inspected, committed, pushed, and reviewed against the plan.

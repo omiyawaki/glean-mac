@@ -1,31 +1,35 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T07:18:45Z
+Updated: 2026-08-11T07:52:46Z
 
 ## Lane
 
-- Dispatch: `td1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5`
+- Dispatch: `td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`
 - Lane: `icon-calibration-round-2-home-fork`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Child thread: `019fef62-c249-7820-a477-4488817f02b0`
 - Branch: `codex/icon-calibration-round-2`
 - Worktree: `/Users/miyawaki/tools/glean-mac`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T07:03:28Z`
+- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T07:52:46Z`
 
 ## Current State
 
 - Phase: `authoring_stack_setup`
 - Gate state: `in_progress`
-- Terminal status: `BLOCKED`
-- Next allowed action: `select_or_prepare_safe_direct_vector_authoring_path`
-- Active work interval: `2026-08-11T07:03:28Z` onward
-- Active substep: stopped during the Inkscape visible vector control path. Do
-  not transition to Icon Composer or reference reconstruction until a safe,
-  positively scoped direct vector-authoring path is selected or prepared.
+- Terminal status: `IN_PROGRESS_RECOVERY`
+- Next allowed action: `inkscape_stage0_gui_roundtrip`
+- Active work interval: `2026-08-11T07:52:46Z` onward
+- Active substep: reconciling the Inkscape Stage 0 evidence after the user's
+  direct-vector-authoring recovery choice, then continuing with a positively
+  scoped visible Inkscape GUI round trip.
 - Parent consumption: acknowledged at `2026-08-11T07:18:45Z` with disposition
-  `needs-user`. Successor is pending the user's choice of a direct
-  vector-authoring recovery. Do not archive or resume autonomously.
+  `needs-user` for the historical Inkscape blocked handoff
+  `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`.
+  The successor is now active because the user explicitly chose to continue
+  with Inkscape after the read-only diagnostic showed the earlier blocker was a
+  Gatekeeper first-launch approval/UI-contention issue rather than an Inkscape
+  or hardware incompatibility.
 
 ## Evidence
 
@@ -164,18 +168,37 @@ Updated: 2026-08-11T07:18:45Z
   was consumed in the parent thread with disposition `needs-user`. Branch
   `codex/icon-calibration-round-2` and all evidence must be preserved. Blender
   Stage 0 is independently audited as passed with nonblocking advisories.
-  Successor remains pending the user's direct vector-authoring recovery choice;
-  do not archive or resume autonomously.
+  At the time of consumption, the successor was pending the user's direct
+  vector-authoring recovery choice and the lane was not allowed to archive or
+  resume autonomously.
+- User-approved successor dispatch
+  `td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`
+  supersedes the historical blocked state only for continued execution. The
+  blocked report and terminal payload remain preserved.
+- Corrected Inkscape diagnosis:
+  - The prior Inkscape blocker is now treated as a Gatekeeper first-launch
+    approval/UI-contention issue, not a durable Inkscape or hardware
+    incompatibility.
+  - Parent evidence reports that `syspolicyd` later logged the Inkscape app as
+    user-approved.
+  - A read-only post-approval diagnostic found Inkscape running as
+    `/Applications/Inkscape.app/Contents/MacOS/inkscape` with bundle id
+    `org.inkscape.Inkscape`.
+  - `sky.get_app_state({ app: "org.inkscape.Inkscape", disableDiff: true })`
+    succeeded without a path retry and positively scoped the Inkscape app
+    window `Inkscape 1.4.4 (dcaf3e7, 2026-05-05)` with the Welcome/Quick Setup
+    screen visible.
+  - The user explicitly chose to continue with Inkscape on this evidence.
 
 ## Blockers
 
-- Inkscape does not currently provide a positively scoped app/window state to
-  Computer Use on `home`. After the one focused remediation, the same app-scoped
-  read failure repeated. Stage 0 cannot author the required vector round trip
-  without violating the visible-GUI requirement.
+- None currently. If a new genuine Inkscape failure appears, distinguish app
+  readiness, window placement, accessibility scope, and process health with
+  direct evidence before declaring a blocker.
 
 ## Next Action
 
-Await the user's direct vector-authoring recovery choice. Preserve branch
-`codex/icon-calibration-round-2` and all evidence. Do not archive, close the
-monitor, or resume autonomously.
+Complete the Inkscape Stage 0 create-save-quit-reopen-edit round trip through
+LaunchServices and positively scoped visible GUI interaction, then use the
+installed Inkscape CLI only for inspection and 1024, 128, 32, and 16 pixel
+exports.

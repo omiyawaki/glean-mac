@@ -1,6 +1,6 @@
 # Stage 0 Control Path Report
 
-Updated: 2026-08-11T07:09:56Z
+Updated: 2026-08-11T07:52:46Z
 
 ## Blender
 
@@ -146,7 +146,7 @@ coordinate clicks, or any other task's UI.
 
 ## Inkscape
 
-Status: **blocked after one focused remediation**
+Status: **in progress after corrected diagnosis**
 
 Inkscape was launched as `/Applications/Inkscape.app` and appeared in the app
 registry as running under bundle id `org.inkscape.Inkscape`. However,
@@ -188,13 +188,34 @@ No vector document was authored. This is the second Inkscape control-path
 failure after one focused remediation, so Stage 0 stops under the plan rather
 than authoring geometry through scripts or through an unidentified window.
 
-Recommended alternate safe authoring path:
+Corrected causal diagnosis appended by successor dispatch
+`td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`:
+
+The failure sequence above remains historical evidence, but it is no longer
+treated as proof of an Inkscape or hardware incompatibility. Parent evidence
+reports that Gatekeeper first-launch approval was pending during the earlier
+failure and that `syspolicyd` later logged Inkscape as user-approved. A
+read-only post-approval diagnostic found the Inkscape process running at
+`/Applications/Inkscape.app/Contents/MacOS/inkscape` and
+`sky.get_app_state({ app: "org.inkscape.Inkscape", disableDiff: true })`
+succeeded without a path retry. Computer Use positively scoped the app window
+`Inkscape 1.4.4 (dcaf3e7, 2026-05-05)` with the Welcome/Quick Setup screen
+visible.
+
+The user explicitly chose to continue with Inkscape on this evidence. The next
+attempt must launch through LaunchServices, perform the required
+create-save-quit-reopen-edit round trip through positively scoped visible GUI
+interaction, and use the installed CLI only after GUI authoring for inspection
+and pixel exports.
+
+Historical fallback recommendation before the user-approved successor:
 
 Use a different directly controllable vector canvas or an alternate safe
 authoring host/session where Inkscape exposes a positively scoped window to
 Computer Use. If the same Inkscape build is reused, first verify read-only
 `sky.get_app_state` can return a named Inkscape document window before any
-calibration art is attempted.
+calibration art is attempted. The post-approval diagnostic satisfied that
+read-only precondition, and the user then authorized the Inkscape continuation.
 
 ## Icon Composer
 
