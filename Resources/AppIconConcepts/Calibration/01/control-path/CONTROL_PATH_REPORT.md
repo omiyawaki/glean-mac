@@ -1,15 +1,30 @@
 # Stage 0 Control Path Report
 
-Updated: 2026-08-11T06:35:00Z
+Updated: 2026-08-11T07:09:56Z
 
 ## Blender
 
-Status: **blocked before pass**
+Status: **passed**
 
 The first visible Blender control-path save produced
 `control-path/roundtrip.blend`. The file was saved through Blender's file
 browser first as `Calibration/01/Untitled.blend`, then moved to the required
 artifact path without changing the `.blend` contents.
+
+The recovery successor turn resumed after the user explicitly denied the
+confirmed Blender microphone prompt and supplied a fresh Jump Desktop screenshot
+showing the prompt and stacked Blender-not-responding dialogs were gone. A fresh
+Blender instance was launched directly on `control-path/roundtrip.blend`, and
+Computer Use positively scoped the visible window as:
+
+```text
+roundtrip.blend - Blender 5.2.0 LTS
+file:///Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend
+```
+
+The required second visible GUI edit moved the selected `Cover` object on the Z
+axis through Blender viewport hotkeys (`g`, `z`, numeric entry, `Return`) and
+saved with `Command-S`.
 
 Visible GUI evidence is untracked under:
 
@@ -23,9 +38,31 @@ Key captures:
 - `blender-after-mic-click2.png`
 - `blender-after-sim-alert-click.png`
 - `blender-reopen-attempt.png`
+- `blender-second-visible-edit-saved.png`
 
-CLI inspection of the saved `.blend` is permitted by the calibration plan and
-reported these objects:
+The blocked evidence remains intentionally preserved. After the second save,
+Blender produced the standard backup `roundtrip.blend1`; the backup was kept
+out of tracked source and moved to:
+
+```text
+.build/app-icon-calibration/01/control-path/blender-autosaves/roundtrip-after-second-edit.blend1
+```
+
+The backup hash is the first-pass `.blend` hash:
+
+```text
+4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46
+```
+
+Tracked `.blend` hashes:
+
+```text
+before second edit: 4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46
+after second edit:  45111c5191364a59b2c4019110a87ddcf103c206a0b08833be496750450480b8
+```
+
+CLI inspection of the first-pass saved `.blend` is permitted by the calibration
+plan and reported these objects:
 
 ```json
 {
@@ -52,38 +89,117 @@ reported these objects:
 }
 ```
 
-Blocking condition:
+CLI inspection after the second visible edit reported semantic-object survival:
 
-After quitting Blender and reopening
-`Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend`, the
-host again presented unrelated Simulator/microphone/system-overlay state. The
-Blender process was visible/running, but it had no named accessible window for
-the reopened file and Computer Use could not positively scope a safe Blender
-file window for the required second visible edit.
+```json
+{
+  "Camera_Icon": {
+    "location": [7.3589, -6.9258, 4.9583],
+    "scale": [1.0, 1.0, 1.0],
+    "type": "CAMERA"
+  },
+  "Cover": {
+    "location": [0.0, 0.0, 0.24],
+    "scale": [3.3, 2.2, 0.06],
+    "type": "MESH"
+  },
+  "Light": {
+    "location": [4.0762, 1.0055, 5.9039],
+    "scale": [1.0, 1.0, 1.0],
+    "type": "LIGHT"
+  },
+  "PaperBlock": {
+    "location": [0.0, 0.0, 0.0175],
+    "scale": [3.0, 2.0, 0.18],
+    "type": "MESH"
+  }
+}
+```
 
-Per the correction dispatch, this lane stopped here rather than interacting
-with Simulator, CoreServicesUIAgent, TCC databases, microphone permission
-records, global coordinate clicks, or any other task's UI.
+The direct visible edit was a Z-axis transform on the selected scene state.
+`PaperBlock` also persisted a small Z offset of `0.0175`; this is recorded as
+observed control-path evidence rather than corrected through scripting.
 
-Recommended recovery:
+Diagnostic renders were produced from the saved scene under:
 
-Resume Stage 0 in an isolated local desktop session or alternate safe authoring
-host with no active Simulator/iPhone mirroring/control overlays, then reopen
-`control-path/roundtrip.blend` through Blender, perform the second visible edit,
-save, and rerun CLI inspection/render evidence. Do not bypass the visible-GUI
-requirement with scripted geometry.
+```text
+.build/app-icon-calibration/01/control-path/blender-renders/
+```
+
+Render hashes:
+
+```text
+d048057b28fe14a39d89f442ceae82f277017a021434b20f1f7255f94bbb4e6e  blender-neutral-clay.png
+3fc2e271dc6dba70fb42603c4b87d84755a3f426845749f3226d5e7415d5f720  blender-object-id.png
+2bec07ee13e1fd753ba72fc92f502c2a50743a048a963bcfa6248428f3ccca1d  blender-silhouette.png
+b9ae2ad27008e3a11ce2d0afaa6d680e641fe591b3914779f0d4592268bb3f60  blender-wireframe.png
+```
+
+Historical blocking condition preserved:
+
+Before the user-cleared recovery, reopening
+`Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend`
+presented unrelated Simulator/microphone/system-overlay state. Per the
+correction dispatch, this lane stopped rather than interacting with Simulator,
+CoreServicesUIAgent, TCC databases, microphone permission records, global
+coordinate clicks, or any other task's UI.
 
 ## Inkscape
 
-Status: **not started**
+Status: **blocked after one focused remediation**
 
-Blocked until the Blender control path can safely complete or the parent
-selects a safe recovery session.
+Inkscape was launched as `/Applications/Inkscape.app` and appeared in the app
+registry as running under bundle id `org.inkscape.Inkscape`. However,
+app-scoped Computer Use state reads timed out before any positively scoped
+Inkscape document window could be identified.
+
+Failure sequence:
+
+```text
+open -na /Applications/Inkscape.app
+sky.get_app_state({ app: "Inkscape", disableDiff: true })
+  -> Computer Use server error -10005: timeoutReached
+sky.list_apps()
+  -> org.inkscape.Inkscape running
+sky.get_app_state({ app: "org.inkscape.Inkscape", disableDiff: true })
+  -> Computer Use server error -10005: timeoutReached
+sky.get_app_state({ app: "/Applications/Inkscape.app", disableDiff: true })
+  -> AppleEvent timeout / errAETimeout
+```
+
+The one focused remediation for Inkscape terminated the stalled target process
+and relaunched the app:
+
+```text
+kill 68357
+open -na /Applications/Inkscape.app
+```
+
+Post-remediation reads still failed:
+
+```text
+sky.get_app_state({ app: "org.inkscape.Inkscape", disableDiff: true })
+  -> Computer Use server error -10005: timeoutReached
+20-second passive settle, then same scoped read
+  -> Computer Use server error -10005: timeoutReached
+```
+
+No vector document was authored. This is the second Inkscape control-path
+failure after one focused remediation, so Stage 0 stops under the plan rather
+than authoring geometry through scripts or through an unidentified window.
+
+Recommended alternate safe authoring path:
+
+Use a different directly controllable vector canvas or an alternate safe
+authoring host/session where Inkscape exposes a positively scoped window to
+Computer Use. If the same Inkscape build is reused, first verify read-only
+`sky.get_app_state` can return a named Inkscape document window before any
+calibration art is attempted.
 
 ## Icon Composer
 
 Status: **not started**
 
-Blocked until the Blender and Inkscape control paths can safely complete. If
-the home-host Icon Composer GUI presents a first-launch agreement prompt, stop
-with `NEEDS_USER`.
+Blocked until an approved direct-manipulation vector canvas can complete the
+Inkscape-equivalent control path. If the home-host Icon Composer GUI presents a
+first-launch agreement prompt in a later recovery, stop with `NEEDS_USER`.

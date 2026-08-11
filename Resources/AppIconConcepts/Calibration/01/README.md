@@ -7,7 +7,10 @@ Glean app-icon workflow.
 
 - Phase: `authoring_stack_setup`
 - Gate state: `in_progress`
-- Current substep: reconcile the independent audit of checkpoint `fe32e28`.
+- Current substep: blocked in the Inkscape visible vector control path after
+  one focused remediation. Blender Stage 0 passed after the user-cleared
+  recovery, but Inkscape did not expose a positively scoped document window to
+  Computer Use on `home`.
 - Stage 0 is not passed. The reference-reconstruction phase may not begin until
   the Blender, Inkscape, and Icon Composer direct-manipulation round trips are
   complete, inspected, committed, pushed, and reviewed against the plan.

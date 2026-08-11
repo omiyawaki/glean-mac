@@ -1,28 +1,28 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T06:37:12Z
+Updated: 2026-08-11T07:09:56Z
 
 ## Lane
 
-- Dispatch: `td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505`
+- Dispatch: `td1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5`
 - Lane: `icon-calibration-round-2-home-fork`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Child thread: `019fef62-c249-7820-a477-4488817f02b0`
 - Branch: `codex/icon-calibration-round-2`
 - Worktree: `/Users/miyawaki/tools/glean-mac`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T06:22:30Z`
+- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T07:03:28Z`
 
 ## Current State
 
 - Phase: `authoring_stack_setup`
 - Gate state: `in_progress`
 - Terminal status: `BLOCKED`
-- Next allowed action: `recover_safe_gui_isolation_for_stage_0`
-- Active work interval: `2026-08-11T06:00:00Z` onward
-- Active substep: stopped during the Blender control-path quit/reopen gate.
-  Do not transition to reference reconstruction until a safe isolated GUI
-  session completes the Blender, Inkscape, and Icon Composer round trips.
+- Next allowed action: `select_or_prepare_safe_direct_vector_authoring_path`
+- Active work interval: `2026-08-11T07:03:28Z` onward
+- Active substep: stopped during the Inkscape visible vector control path. Do
+  not transition to Icon Composer or reference reconstruction until a safe,
+  positively scoped direct vector-authoring path is selected or prepared.
 
 ## Evidence
 
@@ -107,19 +107,61 @@ Updated: 2026-08-11T06:37:12Z
   `th1:4d0df8c177631d20257cfcb8b3419a09881dc3f0a05ded5b58050a396422dfcf`;
   canonical payload SHA-256
   `5fcb589b395875338b592bb6818c7bbac86f336edefa880fdc7e07667df576d1`.
+- Recovery dispatch
+  `td1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5`
+  supersedes the blocked terminal state only for continued execution. The
+  blocked report, screenshot evidence, and terminal handoff payload remain
+  preserved.
+- User-cleared prompt: the user explicitly clicked "Don't Allow" on the
+  confirmed Blender microphone prompt. A fresh Jump Desktop screenshot verified
+  the permission prompt and stacked Blender-not-responding dialogs are gone.
+- The live monitor row was updated in place and read back as exactly one active
+  owner for child `019fef62-c249-7820-a477-4488817f02b0` and monitor
+  `019fe4e6-80ea-7d50-9371-97436a4b5492` under contract
+  `1761bd8ac338ecfeec210ee268a0ff6f4017853b25119f526eac623419a08e07`.
+- Blender recovery pass:
+  - Reopened
+    `Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend`
+    visibly in a positively scoped Blender window.
+  - Performed the required second direct GUI edit on the selected `Cover`
+    object and saved through Blender.
+  - Tracked `.blend` changed from
+    `4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46`
+    to
+    `45111c5191364a59b2c4019110a87ddcf103c206a0b08833be496750450480b8`.
+  - CLI inspection reported semantic-object survival for `PaperBlock`,
+    `Cover`, `Camera_Icon`, and `Light`; details are in
+    `control-path/CONTROL_PATH_REPORT.md`.
+  - Rendered neutral clay, object-ID, silhouette, and wireframe passes under
+    `.build/app-icon-calibration/01/control-path/blender-renders/`.
+  - Blender's `roundtrip.blend1` backup was kept out of tracked source and
+    moved to
+    `.build/app-icon-calibration/01/control-path/blender-autosaves/roundtrip-after-second-edit.blend1`.
+- Inkscape failure after one focused remediation:
+  - Initial `sky.get_app_state` calls against `Inkscape` and
+    `org.inkscape.Inkscape` timed out before a positively scoped document window
+    could be identified.
+  - Exact app-path targeting returned an AppleEvent timeout.
+  - The one focused remediation terminated the stalled target Inkscape process
+    and relaunched `/Applications/Inkscape.app`.
+  - Post-remediation scoped read and a passive 20-second settle/read both still
+    timed out.
+  - No vector document was authored, and no scripted geometry was used to bypass
+    the visible-GUI requirement.
+  - Target Blender and Inkscape processes launched by this lane were closed
+    after evidence was recorded.
 
 ## Blockers
 
-- The home desktop is not GUI-isolated enough for the required Blender
-  quit/reopen/second-visible-edit path while unrelated Simulator/microphone and
-  system-overlay state is present. This lane must not interact with that
-  unrelated UI and must not bypass the visible-GUI requirement with scripted
-  geometry.
+- Inkscape does not currently provide a positively scoped app/window state to
+  Computer Use on `home`. After the one focused remediation, the same app-scoped
+  read failure repeated. Stage 0 cannot author the required vector round trip
+  without violating the visible-GUI requirement.
 
 ## Next Action
 
-Parent recovery decision: resume Stage 0 in an isolated local desktop session
-or alternate safe authoring host with no active Simulator/iPhone mirroring or
-other task overlays. Reopen `control-path/roundtrip.blend`, perform the required
-second visible Blender edit/save, then continue the Inkscape and Icon Composer
-control paths.
+Parent/user decision or recovery lane: select a different directly controllable
+vector canvas, or prepare an alternate safe host/session where Inkscape exposes
+a positively scoped document window to Computer Use. Before any vector art is
+attempted, verify read-only `sky.get_app_state` returns a named Inkscape or
+replacement vector-editor window.
