@@ -1,6 +1,6 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T07:09:56Z
+Updated: 2026-08-11T07:18:45Z
 
 ## Lane
 
@@ -23,6 +23,9 @@ Updated: 2026-08-11T07:09:56Z
 - Active substep: stopped during the Inkscape visible vector control path. Do
   not transition to Icon Composer or reference reconstruction until a safe,
   positively scoped direct vector-authoring path is selected or prepared.
+- Parent consumption: acknowledged at `2026-08-11T07:18:45Z` with disposition
+  `needs-user`. Successor is pending the user's choice of a direct
+  vector-authoring recovery. Do not archive or resume autonomously.
 
 ## Evidence
 
@@ -154,7 +157,15 @@ Updated: 2026-08-11T07:09:56Z
   delivery: `terminal-handoff-inkscape-blocked.json`; handoff id
   `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`;
   canonical payload SHA-256
-  `2c913307ebdcddac20c69c47066d2d1602e20c009d6e17b511b888736d95957d`.
+  `f5ac329b0bdea77b3a971e0c16330af04f9c984b5291c8019d8feb00fe224dbb`.
+- Parent/orchestrator durable-consumption acknowledgement:
+  handoff
+  `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`
+  was consumed in the parent thread with disposition `needs-user`. Branch
+  `codex/icon-calibration-round-2` and all evidence must be preserved. Blender
+  Stage 0 is independently audited as passed with nonblocking advisories.
+  Successor remains pending the user's direct vector-authoring recovery choice;
+  do not archive or resume autonomously.
 
 ## Blockers
 
@@ -165,8 +176,6 @@ Updated: 2026-08-11T07:09:56Z
 
 ## Next Action
 
-Parent/user decision or recovery lane: select a different directly controllable
-vector canvas, or prepare an alternate safe host/session where Inkscape exposes
-a positively scoped document window to Computer Use. Before any vector art is
-attempted, verify read-only `sky.get_app_state` returns a named Inkscape or
-replacement vector-editor window.
+Await the user's direct vector-authoring recovery choice. Preserve branch
+`codex/icon-calibration-round-2` and all evidence. Do not archive, close the
+monitor, or resume autonomously.

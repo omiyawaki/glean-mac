@@ -4,11 +4,24 @@
     "thread_id": "019fef62-c249-7820-a477-4488817f02b0"
   },
   "consumption": {
-    "acknowledgements": [],
-    "action": null,
-    "consumed_at": null,
-    "consumed_by": null,
-    "evidence": []
+    "acknowledgements": [
+      {
+        "ack_id": "ack1:cd16fff783c44871f09cdc97bbc24ae9c45837ff2a0c78cabd3fdd9483e278e3",
+        "action": "needs-user",
+        "consumed_at": "2026-08-11T07:18:45Z",
+        "consumed_by": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+        "evidence": [
+          "Parent/orchestrator delegation explicitly acknowledged durable consumption of this handoff, disposition needs-user, branch/evidence preserved, successor pending user choice, no archive or autonomous resume."
+        ],
+        "handoff_id": "th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4"
+      }
+    ],
+    "action": "needs-user",
+    "consumed_at": "2026-08-11T07:18:45Z",
+    "consumed_by": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+    "evidence": [
+      "Parent/orchestrator delegation explicitly acknowledged durable consumption of this handoff, disposition needs-user, branch/evidence preserved, successor pending user choice, no archive or autonomous resume."
+    ]
   },
   "continuation": {
     "next_action": "needs-user",
@@ -30,7 +43,9 @@
     "archive_blocker": null,
     "archive_events": [],
     "archived_at": null,
-    "evidence": [],
+    "evidence": [
+      "Parent consumed the handoff but explicitly deferred archive/resume pending user choice; archive hold recorded in result metadata, not executed as lifecycle archival."
+    ],
     "monitor_closed_at": null,
     "monitor_events": []
   },
@@ -40,11 +55,14 @@
       "first_observed_at": null,
       "first_observed_via": null,
       "observation_ids": [],
-      "seen_ack_ids": [],
-      "seen_event_ids": [
-        "[\"direct_attempt\",null,\"tda1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5\"]"
+      "seen_ack_ids": [
+        "ack1:cd16fff783c44871f09cdc97bbc24ae9c45837ff2a0c78cabd3fdd9483e278e3"
       ],
-      "state": "unobserved"
+      "seen_event_ids": [
+        "[\"direct_attempt\",null,\"tda1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5\"]",
+        "[\"direct_result\",\"tda1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5\",\"tdr1:8f3ba8b8ea91d0459c9a6200821b58069571d3973a69441e49bc49b7a5260603\"]"
+      ],
+      "state": "consumed"
     },
     "direct_attempts": [
       {
@@ -64,7 +82,18 @@
           "resolved_at": null,
           "target_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
         },
-        "result_events": [],
+        "result_events": [
+          {
+            "error": null,
+            "event_id": "tdr1:8f3ba8b8ea91d0459c9a6200821b58069571d3973a69441e49bc49b7a5260603",
+            "evidence": [
+              "send_message_to_thread returned threadId for the parent thread; treated as transport acceptance only, not consumption receipt"
+            ],
+            "observed_at": "2026-08-11T07:18:45Z",
+            "result": "accepted",
+            "tool_result": "{\"threadId\":\"019fe4e6-80ea-7d50-9371-97436a4b5492\"}"
+          }
+        ],
         "route_observations": []
       }
     ],
@@ -108,14 +137,17 @@
     "metadata": {
       "alternate_tool_recommendation": "Use an agent-visible direct vector editor approved by the parent/user; do not install paid tools or bypass direct manipulation without explicit user authorization.",
       "archive_attempted_at": null,
-      "archive_blocker": "Terminal report requires durable parent consumption and successor/needs-user disposition before archival; branch evidence remains active.",
+      "archive_blocker": "Parent consumed with needs-user disposition; successor pending user choice; do not archive or resume autonomously.",
       "archive_ready": false,
       "archive_verification": null,
       "archived_at": null,
+      "autonomous_resume_allowed": false,
       "blend_backup_disposition": ".build/app-icon-calibration/01/control-path/blender-autosaves/roundtrip-after-second-edit.blend1 retained outside tracked source with sha256 4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46",
       "blender_recovery_commit": "8063022",
+      "blender_stage0_audit": "independently audited as passed with nonblocking advisories",
       "blocked_checkpoint_commit": "8063022",
       "blocked_substep": "inkscape_create_save_reopen_second_node_edit",
+      "branch_preservation": "preserve codex/icon-calibration-round-2 and all evidence",
       "cleanup_owner": "orchestrator",
       "cleanup_state": "cleanup_deferred_with_blocker",
       "dirty_state": "clean-after-commit-and-push",
@@ -130,6 +162,13 @@
       },
       "next_product_action": "needs-user",
       "origin_type": "implementation-origin",
+      "parent_consumption_ack": {
+        "action": "needs-user",
+        "consumed_at": "2026-08-11T07:18:45Z",
+        "consumed_by": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+        "evidence": "Parent/orchestrator durable-consumption acknowledgement received in delegation.",
+        "handoff_id": "th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4"
+      },
       "safe_recovery_recommendation": "Select a different directly controllable vector canvas, or prepare an alternate safe host/session where Inkscape exposes a positively scoped document window to Computer Use; first verify read-only sky.get_app_state returns a named vector-editor document window before any vector art is attempted.",
       "saved_blend_sha256": "45111c5191364a59b2c4019110a87ddcf103c206a0b08833be496750450480b8",
       "stage": "stage_0_authoring_stack_control_path",
