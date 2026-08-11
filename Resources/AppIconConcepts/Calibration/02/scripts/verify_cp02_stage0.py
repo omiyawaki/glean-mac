@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 import xml.etree.ElementTree as ET
@@ -23,6 +24,8 @@ ICON_RENDER_DIR = BUILD / "ictool-renders"
 DETERMINISM_DIR = BUILD / "determinism"
 UNRELATED_EDIT_DIR = BUILD / "unrelated-3d-edit/svg"
 SENTINEL_LOG = Path(os.environ.get("CAL02_SENTINEL_LOG", ROOT / ".build/app-icon-calibration/02/logs/focus-sentinel.jsonl"))
+STATIC_AUDIT = CAL / "control-path/STATIC_PRE_ATTEMPT_AUDIT.json"
+SUPERVISOR_BIN = ROOT / ".build/app-icon-calibration/02/bin/focus_supervisor"
 SUPERSAMPLE_SCALE = 4
 ALPHA_THRESHOLD = 128
 ALLOWED_TAGS = {"{http://www.w3.org/2000/svg}svg", "{http://www.w3.org/2000/svg}g", "{http://www.w3.org/2000/svg}path"}
@@ -90,6 +93,49 @@ def run(argv: list[str], timeout: int = 180) -> dict:
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def operative_script_hashes() -> dict[str, str]:
+    scripts = CAL / "scripts"
+    return {
+        str(path.relative_to(ROOT)): sha256(path)
+        for path in sorted(scripts.iterdir())
+        if path.is_file()
+    }
+
+
+def validate_static_audit_gate() -> dict:
+    failures = []
+    if not STATIC_AUDIT.exists():
+        return {"status": "failed", "failures": [f"missing static audit gate {STATIC_AUDIT}"]}
+    audit = read_json(STATIC_AUDIT)
+    if audit.get("status") != "passed":
+        failures.append(f"static audit status is not passed: {audit.get('status')!r}")
+    observed_hashes = operative_script_hashes()
+    expected_hashes = audit.get("operative_script_sha256", {})
+    if observed_hashes != expected_hashes:
+        failures.append("operative script SHA-256s do not match static PASS artifact")
+    compiled = audit.get("compiled_supervisor", {})
+    if compiled.get("path") != str(SUPERVISOR_BIN):
+        failures.append(f"compiled supervisor path mismatch in static audit: {compiled.get('path')!r}")
+    current_supervisor_hash = sha256(SUPERVISOR_BIN) if SUPERVISOR_BIN.exists() else None
+    if current_supervisor_hash is None:
+        failures.append(f"compiled supervisor missing at {SUPERVISOR_BIN}")
+    elif compiled.get("sha256") != current_supervisor_hash:
+        failures.append("compiled supervisor SHA-256 does not match static PASS artifact")
+    self_test = compiled.get("self_test", {})
+    if self_test.get("status") != "passed":
+        failures.append(f"compiled supervisor self-test status is not passed: {self_test.get('status')!r}")
+    if self_test.get("binary_sha256") != current_supervisor_hash:
+        failures.append("compiled supervisor self-test binary hash does not match current binary")
+    return {
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "static_audit": str(STATIC_AUDIT),
+        "static_audit_sha256": sha256(STATIC_AUDIT),
+        "operative_script_sha256": observed_hashes,
+        "compiled_supervisor_sha256": current_supervisor_hash,
+    }
 
 
 def validate_svg(path: Path) -> dict:
@@ -171,6 +217,14 @@ def validate_svg(path: Path) -> dict:
                 failures.append(f"{path.name} path order mismatch: {elem.attrib.get('data-cal02-order')!r}")
     path_count = sum(1 for elem in root.iter("{http://www.w3.org/2000/svg}path"))
     return {"path": str(path), "sha256": sha256(path), "failures": failures, "path_count": path_count, "ids": ids}
+
+
+def validate_svg_inventory() -> dict:
+    failures = []
+    observed = sorted(path.name for path in SVG_DIR.glob("*.svg"))
+    if observed != sorted(EXPECTED_SVGS):
+        failures.append(f"stale or missing SVG inventory: observed={observed} expected={sorted(EXPECTED_SVGS)}")
+    return {"status": "passed" if not failures else "failed", "failures": failures, "observed": observed}
 
 
 def png_size(path: Path) -> tuple[int, int]:
@@ -277,6 +331,9 @@ def validate_query(query: dict) -> dict:
             observed[item_id] = tuple(float(value) for value in parts[1:5])  # type: ignore[assignment]
         except ValueError:
             failures.append(f"query row has nonnumeric bounds: {line!r}")
+            continue
+        if any(not math.isfinite(value) for value in observed[item_id]):
+            failures.append(f"query row has nonfinite bounds: {line!r}")
     missing = sorted(EXPECTED_IDS - set(observed))
     if missing:
         failures.append(f"inkscape query missing expected IDs: {missing}")
@@ -393,7 +450,24 @@ def validate_hash_isolation() -> dict:
         }
         if hashes[name]["canonical"] != hashes[name]["unrelated_3d_edit"]:
             failures.append(f"{name} hash changed after unrelated 3D edit")
-    return {"status": "passed" if not failures else "failed", "failures": failures, "hashes": hashes}
+    canonical_audit = AUDIT_DIR / "cp02-audit-second.json"
+    unrelated_audit = BUILD / "unrelated-3d-edit/audit-after-unrelated-3d.json"
+    vector_audit_hashes: dict[str, str | None] = {"canonical": None, "unrelated_3d_edit": None}
+    if canonical_audit.exists() and unrelated_audit.exists():
+        vector_audit_hashes = {
+            "canonical": hashlib.sha256(json.dumps(canonical_audit_state(read_json(canonical_audit)), sort_keys=True).encode()).hexdigest(),
+            "unrelated_3d_edit": hashlib.sha256(json.dumps(canonical_audit_state(read_json(unrelated_audit)), sort_keys=True).encode()).hexdigest(),
+        }
+    if any(value is None for value in vector_audit_hashes.values()):
+        failures.append("missing unrelated-3D vector audit isolation evidence")
+    elif vector_audit_hashes["canonical"] != vector_audit_hashes["unrelated_3d_edit"]:
+        failures.append("vector audit changed after unrelated 3D edit")
+    return {
+        "status": "passed" if not failures else "failed",
+        "failures": failures,
+        "hashes": hashes,
+        "vector_audit_hashes": vector_audit_hashes,
+    }
 
 
 def validate_determinism() -> dict:
@@ -429,18 +503,52 @@ def validate_sentinel_log(path: Path) -> dict:
             continue
         record = json.loads(line)
         records.append(record)
+        if record.get("schema_version") != 1:
+            failures.append(f"sentinel record {line_no} schema_version mismatch: {record.get('schema_version')!r}")
+        if record.get("supervisor") != "swift-nsworkspace-cgwindow-supervisor":
+            failures.append(f"sentinel record {line_no} supervisor mismatch: {record.get('supervisor')!r}")
         if record.get("exit_code") != 0:
             failures.append(f"sentinel record {line_no} exit_code={record.get('exit_code')}")
+        if record.get("command_exit_code") != 0:
+            failures.append(f"sentinel record {line_no} command_exit_code={record.get('command_exit_code')}")
+        if record.get("timeout_triggered"):
+            failures.append(f"sentinel record {line_no} timeout_triggered")
         if record.get("violations"):
             failures.append(f"sentinel record {line_no} violations={record.get('violations')}")
+        if abs(float(record.get("grace_seconds", 0.0)) - 1.0) > 1e-6:
+            failures.append(f"sentinel record {line_no} grace_seconds mismatch: {record.get('grace_seconds')!r}")
+        if not record.get("probe_final_received"):
+            failures.append(f"sentinel record {line_no} missing drained probe FINAL")
+        if record.get("probe_final", {}).get("status") != "passed":
+            failures.append(f"sentinel record {line_no} probe_final status mismatch: {record.get('probe_final')}")
+        if float(record.get("max_sample_gap_seconds", 999.0)) > 0.250:
+            failures.append(f"sentinel record {line_no} max sample gap exceeded 250 ms")
         baseline = record.get("baseline_frontmost_identity")
         if not baseline:
             failures.append(f"sentinel record {line_no} missing baseline")
             continue
+        if record.get("final_frontmost_identity") != baseline:
+            failures.append(f"sentinel record {line_no} final frontmost identity != baseline")
         for sample in record.get("samples", []):
             observed = sample.get("frontmost_identity")
             if observed != baseline:
                 failures.append(f"sentinel record {line_no} frontmost identity {observed!r} != baseline {baseline!r}")
+            if sample.get("activation_event_count") != 0 or sample.get("session_event_count") != 0:
+                failures.append(f"sentinel record {line_no} activation/session rows present")
+            if sample.get("target_window_rows"):
+                failures.append(f"sentinel record {line_no} target window rows present: {sample.get('target_window_rows')}")
+            latency = sample.get("api_latency_seconds", {})
+            total_latency = latency.get("total") if isinstance(latency, dict) else None
+            if total_latency is None or not isinstance(total_latency, (int, float)) or not math.isfinite(float(total_latency)):
+                failures.append(f"sentinel record {line_no} missing finite API latency")
+            elif float(total_latency) > 0.250:
+                failures.append(f"sentinel record {line_no} API latency exceeded 250 ms: {total_latency}")
+    run_ids = [record.get("run_id") for record in records]
+    report_paths = [record.get("report_path") for record in records]
+    if len(run_ids) != len(set(run_ids)):
+        failures.append(f"sentinel log has duplicate run_ids: {run_ids}")
+    if len(report_paths) != len(set(report_paths)):
+        failures.append(f"sentinel log has duplicate report paths: {report_paths}")
     return {
         "status": "passed" if not failures else "failed",
         "failures": failures,
@@ -454,7 +562,25 @@ def main() -> int:
     ICON_RENDER_DIR.mkdir(parents=True, exist_ok=True)
     failures = []
 
+    static_gate = validate_static_audit_gate()
+    failures.extend(static_gate["failures"])
+    if failures:
+        report = {
+            "schema_version": 1,
+            "generated_at": utc_now(),
+            "status": "failed",
+            "failures": failures,
+            "static_audit_gate": static_gate,
+            "target_invocations_started": False,
+        }
+        out_report = CAL / "control-path/STAGE0_BACKGROUND_REPORT.json"
+        out_report.parent.mkdir(parents=True, exist_ok=True)
+        out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return 1
+
     svgs = [SVG_DIR / name for name in EXPECTED_SVGS]
+    svg_inventory = validate_svg_inventory()
+    failures.extend(svg_inventory["failures"])
     svg_reports = [validate_svg(path) for path in svgs]
     for report in svg_reports:
         failures.extend(f"{report['path']}: {failure}" for failure in report["failures"])
@@ -562,6 +688,8 @@ def main() -> int:
         "generated_at": utc_now(),
         "status": "passed" if not failures else "failed",
         "failures": failures,
+        "static_audit_gate": static_gate,
+        "svg_inventory": svg_inventory,
         "svg_reports": svg_reports,
         "handle_delta": handle_delta,
         "hash_isolation": hash_isolation,

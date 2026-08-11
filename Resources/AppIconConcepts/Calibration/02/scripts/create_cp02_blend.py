@@ -22,20 +22,35 @@ CONTROL_LABEL = "CP02 - CONTROL PATH, NOT ARTWORK"
 def reset_scene() -> None:
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
+    scene = bpy.context.scene
     for child in list(bpy.context.scene.collection.children):
         bpy.context.scene.collection.children.unlink(child)
     for collection in list(bpy.data.collections):
         bpy.data.collections.remove(collection)
-    for store in (
-        bpy.data.meshes,
-        bpy.data.curves,
-        bpy.data.materials,
-        bpy.data.cameras,
-        bpy.data.lights,
-        bpy.data.images,
+    for store_name in (
+        "meshes",
+        "curves",
+        "materials",
+        "cameras",
+        "lights",
+        "images",
+        "texts",
+        "fonts",
+        "worlds",
+        "actions",
+        "masks",
+        "movieclips",
+        "node_groups",
+        "linestyles",
     ):
+        store = getattr(bpy.data, store_name, None)
+        if store is None:
+            continue
         for datablock in list(store):
             store.remove(datablock)
+    for scene_block in list(bpy.data.scenes):
+        if scene_block != scene:
+            bpy.data.scenes.remove(scene_block)
 
 
 def material(name: str, semantic_id: str, order: int, srgb_hex: str, rgba: tuple[float, float, float, float]) -> bpy.types.Material:
@@ -139,7 +154,11 @@ def main() -> None:
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 1024
     scene.render.resolution_y = 1024
+    scene.render.resolution_percentage = 100
     scene.render.film_transparent = True
+    scene.frame_start = 1
+    scene.frame_end = 1
+    scene.frame_set(1)
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = 0
@@ -154,10 +173,12 @@ def main() -> None:
     add_unrelated_probe(reference_3d)
 
     paper_collection = bpy.data.collections.new("MATERIAL_01_PAPER")
+    paper_collection["cal02_contract"] = CONTROL_LABEL
     paper_collection["cal02_collection_role"] = "material_group"
     paper_collection["cal02_semantic_id"] = "MAT_PAPER"
     paper_collection["cal02_order"] = 1
     cover_collection = bpy.data.collections.new("MATERIAL_02_COVER")
+    cover_collection["cal02_contract"] = CONTROL_LABEL
     cover_collection["cal02_collection_role"] = "material_group"
     cover_collection["cal02_semantic_id"] = "MAT_COVER"
     cover_collection["cal02_order"] = 2

@@ -1,4 +1,12 @@
 {
+  "acceptance_exclusions": {
+    "generated_cp02_outputs": [
+      "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/control-path/cp02-control.blend",
+      "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/control-path/svg",
+      "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/control-path"
+    ],
+    "reason": "828cc81/499efaf and generated CP02 outputs are invalid harness provenance until parent acknowledges an independent static PASS; the first post-audit target execution remains CAL02-A1."
+  },
   "audited_files": [
     "audit_cp02_blend.py",
     "audit_static_cp02.py",
@@ -16,9 +24,62 @@
     "verify_cp02_stage0.py",
     "verify_toolchain.py"
   ],
-  "failures": [],
-  "generated_at": "2026-08-11T14:12:09Z",
+  "compiled_supervisor": {
+    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/focus_supervisor",
+    "self_test": {
+      "binary_path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/focus_supervisor",
+      "binary_sha256": "5fefb6554f48f56708604779a64dfaa804af0e35efc516762d06a84b8cde5f4b",
+      "checks": {
+        "binary_hash_present": true,
+        "injected_target_window_matching_fails_closed": true,
+        "probe_stall_fails_closed": true,
+        "report_schema": true,
+        "sleep_sampling_collects_200_stable_samples": false,
+        "strict_sleep_sentinel_evidence": false,
+        "strict_true_sentinel_evidence": false,
+        "timeout_reaping_fails_closed": true,
+        "true_command_passes": false,
+        "unique_per_command_logs": true
+      },
+      "failures": [
+        "sleep_sampling_collects_200_stable_samples",
+        "strict_sleep_sentinel_evidence",
+        "strict_true_sentinel_evidence",
+        "true_command_passes"
+      ],
+      "generated_at": "2026-08-11T14:45:07Z",
+      "log": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-selftest-61940/selftest.jsonl",
+      "schema_version": 1,
+      "status": "failed",
+      "supervisor": "swift-nsworkspace-cgwindow-supervisor"
+    },
+    "self_test_path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-selftest.json",
+    "sha256": "5fefb6554f48f56708604779a64dfaa804af0e35efc516762d06a84b8cde5f4b"
+  },
+  "failures": [
+    "native supervisor self-test did not pass",
+    "native supervisor self-test missing/passing false: strict_true_sentinel_evidence",
+    "native supervisor self-test missing/passing false: strict_sleep_sentinel_evidence"
+  ],
+  "generated_at": "2026-08-11T14:45:43Z",
+  "operative_script_sha256": {
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py": "af2f41cb8d7301b7af42d2ae9ae5ad76cee0e5a045cc4ab228850af81437cc0e",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "bd785a3dd48a6b0f52ed3fff5ed172a37c1e823b88097409d49edb8af235d8e3",
+    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py": "0804ea85fe7eb6d709b81f338e2a07450ba98f7284839ddc872cb128b26968d4",
+    "Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py": "de9020a861dcb28dadb3c7db97766b5b63e7c47d238caea7961fb26755e8dee3",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py": "bbc0496330ffce4062f843b2128826400a397988c200cbfc5a38b9546ff70f5c",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py": "5a49df473268ee0542be9a3a322427510d3f59fa50fa59f87365442baff0afa7",
+    "Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.swift": "c58eb508c3606fdd93a388a7766ebc27ba2b091a629d10a64e063c797dad8926",
+    "Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py": "ddd7d07279a10108f847ed103cb069f486bb3d8efc8be679ea52230b971cd468",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh": "2b67077975605f7047ca89c38cf5e57fe55973d9a92724f782dfbc8b156107d0",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_focus_supervisor.sh": "67849e29c143a28a11a364072c99cb1d6e4117c50630fd4787f23a7c59ca8f6c",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh": "3737781048c246edee375721e18a0bdd25580af8420cae2098da2549d788e950",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh": "9a08ee2af92228fb829684fe2d6c92a30d295e5af8f31bd8a06f2cadbc790a7e",
+    "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "dd29f43bb7410fabfc797dddf82712bcf9f1267184b53768a31a382e45f3a728",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py": "6b849979f0d0d94b237633aad12124074806dd62ab107e228dd2d228ffbd4e4f",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py": "9b9e6810dc2a22c9ac751088afa8f4ba2b3dfb27800434e501c6201fc565141c"
+  },
   "schema_version": 1,
   "scope": "static pre-attempt CP02 contract audit; no target executables launched",
-  "status": "passed"
+  "status": "failed"
 }

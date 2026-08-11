@@ -31,8 +31,6 @@ def main() -> None:
     spline = obj.data.splines[0]
     point = spline.bezier_points[1]
     point.handle_right = point.handle_right + Vector((18.0, -24.0, 0.0))
-    obj["cal02_named_handle_edit"] = "outer_point_02_handle_right_plus_18_minus_24"
-    obj["cal02_second_save"] = True
     _objects, after_report = validate_scene()
     if after_report["failures"]:
         raise SystemExit("CP02 validation failed after handle edit: " + "; ".join(after_report["failures"]))

@@ -30,6 +30,8 @@ EXPECTED_GROUPS = [
         "srgb_hex": "#ebe6d1",
         "svg_fill_rule": "nonzero",
         "blender_fill_rule": "NONZERO",
+        "spline_point_counts": [4],
+        "compound_hole_spline_indexes": [],
     },
     {
         "collection_name": "MATERIAL_02_COVER",
@@ -43,6 +45,8 @@ EXPECTED_GROUPS = [
         "srgb_hex": "#2e3847",
         "svg_fill_rule": "evenodd",
         "blender_fill_rule": "EVEN_ODD",
+        "spline_point_counts": [4, 3],
+        "compound_hole_spline_indexes": [1],
     },
 ]
 EXPECTED_PROBE = {
@@ -54,6 +58,36 @@ EXPECTED_PROBE = {
 SVG_FILL_FOR_BLENDER = {"NONZERO": "nonzero", "EVEN_ODD": "evenodd"}
 ALLOWED_HANDLE_TYPES = {"FREE", "ALIGNED", "VECTOR"}
 REQUIRED_FILL_SOLVER = "CDT"
+SCENE_PROPS = {"cal02_contract", "cal02_vector_authority", "cal02_canvas"}
+ROOT_COLLECTION_PROPS = {"cal02_contract", "cal02_collection_role", "cal02_semantic_id"}
+MATERIAL_COLLECTION_PROPS = {"cal02_contract", "cal02_collection_role", "cal02_semantic_id", "cal02_order"}
+CURVE_OBJECT_PROPS = {
+    "cal02_contract",
+    "cal02_group",
+    "cal02_group_order",
+    "cal02_layer_semantic_id",
+    "cal02_path_semantic_id",
+    "cal02_path_order",
+    "cal02_svg_fill_rule",
+    "cal02_blender_fill_rule",
+    "cal02_blender_fill_solver",
+    "cal02_srgb_fill_hex",
+    "cal02_authority",
+}
+PROBE_OBJECT_PROPS = {
+    "cal02_contract",
+    "cal02_sanctioned_nonvector_probe",
+    "cal02_semantic_id",
+    "cal02_order",
+    "cal02_export_impact",
+}
+MATERIAL_PROPS = {
+    "cal02_material_role",
+    "cal02_semantic_id",
+    "cal02_order",
+    "cal02_srgb_fill_hex",
+    "cal02_authoritative_color_space",
+}
 
 
 def _round(value: float) -> float:
@@ -81,6 +115,13 @@ def _prop(obj: Any, key: str, failures: list[str], owner: str) -> Any:
         failures.append(f"{owner} missing custom property {key}")
         return None
     return obj[key]
+
+
+def _check_allowed_custom_props(obj: Any, allowed: set[str], failures: list[str], owner: str) -> None:
+    observed = {str(key) for key in obj.keys()}
+    unexpected = sorted(observed - allowed)
+    if unexpected:
+        failures.append(f"{owner} has unsupported custom properties: {unexpected}")
 
 
 def _check_safe_id(value: Any, failures: list[str], owner: str, field: str) -> None:
@@ -125,12 +166,18 @@ def _check_identity_transform(obj: bpy.types.Object, failures: list[str], owner:
         failures.append(f"{owner} delta quaternion rotation must be identity: {tuple(delta_quat)}")
     if not _is_zero(obj.rotation_axis_angle[0]):
         failures.append(f"{owner} axis-angle rotation angle must be zero: {tuple(obj.rotation_axis_angle)}")
-    if not _is_zero(obj.delta_rotation_axis_angle[0]):
-        failures.append(f"{owner} delta axis-angle rotation angle must be zero: {tuple(obj.delta_rotation_axis_angle)}")
     _check_identity_matrix(obj.matrix_basis, failures, owner, "matrix_basis")
     _check_identity_matrix(obj.matrix_local, failures, owner, "matrix_local")
     _check_identity_matrix(obj.matrix_world, failures, owner, "matrix_world")
     _check_identity_matrix(obj.matrix_parent_inverse, failures, owner, "matrix_parent_inverse")
+
+
+def _check_visibility(obj: bpy.types.Object, failures: list[str], owner: str) -> None:
+    if obj.hide_viewport or obj.hide_render:
+        failures.append(f"{owner} hidden viewport/render state is forbidden")
+    for attr in ("visible_camera", "visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        if hasattr(obj, attr) and getattr(obj, attr) is not True:
+            failures.append(f"{owner} {attr} must remain true")
 
 
 def _collection_dict(parent: bpy.types.Collection) -> dict[str, bpy.types.Collection]:
@@ -146,6 +193,7 @@ def _validate_scene_roots(failures: list[str]) -> dict[str, bpy.types.Collection
         collection = roots.get(name)
         if collection is None:
             continue
+        _check_allowed_custom_props(collection, ROOT_COLLECTION_PROPS, failures, name)
         if _prop(collection, "cal02_contract", failures, name) != CONTROL_LABEL:
             failures.append(f"{name} contract label mismatch")
         if _prop(collection, "cal02_collection_role", failures, name) != "scene_root":
@@ -164,6 +212,7 @@ def _validate_materials(failures: list[str]) -> None:
         mat = bpy.data.materials.get(name)
         if mat is None:
             continue
+        _check_allowed_custom_props(mat, MATERIAL_PROPS, failures, name)
         if mat.use_nodes:
             failures.append(f"{name} material nodes/gradients are forbidden")
         if _prop(mat, "cal02_material_role", failures, name) != "solid_srgb_fill":
@@ -194,20 +243,44 @@ def _validate_datablocks(failures: list[str]) -> None:
         allowed = set(EXPECTED_ROOTS) | {item["collection_name"] for item in EXPECTED_GROUPS}
         if collection_name not in allowed:
             failures.append(f"unexpected collection datablock: {collection_name}")
+    scene_names = list(bpy.data.scenes.keys())
+    if scene_names != [bpy.context.scene.name]:
+        failures.append(f"scene datablocks must be exactly the active scene; observed {scene_names}")
     blocked_stores = [
         ("images", bpy.data.images),
         ("texts", bpy.data.texts),
         ("fonts", bpy.data.fonts),
         ("cameras", bpy.data.cameras),
         ("lights", bpy.data.lights),
+        ("worlds", bpy.data.worlds),
         ("actions", bpy.data.actions),
         ("masks", bpy.data.masks),
         ("movieclips", bpy.data.movieclips),
         ("node_groups", bpy.data.node_groups),
+        ("linestyles", getattr(bpy.data, "linestyles", [])),
     ]
     for name, store in blocked_stores:
         if len(store):
             failures.append(f"{name} datablocks are forbidden: {list(store.keys())}")
+
+
+def _validate_scene_render_state(failures: list[str]) -> None:
+    scene = bpy.context.scene
+    _check_allowed_custom_props(scene, SCENE_PROPS, failures, "scene")
+    if scene.animation_data is not None:
+        failures.append("scene animation data/drivers are forbidden")
+    if scene.frame_start != 1 or scene.frame_end != 1 or scene.frame_current != 1:
+        failures.append(f"scene animation frame range must be pinned to frame 1: {scene.frame_start}-{scene.frame_end} current={scene.frame_current}")
+    if scene.render.resolution_x != CANVAS or scene.render.resolution_y != CANVAS or scene.render.resolution_percentage != 100:
+        failures.append("scene render resolution must be 1024x1024 at 100 percent")
+    if not scene.render.film_transparent:
+        failures.append("scene film_transparent must be true")
+    if scene.render.engine != "BLENDER_EEVEE":
+        failures.append(f"scene render engine must be BLENDER_EEVEE: {scene.render.engine}")
+    if scene.view_settings.view_transform != "Standard" or scene.view_settings.look != "None":
+        failures.append(f"scene view transform/look mismatch: {scene.view_settings.view_transform}/{scene.view_settings.look}")
+    if not _is_zero(scene.view_settings.exposure) or not _is_one(scene.view_settings.gamma):
+        failures.append(f"scene view exposure/gamma mismatch: {scene.view_settings.exposure}/{scene.view_settings.gamma}")
 
 
 def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str]) -> dict:
@@ -228,7 +301,10 @@ def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str])
     if obj.type != "MESH":
         failures.append(f"{obj.name} must be an unrelated MESH probe, observed {obj.type}")
         return report
+    _check_allowed_custom_props(obj, PROBE_OBJECT_PROPS, failures, obj.name)
+    _check_allowed_custom_props(obj.data, set(), failures, obj.data.name)
     _check_identity_transform(obj, failures, obj.name)
+    _check_visibility(obj, failures, obj.name)
     if obj.modifiers:
         failures.append(f"{obj.name} modifiers are forbidden")
     if obj.data.materials:
@@ -270,12 +346,16 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
         failures.append(f"{collection.name} object name mismatch: expected {spec['object_name']} observed {owner}")
     if not SAFE_NAME.fullmatch(owner):
         failures.append(f"{owner} has noncanonical Blender display name")
+    _check_allowed_custom_props(collection, MATERIAL_COLLECTION_PROPS, failures, collection.name)
     if len(obj.users_collection) != 1 or obj.users_collection[0].name != collection.name:
         failures.append(f"{owner} must be linked only to {collection.name}; links={[c.name for c in obj.users_collection]}")
     if obj.type != "CURVE":
         failures.append(f"{owner} unsupported object type {obj.type}")
         return {"name": owner, "status": "invalid_type"}
+    _check_allowed_custom_props(obj, CURVE_OBJECT_PROPS, failures, owner)
+    _check_allowed_custom_props(obj.data, set(), failures, obj.data.name)
     _check_identity_transform(obj, failures, owner)
+    _check_visibility(obj, failures, owner)
     if obj.modifiers:
         failures.append(f"{owner} has modifiers")
     if getattr(obj.data, "shape_keys", None) is not None:
@@ -346,6 +426,15 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
     splines = list(curve.splines)
     if not splines:
         failures.append(f"{owner} has no splines")
+    expected_counts = spec["spline_point_counts"]
+    observed_counts = [len(spline.bezier_points) for spline in splines]
+    if observed_counts != expected_counts:
+        failures.append(f"{owner} spline topology mismatch: expected {expected_counts} observed {observed_counts}")
+    hole_indexes = spec["compound_hole_spline_indexes"]
+    if spec["svg_fill_rule"] == "evenodd" and not hole_indexes:
+        failures.append(f"{owner} even-odd compound path must declare a hole spline")
+    if spec["svg_fill_rule"] != "evenodd" and len(splines) != 1:
+        failures.append(f"{owner} non-compound path must have exactly one spline")
     spline_reports = []
     for spline_index, spline in enumerate(splines):
         if spline.type != "BEZIER":
@@ -381,7 +470,14 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
                     "handle_right_type": point.handle_right_type,
                 }
             )
-        spline_reports.append({"index": spline_index, "point_count": len(spline.bezier_points), "points": point_reports})
+        spline_reports.append(
+            {
+                "index": spline_index,
+                "point_count": len(spline.bezier_points),
+                "role": "hole" if spline_index in hole_indexes else "outer",
+                "points": point_reports,
+            }
+        )
 
     return {
         "name": obj.name,
@@ -409,6 +505,7 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
     if bpy.context.scene.get("cal02_canvas") != CANVAS:
         failures.append("scene canvas metadata must be 1024")
 
+    _validate_scene_render_state(failures)
     roots = _validate_scene_roots(failures)
     _validate_empty_root(roots, failures, "CAMERAS_AND_LANDMARKS")
     probe_report = _validate_probe(roots, failures)
@@ -433,6 +530,8 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
                 continue
             if list(collection.children):
                 failures.append(f"{collection.name} nested child collections are forbidden")
+            if _prop(collection, "cal02_contract", failures, collection.name) != CONTROL_LABEL:
+                failures.append(f"{collection.name} contract label mismatch")
             role = _prop(collection, "cal02_collection_role", failures, collection.name)
             semantic_id = _prop(collection, "cal02_semantic_id", failures, collection.name)
             order = _prop(collection, "cal02_order", failures, collection.name)

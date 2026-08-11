@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-11T14:12:55Z
+Updated: 2026-08-11T14:46:01Z
 
 ## Lane
 
@@ -21,12 +21,11 @@ Updated: 2026-08-11T14:12:55Z
 - Phase: `background_authoring_stack_setup`
 - Gate state: `blocked`
 - Terminal status: `BLOCKED`
-- Next allowed action: `parent_recovery_decision_for_CAL02_A1_validator_blocker`
-- Active work interval: closed at `2026-08-11T14:12:55Z`
-- Active substep: stopped after the declared `CAL02-A1` audit rerun because the
-  one allowed focused remediation had already been used and the validator hit a
-  new Blender 5.2 API/contract failure.
-- Attempt: `CAL02-A1`
+- Next allowed action: `parent_decision_for_foreground_stability_or_static_review_window`
+- Active work interval: closed at `2026-08-11T14:46:01Z`
+- Active substep: stopped after target-free native supervisor self-test failed
+  closed under unrelated foreground activation/focus changes.
+- Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
 
@@ -100,27 +99,58 @@ Updated: 2026-08-11T14:12:55Z
   Team ID `59GAB85EFG`, independent `ictool` architecture/signature checks, and
   design generation 27 support.
 - Pre-attempt hardening/toolchain checkpoint committed and pushed as `828cc81`.
-- Declared `CAL02-A1` background control-path run started at
-  `2026-08-11T14:09:06Z`.
-- `CAL02-A1` focused remediation 1 used at `2026-08-11T14:09:49Z`: the first
-  audit process failed because Blender did not place the Calibration 02 scripts
-  directory on `sys.path`, so `cp02_contract` could not import. The correction
-  is narrowly scoped to adding the script directory to `sys.path` in the
-  Blender helper scripts that import the shared contract. No tool switch,
-  geometry change, protected-path change, or GUI activation occurred.
+- Historical invalid harness preflight `CP02-HARNESS-PREFLIGHT-01` started at
+  `2026-08-11T14:09:06Z` and was previously mis-recorded as `CAL02-A1`.
+  Parent/orchestrator recovery decision reclassified it because it began while
+  the independent static audit was FAIL and exercised defective test
+  infrastructure. It does not consume `CAL02-A1` or the focused-remediation
+  budget. Commits `828cc81` and `499efaf`, logs, and blocker checkpoints are
+  preserved as invalid harness provenance.
+- The first preflight audit process failed because Blender did not place the
+  Calibration 02 scripts directory on `sys.path`, so `cp02_contract` could not
+  import. The local correction added the script directory to `sys.path` in the
+  Blender helper scripts that import the shared contract. This remains
+  preserved as pre-attempt harness evidence, not as a CAL02 attempt or
+  remediation.
 - Static pre-attempt audit rerun passed at `2026-08-11T14:12:09Z` after the
   import-path remediation; `git diff --check` also passed.
-- Declared `CAL02-A1` stopped at `2026-08-11T14:12:55Z`. The post-remediation
+- `CP02-HARNESS-PREFLIGHT-01` stopped at `2026-08-11T14:12:55Z`. The guarded
   audit rerun failed in `cp02_contract.py` because Blender 5.2 `Object` lacks
   `delta_rotation_axis_angle`; the exact traceback is preserved in
   `.build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl` run
   `1786457543394-75828`. That same supervisor report also recorded
   `max sample gap exceeded 250 ms` with max sample gap
-  `0.34513699999661185`, so the native sentinel correctly failed closed. This
-  is a second mechanical failure after the single allowed remediation, so no
-  further patch was made in this attempt.
+  `0.34513699999661185`. Prior safety evidence is therefore limited to
+  `no activation observed; absence not proven` because the sentinel coverage
+  was defective. Generated CP02 outputs from this preflight are excluded from
+  acceptance.
 - Blocker checkpoint:
   `Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-blocker-01.json`.
+- Recovery update at `2026-08-11T14:42:54Z`: resume pre-attempt hardening only.
+  Required fixes include explicit collection reset, vector-only mask isolation,
+  exact fixture topology, fail-closed datablock/transform/material/custom
+  property/visibility/animation checks, Blender-5.2-supported identity checks,
+  exact per-group SVG/bounds/stale-output validation, static PASS hash binding
+  to every operative script and the compiled Swift supervisor, and a Stage 0
+  driver gate that refuses stale static evidence before target invocation.
+- Pre-attempt harness hardening patch completed target-free. Python syntax
+  checks passed for all Calibration 02 scripts, and `git diff --check` passed.
+- Native Swift supervisor self-test was retried twice after recompilation. Both
+  target-free runs failed closed because unrelated foreground activation changed
+  the exact baseline identity during `/usr/bin/true` and `/bin/sleep` sampling;
+  the latest self-test report is
+  `.build/app-icon-calibration/02/logs/focus-supervisor-selftest.json`, binary
+  SHA-256 `5fefb6554f48f56708604779a64dfaa804af0e35efc516762d06a84b8cde5f4b`.
+- Static audit regenerated at `2026-08-11T14:45:43Z` and failed only on the
+  failed native supervisor self-test gate. The audit artifact is
+  `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`
+  and binds SHA-256s for every operative script plus the compiled supervisor.
+- Hook-owned monitor row readback at `2026-08-11T14:46:01Z` matched exactly one
+  active owner for child `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`,
+  parent/monitor `019fe4e6-80ea-7d50-9371-97436a4b5492`, dispatch
+  `td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0`,
+  and lane `glean-icon-calibration-background-round-2`; classification is now
+  `PRECISELY_BLOCKED`.
 
 ## Storage Disposition
 
@@ -128,22 +158,22 @@ Updated: 2026-08-11T14:12:55Z
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_deferred_with_blocker`
-- Archive blocker: parent recovery/successor decision is required for the
-  blocked `CAL02-A1` validator/sentinel failure; do not archive this task or
+- Archive blocker: parent decision is required for the foreground-stability
+  blocker before independent static PASS review; do not archive this task or
   delete evidence.
 
 ## Blockers
 
-- `CAL02-A1` cannot continue without parent-authorized recovery. The validator
-  calls `obj.delta_rotation_axis_angle[0]` in
-  `Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py`, but
-  Blender 5.2 objects do not expose that attribute. The failed guarded audit
-  exited through the native Swift supervisor with exit code `98`, command exit
-  code `1`, and an additional `max sample gap exceeded 250 ms` violation.
+- Target-tool execution is intentionally blocked. The native supervisor
+  self-test cannot currently prove strict true/sleep evidence because unrelated
+  foreground activation changed the exact baseline frontmost identity during
+  sampling. No Blender/Inkscape/ictool relaunch is allowed before parent
+  decides whether to wait for a stable foreground window or schedule an
+  alternate safe static-review window.
 
 ## Next Action
 
-Parent/orchestrator must choose the recovery path for the blocked
-`CAL02-A1` control-path validator/sentinel issue. This child must not apply a
-second remediation or relaunch Blender/Inkscape/ictool until explicitly
-resumed.
+Parent/orchestrator must decide how to obtain a stable foreground window for
+the native supervisor self-test or schedule an alternate safe review window.
+The first post-audit target execution remains `CAL02-A1`; no target executable
+has been relaunched in this recovery turn.

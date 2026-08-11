@@ -10,6 +10,7 @@ let graceUsec: useconds_t = 1_000_000
 let heartbeatLimitSeconds = 0.500
 let maxSampleGapSeconds = 0.250
 let initialHeartbeatLimitSeconds = 0.500
+let pollIntervalSeconds = Double(pollIntervalUsec) / 1_000_000.0
 
 struct Target {
     let name: String
@@ -174,13 +175,19 @@ func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> S
     return pids
 }
 
-func finitePositiveBounds(_ value: Any?) -> Bool {
-    guard let dict = value as? [String: Any] else { return false }
+func canonicalBounds(_ value: Any?) -> [String: Double]? {
+    guard let dict = value as? [String: Any] else { return nil }
     let width = (dict["Width"] as? NSNumber)?.doubleValue ?? (dict["width"] as? NSNumber)?.doubleValue ?? .nan
     let height = (dict["Height"] as? NSNumber)?.doubleValue ?? (dict["height"] as? NSNumber)?.doubleValue ?? .nan
     let x = (dict["X"] as? NSNumber)?.doubleValue ?? (dict["x"] as? NSNumber)?.doubleValue ?? .nan
     let y = (dict["Y"] as? NSNumber)?.doubleValue ?? (dict["y"] as? NSNumber)?.doubleValue ?? .nan
-    return x.isFinite && y.isFinite && width.isFinite && height.isFinite && width > 0 && height > 0
+    guard x.isFinite, y.isFinite, width.isFinite, height.isFinite else { return nil }
+    return ["x": x, "y": y, "width": width, "height": height]
+}
+
+func finitePositiveBounds(_ value: Any?) -> Bool {
+    guard let bounds = canonicalBounds(value) else { return false }
+    return (bounds["width"] ?? 0) > 0 && (bounds["height"] ?? 0) > 0
 }
 
 func targetRowsFromWindowInfos(_ infos: [[String: Any]], targetPIDs: Set<Int32>) -> [[String: Any]] {
@@ -191,11 +198,13 @@ func targetRowsFromWindowInfos(_ infos: [[String: Any]], targetPIDs: Set<Int32>)
         let bounds = info[kCGWindowBounds as String] ?? info["bounds"]
         if targetPIDs.contains(pid) && alpha.isFinite && alpha > 0 && finitePositiveBounds(bounds) {
             targetRows.append([
+                "window_number": (info[kCGWindowNumber as String] as? NSNumber)?.intValue ?? (info["window_number"] as? NSNumber)?.intValue ?? -1,
                 "pid": Int(pid),
                 "owner_name": info[kCGWindowOwnerName as String] as? String ?? info["owner_name"] as? String ?? "",
                 "window_name": info[kCGWindowName as String] as? String ?? info["window_name"] as? String ?? "",
+                "layer": (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? (info["layer"] as? NSNumber)?.intValue ?? 0,
                 "alpha": alpha,
-                "bounds": bounds ?? [:]
+                "bounds": canonicalBounds(bounds) ?? [:]
             ])
         }
     }
@@ -206,24 +215,36 @@ func windowRows(targets: [Target]) -> ([[String: Any]], [[String: Any]], [String
     guard let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
         return ([], [], ["CGWindowListCopyWindowInfo returned nil"], [])
     }
+    var failures: [String] = []
     let pids = targetPIDsFromWindowInfos(infos, targets: targets)
-    let rows = infos.map { info -> [String: Any] in
-        [
-            "pid": (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue ?? -1,
+    let rows = infos.enumerated().map { index, info -> [String: Any] in
+        let windowNumber = info[kCGWindowNumber as String] as? NSNumber
+        let pid = info[kCGWindowOwnerPID as String] as? NSNumber
+        let layer = info[kCGWindowLayer as String] as? NSNumber
+        let alpha = info[kCGWindowAlpha as String] as? NSNumber
+        let bounds = canonicalBounds(info[kCGWindowBounds as String])
+        if windowNumber == nil || pid == nil || layer == nil || alpha == nil || bounds == nil || !(alpha?.doubleValue.isFinite ?? false) {
+            failures.append("malformed required CoreGraphics window fields at row \(index)")
+        }
+        return [
+            "window_number": windowNumber?.intValue ?? -1,
+            "pid": pid?.intValue ?? -1,
             "owner_name": info[kCGWindowOwnerName as String] as? String ?? "",
             "window_name": info[kCGWindowName as String] as? String ?? "",
-            "layer": (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
-            "alpha": (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0,
-            "bounds": info[kCGWindowBounds as String] ?? [:]
+            "layer": layer?.intValue ?? 0,
+            "alpha": alpha?.doubleValue as Any? ?? NSNull(),
+            "bounds": bounds ?? [:]
         ]
     }
-    return (rows, targetRowsFromWindowInfos(infos, targetPIDs: pids), [], pids)
+    return (rows, targetRowsFromWindowInfos(infos, targetPIDs: pids), failures, pids)
 }
 
 func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[String: Any]], sessionEvents: [[String: Any]]) -> [String: Any] {
     let now = monotonicSeconds()
+    let apiStart = monotonicSeconds()
     var violations: [String] = []
     let frontmost = frontmostIdentity()
+    let frontmostDone = monotonicSeconds()
     if frontmost == nil {
         violations.append("NSWorkspace frontmostApplication returned nil")
     } else if baseline != nil && !sameIdentity(frontmost, baseline) {
@@ -236,6 +257,7 @@ func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[Str
         violations.append("session resign/sleep notification observed")
     }
     let (windows, targetWindows, windowFailures, pids) = windowRows(targets: targets)
+    let windowsDone = monotonicSeconds()
     violations.append(contentsOf: windowFailures)
     if !targetWindows.isEmpty {
         violations.append("target-owned onscreen alpha-positive finite-bounds window row observed")
@@ -246,9 +268,15 @@ func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[Str
         "frontmost_identity": frontmost as Any,
         "target_pids": pids.sorted().map(Int.init),
         "target_window_rows": targetWindows,
+        "window_rows": windows,
         "window_count": windows.count,
         "activation_event_count": activationEvents.count,
         "session_event_count": sessionEvents.count,
+        "api_latency_seconds": [
+            "frontmost": frontmostDone - apiStart,
+            "cgwindow": windowsDone - frontmostDone,
+            "total": windowsDone - apiStart
+        ],
         "violations": violations
     ]
 }
@@ -414,6 +442,7 @@ func runProbe(args: [String]) -> Int32 {
         return 99
     }
     var stdinBuffer = Data()
+    var nextSampleDeadline = monotonicSeconds()
     while true {
         RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001))
         if stdinStopRequested(buffer: &stdinBuffer) {
@@ -429,13 +458,17 @@ func runProbe(args: [String]) -> Int32 {
             "sample": item
         ]
         do {
-            try appendJSONLine(item, to: "\(runDir)/samples.jsonl")
-            try writeAtomicJSON(heartbeat, to: "\(runDir)/HEARTBEAT.json")
             try emitPipeMessage(heartbeat)
         } catch {
             return emitProbeFailure(runDir, "heartbeat/reporting failed: \(error)")
         }
-        usleep(pollIntervalUsec)
+        nextSampleDeadline += pollIntervalSeconds
+        let remaining = nextSampleDeadline - monotonicSeconds()
+        if remaining > 0 {
+            usleep(useconds_t(min(remaining, pollIntervalSeconds) * 1_000_000.0))
+        } else if abs(remaining) > maxSampleGapSeconds {
+            nextSampleDeadline = monotonicSeconds()
+        }
     }
     let violations = samples.flatMap { ($0["violations"] as? [String]) ?? [] }
     let report: [String: Any] = [
@@ -448,6 +481,7 @@ func runProbe(args: [String]) -> Int32 {
         "finished_at": wallStamp()
     ]
     do {
+        try writeAtomicJSON(["schema_version": schemaVersion, "samples": samples], to: "\(runDir)/probe-samples.json")
         try writeAtomicJSON(report, to: "\(runDir)/probe-final.json")
         try emitPipeMessage(report)
     } catch {
@@ -748,6 +782,17 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     if probe.isRunning {
         terminateProbe(probe, violations: &violations)
     }
+    let finalDrainDeadline = Date().addingTimeInterval(0.5)
+    while Date() < finalDrainDeadline {
+        collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
+        if probeFinal != nil {
+            break
+        }
+        usleep(25_000)
+    }
+    if probeFinal == nil {
+        violations.append("probe FINAL message missing after drain")
+    }
     var maxGap = 0.0
     var previous: Double?
     for item in samples {
@@ -762,6 +807,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         violations.append("max sample gap exceeded 250 ms")
     }
     let uniqueViolations = Array(Set(violations)).sorted()
+    let finalFrontmost = (samples.last?["frontmost_identity"] as? [String: Any]) ?? [:]
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "supervisor": supervisorName,
@@ -772,11 +818,15 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "targets": targets.map(dictTarget),
         "target_pid": Int(targetPID),
         "baseline_frontmost_identity": ready?["baseline"] ?? NSNull(),
+        "final_frontmost_identity": finalFrontmost,
         "samples": samples,
         "during_sample_count": samples.count,
         "max_sample_gap_seconds": maxGap,
+        "grace_seconds": Double(graceUsec) / 1_000_000.0,
         "timeout_triggered": timeoutTriggered,
-        "command_exit_code": commandExit as Any,
+        "command_exit_code": commandExit == nil ? NSNull() : Int(commandExit!),
+        "probe_final_received": probeFinal != nil,
+        "probe_termination_status": probe.isRunning ? NSNull() : Int(probe.terminationStatus),
         "stdout": capturedStdout,
         "stderr": capturedStderr,
         "probe_final": probeFinal ?? [:],
@@ -839,15 +889,77 @@ func selfTest(output: String) -> Int32 {
         targetPIDs: [getpid()]
     )
     let reportSchema = ["schema_version", "supervisor", "run_id", "command", "samples", "violations", "exit_code"].allSatisfy { trueReport.keys.contains($0) }
+    func hasStrictSentinelEvidence(_ report: [String: Any]) -> Bool {
+        guard
+            (report["schema_version"] as? Int) == schemaVersion,
+            (report["exit_code"] as? Int) == 0,
+            (report["command_exit_code"] as? Int) == 0,
+            (report["timeout_triggered"] as? Bool) == false,
+            abs((report["grace_seconds"] as? Double ?? 0.0) - 1.0) < 0.000001,
+            (report["probe_final_received"] as? Bool) == true,
+            let baseline = report["baseline_frontmost_identity"] as? [String: Any],
+            let final = report["final_frontmost_identity"] as? [String: Any],
+            sameIdentity(baseline, final),
+            let samples = report["samples"] as? [[String: Any]],
+            !samples.isEmpty,
+            (report["max_sample_gap_seconds"] as? Double ?? 999.0) <= maxSampleGapSeconds
+        else {
+            return false
+        }
+        for item in samples {
+            if !sameIdentity(item["frontmost_identity"] as? [String: Any], baseline) {
+                return false
+            }
+            if (item["activation_event_count"] as? Int ?? -1) != 0 || (item["session_event_count"] as? Int ?? -1) != 0 {
+                return false
+            }
+            if let rows = item["target_window_rows"] as? [[String: Any]], !rows.isEmpty {
+                return false
+            }
+            guard
+                let latency = item["api_latency_seconds"] as? [String: Any],
+                let total = latency["total"] as? Double,
+                total.isFinite,
+                total <= maxSampleGapSeconds
+            else {
+                return false
+            }
+        }
+        return true
+    }
+    func logHasUniqueRunReports(_ path: String) -> Bool {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        var runIDs = Set<String>()
+        var reportPaths = Set<String>()
+        var count = 0
+        for line in text.split(separator: "\n") {
+            guard
+                let data = String(line).data(using: .utf8),
+                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let runID = object["run_id"] as? String,
+                let reportPath = object["report_path"] as? String
+            else {
+                return false
+            }
+            count += 1
+            if !runIDs.insert(runID).inserted || !reportPaths.insert(reportPath).inserted {
+                return false
+            }
+        }
+        return count >= 4
+    }
     let binary = CommandLine.arguments[0]
     let binaryHash = shasum(binary)
     let checks: [String: Bool] = [
         "true_command_passes": (trueReport["exit_code"] as? Int) == 0,
         "sleep_sampling_collects_200_stable_samples": ((sleepReport["samples"] as? [[String: Any]])?.count ?? 0) >= 200 && (sleepReport["exit_code"] as? Int) == 0,
+        "strict_true_sentinel_evidence": hasStrictSentinelEvidence(trueReport),
+        "strict_sleep_sentinel_evidence": hasStrictSentinelEvidence(sleepReport),
         "timeout_reaping_fails_closed": (timeoutReport["timeout_triggered"] as? Bool) == true && (timeoutReport["exit_code"] as? Int) != 0,
         "injected_target_window_matching_fails_closed": injected.count == 1,
         "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat after READY") || ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat"),
         "report_schema": reportSchema,
+        "unique_per_command_logs": logHasUniqueRunReports(log),
         "binary_hash_present": !binaryHash.isEmpty
     ]
     let failures = checks.filter { !$0.value }.map { $0.key }.sorted()

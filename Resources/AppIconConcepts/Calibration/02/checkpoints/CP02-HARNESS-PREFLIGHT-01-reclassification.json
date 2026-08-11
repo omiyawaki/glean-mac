@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "checkpoint_id": "CP02-HARNESS-PREFLIGHT-01-reclassification",
+  "recorded_at": "2026-08-11T14:42:54Z",
+  "decision_source": "parent_recovery_decision",
+  "active_child_thread": "019ff0e9-910d-7fd0-ae73-b562cfc2ac25",
+  "parent_monitor_thread": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+  "lane_id": "glean-icon-calibration-background-round-2",
+  "reclassified_from": "CAL02-A1",
+  "reclassified_to": "CP02-HARNESS-PREFLIGHT-01",
+  "cal02_a1_consumed": false,
+  "focused_remediation_budget_consumed": false,
+  "reason": "The run began while independent static audit state was FAIL and exercised defective harness infrastructure before the approved gate allowed a declared attempt.",
+  "preserved_invalid_harness_provenance": [
+    "828cc81",
+    "499efaf",
+    "Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-remediation-01.json",
+    "Resources/AppIconConcepts/Calibration/02/checkpoints/CAL02-A1-blocker-01.json",
+    ".build/app-icon-calibration/02/logs/stage0-supervisor-CAL02-A1.jsonl"
+  ],
+  "safety_evidence_disposition": "no activation observed; absence not proven",
+  "generated_cp02_outputs_acceptance": "excluded_until_parent_acknowledged_static_pass",
+  "first_post_audit_target_execution": "CAL02-A1"
+}
