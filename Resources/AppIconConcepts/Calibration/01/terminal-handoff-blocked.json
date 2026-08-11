@@ -1,0 +1,145 @@
+{
+  "child_thread": {
+    "host_id": null,
+    "thread_id": "019fef62-c249-7820-a477-4488817f02b0"
+  },
+  "consumption": {
+    "acknowledgements": [],
+    "action": null,
+    "consumed_at": null,
+    "consumed_by": null,
+    "evidence": []
+  },
+  "continuation": {
+    "next_action": "recovery",
+    "policy": "closed-result-policy-v1",
+    "reason": "terminal-result-action",
+    "required": true
+  },
+  "dispatch": {
+    "child_thread_id": "019fef62-c249-7820-a477-4488817f02b0",
+    "contract_sha256": "ba35cec63a376ead69e0e915147de51ef62c48f044137e3511a6e4f19788c638",
+    "dispatch_id": "td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505",
+    "lane_id": "icon-calibration-round-2-home-fork",
+    "parent_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+    "task_class": "durable-child"
+  },
+  "handoff_id": "th1:4d0df8c177631d20257cfcb8b3419a09881dc3f0a05ded5b58050a396422dfcf",
+  "legacy": null,
+  "lifecycle": {
+    "archive_blocker": null,
+    "archive_events": [],
+    "archived_at": null,
+    "evidence": [],
+    "monitor_closed_at": null,
+    "monitor_events": []
+  },
+  "notification_state": {
+    "dedupe": {
+      "duplicate_count": 0,
+      "first_observed_at": null,
+      "first_observed_via": null,
+      "observation_ids": [],
+      "seen_ack_ids": [],
+      "seen_event_ids": [
+        "[\"direct_attempt\",null,\"tda1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505\"]"
+      ],
+      "state": "unobserved"
+    },
+    "direct_attempts": [
+      {
+        "attempt_id": "tda1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505",
+        "attempted_at": "2026-08-11T06:37:12Z",
+        "evidence": [
+          "terminal payload persisted to Resources/AppIconConcepts/Calibration/01/terminal-handoff-blocked.json before send"
+        ],
+        "handoff_id": "th1:4d0df8c177631d20257cfcb8b3419a09881dc3f0a05ded5b58050a396422dfcf",
+        "requested_route": {
+          "evidence": [
+            "direct delivery route is hostless to parent thread id; no child/source host reused"
+          ],
+          "host_id": null,
+          "kind": "hostless",
+          "resolution_source": "target_thread_identity",
+          "resolved_at": null,
+          "target_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+        },
+        "result_events": [],
+        "route_observations": []
+      }
+    ],
+    "poll_observations": [],
+    "readbacks": [],
+    "thread_observations": []
+  },
+  "parent_thread": {
+    "host_id": null,
+    "state": "active",
+    "thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+  },
+  "result": {
+    "artifacts": [
+      "Resources/AppIconConcepts/Calibration/01/STATUS.md",
+      "Resources/AppIconConcepts/Calibration/01/control-path/CONTROL_PATH_REPORT.md",
+      "Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend",
+      "Resources/AppIconConcepts/Calibration/01/toolchain-lock.json",
+      ".build/app-icon-calibration/01/control-path/gui-captures/blender-reopen-attempt.png"
+    ],
+    "blockers": [
+      "Unrelated Simulator/microphone/system-overlay state prevents a positively scoped Blender GUI window for the required reopen/second-visible-edit path.",
+      "Lane is forbidden to interact with Simulator, CoreServicesUIAgent, TCC records, microphone prompts, global coordinate clicks, or any other task UI."
+    ],
+    "branch": "codex/icon-calibration-round-2",
+    "commits": [
+      "fe32e28",
+      "7e84ed5",
+      "7c2b93e"
+    ],
+    "metadata": {
+      "archive_ready": false,
+      "blocked_checkpoint_commit": "7c2b93e",
+      "blocked_substep": "blender_quit_reopen_second_visible_edit",
+      "cleanup_state": "cleanup_deferred_with_blocker",
+      "dossier_audit_reconciled_commit": "7e84ed5",
+      "safe_recovery_recommendation": "Resume Stage 0 in an isolated local desktop session or alternate safe authoring host with no active Simulator/iPhone mirroring/control overlays; reopen control-path/roundtrip.blend, perform the required second visible Blender edit/save, then continue Inkscape and Icon Composer control paths.",
+      "saved_blend_sha256": "4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46",
+      "stage": "stage_0_authoring_stack_control_path",
+      "terminal_contract_dispatch_id": "td1:6db254877eb03ce7e7b1e9e18513e76fac17eda26718a6cd945e7b4330d70505",
+      "terminal_contract_sha256": "ba35cec63a376ead69e0e915147de51ef62c48f044137e3511a6e4f19788c638"
+    },
+    "next_action": "recovery",
+    "next_action_detail": null,
+    "role": "durable-child",
+    "summary": "Stage 0 stopped before pass: Blender reopened file could not be controlled through a positively scoped GUI because unrelated Simulator/microphone/system overlays blocked the host.",
+    "target_branch": "origin/main",
+    "verification": [
+      "jq empty Resources/AppIconConcepts/Calibration/01/toolchain-lock.json",
+      "git diff --check",
+      "git diff -- Resources/AppIcon.icon Sources/GleanMac Package.swift scripts produced no diff",
+      "blender --background Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend --python-expr inspected saved objects successfully"
+    ],
+    "worktree_path": "/Users/miyawaki/tools/glean-mac"
+  },
+  "schema_version": 1,
+  "successor": {
+    "blocker": null,
+    "evidence": [],
+    "history": [],
+    "host_id": null,
+    "required": true,
+    "state": "pending",
+    "thread_id": null
+  },
+  "terminal": {
+    "durable_at": "2026-08-11T06:37:12Z",
+    "evidence": [
+      "STATUS.md updated with BLOCKED state before notification",
+      "CONTROL_PATH_REPORT.md records exact Blender control-path blocker",
+      "roundtrip.blend saved and inspected before blocker"
+    ],
+    "generation": 1,
+    "outcome": "blocked",
+    "status": "BLOCKED",
+    "turn_id": "stage0-gui-isolation-blocked-20260811"
+  }
+}

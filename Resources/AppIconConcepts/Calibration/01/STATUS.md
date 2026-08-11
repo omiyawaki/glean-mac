@@ -1,6 +1,6 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T06:35:00Z
+Updated: 2026-08-11T06:37:12Z
 
 ## Lane
 
@@ -102,6 +102,11 @@ Updated: 2026-08-11T06:35:00Z
   the required second visible edit.
 - Stop condition evidence:
   `.build/app-icon-calibration/01/control-path/gui-captures/blender-reopen-attempt.png`.
+- Canonical terminal handoff persisted before direct delivery:
+  `terminal-handoff-blocked.json`; handoff id
+  `th1:4d0df8c177631d20257cfcb8b3419a09881dc3f0a05ded5b58050a396422dfcf`;
+  canonical payload SHA-256
+  `5fcb589b395875338b592bb6818c7bbac86f336edefa880fdc7e07667df576d1`.
 
 ## Blockers
 
