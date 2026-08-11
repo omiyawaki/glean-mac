@@ -1,0 +1,194 @@
+{
+  "child_thread": {
+    "host_id": null,
+    "thread_id": "019fef62-c249-7820-a477-4488817f02b0"
+  },
+  "consumption": {
+    "acknowledgements": [],
+    "action": null,
+    "consumed_at": null,
+    "consumed_by": null,
+    "evidence": []
+  },
+  "continuation": {
+    "next_action": "needs-user",
+    "policy": "closed-result-policy-v1",
+    "reason": "terminal-result-action",
+    "required": true
+  },
+  "dispatch": {
+    "child_thread_id": "019fef62-c249-7820-a477-4488817f02b0",
+    "contract_sha256": "1761bd8ac338ecfeec210ee268a0ff6f4017853b25119f526eac623419a08e07",
+    "dispatch_id": "td1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5",
+    "lane_id": "icon-calibration-round-2-home-fork",
+    "parent_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492",
+    "task_class": "durable-child"
+  },
+  "handoff_id": "th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4",
+  "legacy": null,
+  "lifecycle": {
+    "archive_blocker": null,
+    "archive_events": [],
+    "archived_at": null,
+    "evidence": [],
+    "monitor_closed_at": null,
+    "monitor_events": []
+  },
+  "notification_state": {
+    "dedupe": {
+      "duplicate_count": 0,
+      "first_observed_at": null,
+      "first_observed_via": null,
+      "observation_ids": [],
+      "seen_ack_ids": [],
+      "seen_event_ids": [
+        "[\"direct_attempt\",null,\"tda1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5\"]"
+      ],
+      "state": "unobserved"
+    },
+    "direct_attempts": [
+      {
+        "attempt_id": "tda1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5",
+        "attempted_at": "2026-08-11T07:13:00Z",
+        "evidence": [
+          "terminal payload persisted to Resources/AppIconConcepts/Calibration/01/terminal-handoff-inkscape-blocked.json before send"
+        ],
+        "handoff_id": "th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4",
+        "requested_route": {
+          "evidence": [
+            "direct delivery route is hostless to parent thread id; no child/source host reused"
+          ],
+          "host_id": null,
+          "kind": "hostless",
+          "resolution_source": "target_thread_identity",
+          "resolved_at": null,
+          "target_thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+        },
+        "result_events": [],
+        "route_observations": []
+      }
+    ],
+    "poll_observations": [],
+    "readbacks": [],
+    "thread_observations": []
+  },
+  "parent_thread": {
+    "host_id": null,
+    "state": "active",
+    "thread_id": "019fe4e6-80ea-7d50-9371-97436a4b5492"
+  },
+  "result": {
+    "artifacts": [
+      "Resources/AppIconConcepts/Calibration/01/README.md",
+      "Resources/AppIconConcepts/Calibration/01/STATUS.md",
+      "Resources/AppIconConcepts/Calibration/01/control-path/CONTROL_PATH_REPORT.md",
+      "Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.blend",
+      "Resources/AppIconConcepts/Calibration/01/toolchain-lock.json",
+      "Resources/AppIconConcepts/Calibration/01/terminal-handoff-inkscape-blocked.json",
+      ".build/app-icon-calibration/01/control-path/gui-captures/blender-second-visible-edit-saved.png",
+      ".build/app-icon-calibration/01/control-path/blender-renders/blender-neutral-clay.png",
+      ".build/app-icon-calibration/01/control-path/blender-renders/blender-object-id.png",
+      ".build/app-icon-calibration/01/control-path/blender-renders/blender-silhouette.png",
+      ".build/app-icon-calibration/01/control-path/blender-renders/blender-wireframe.png",
+      ".build/app-icon-calibration/01/control-path/blender-autosaves/roundtrip-after-second-edit.blend1"
+    ],
+    "blockers": [
+      "Inkscape did not return a positively scoped app/window state through Computer Use on home; app-scoped get_app_state timed out before any document window could be identified.",
+      "After one focused remediation that terminated and relaunched only the target Inkscape process, app-scoped get_app_state still timed out, including after a 20-second passive settle.",
+      "The calibration plan forbids bypassing visible direct vector authoring with scripted geometry or unidentified-window interaction."
+    ],
+    "branch": "codex/icon-calibration-round-2",
+    "commits": [
+      "fe32e28",
+      "7e84ed5",
+      "7c2b93e",
+      "b5a17fc",
+      "8063022"
+    ],
+    "metadata": {
+      "alternate_tool_recommendation": "Use an agent-visible direct vector editor approved by the parent/user; do not install paid tools or bypass direct manipulation without explicit user authorization.",
+      "archive_attempted_at": null,
+      "archive_blocker": "Terminal report requires durable parent consumption and successor/needs-user disposition before archival; branch evidence remains active.",
+      "archive_ready": false,
+      "archive_verification": null,
+      "archived_at": null,
+      "blend_backup_disposition": ".build/app-icon-calibration/01/control-path/blender-autosaves/roundtrip-after-second-edit.blend1 retained outside tracked source with sha256 4a5f2b25253395473af8de856f50b4f7c4e5808e3b0bf8ea79b1e8ce02bc1b46",
+      "blender_recovery_commit": "8063022",
+      "blocked_checkpoint_commit": "8063022",
+      "blocked_substep": "inkscape_create_save_reopen_second_node_edit",
+      "cleanup_owner": "orchestrator",
+      "cleanup_state": "cleanup_deferred_with_blocker",
+      "dirty_state": "clean-after-commit-and-push",
+      "dossier_audit_reconciled_commit": "7e84ed5",
+      "findings_present": false,
+      "fixer_lanes": [],
+      "next_phase": {
+        "blocking_reason": "Inkscape Computer Use app/window state is unavailable on home after the allowed remediation.",
+        "disposition": "blocked",
+        "owner": "user",
+        "summary": "Choose or prepare a safe direct vector-authoring path for the Stage 0 vector round trip."
+      },
+      "next_product_action": "needs-user",
+      "origin_type": "implementation-origin",
+      "safe_recovery_recommendation": "Select a different directly controllable vector canvas, or prepare an alternate safe host/session where Inkscape exposes a positively scoped document window to Computer Use; first verify read-only sky.get_app_state returns a named vector-editor document window before any vector art is attempted.",
+      "saved_blend_sha256": "45111c5191364a59b2c4019110a87ddcf103c206a0b08833be496750450480b8",
+      "stage": "stage_0_authoring_stack_control_path",
+      "storage_disposition": {
+        "cleanup_manifest_id": "glean-icon-calibration-round-2-home-fork-stage0-inkscape-blocked",
+        "cleanup_owner": "orchestrator",
+        "exact_task_or_lane_id": "icon-calibration-round-2-home-fork",
+        "tracked_source": [
+          "README.md",
+          "STATUS.md",
+          "toolchain-lock.json",
+          "control-path/CONTROL_PATH_REPORT.md",
+          "control-path/roundtrip.blend",
+          "terminal handoff payload/sha"
+        ],
+        "untracked_build_evidence": [
+          ".build/app-icon-calibration/01/control-path/gui-captures",
+          "blender-renders",
+          "blender-autosaves"
+        ]
+      },
+      "terminal_contract_dispatch_id": "td1:3452e0740d07e05e05acba461a9f7d0488642ac21883b338fb1413e8cf8bc3e5",
+      "terminal_contract_sha256": "1761bd8ac338ecfeec210ee268a0ff6f4017853b25119f526eac623419a08e07"
+    },
+    "next_action": "needs-user",
+    "next_action_detail": null,
+    "role": "durable-child",
+    "summary": "Stage 0 stopped after Blender recovered and passed, because Inkscape failed to expose a positively scoped Computer Use document window after one focused remediation.",
+    "target_branch": "origin/main",
+    "verification": [
+      "git diff --check",
+      "jq empty Resources/AppIconConcepts/Calibration/01/toolchain-lock.json",
+      "git diff -- Resources/AppIcon.icon Sources/GleanMac Package.swift scripts produced no diff",
+      "find Resources/AppIconConcepts/Calibration/01/control-path -name *.blend1 produced no tracked-source backup paths",
+      "roundtrip.blend size 99739 bytes, below 50 MB",
+      "Blender CLI inspection confirmed PaperBlock, Cover, Camera_Icon, and Light survived the second visible edit"
+    ],
+    "worktree_path": "/Users/miyawaki/tools/glean-mac"
+  },
+  "schema_version": 1,
+  "successor": {
+    "blocker": null,
+    "evidence": [],
+    "history": [],
+    "host_id": null,
+    "required": true,
+    "state": "pending",
+    "thread_id": null
+  },
+  "terminal": {
+    "durable_at": "2026-08-11T07:09:56Z",
+    "evidence": [
+      "STATUS.md updated with BLOCKED Inkscape control-path state before notification",
+      "CONTROL_PATH_REPORT.md records Blender recovery pass and exact Inkscape post-remediation timeout sequence",
+      "branch codex/icon-calibration-round-2 pushed through commit 8063022"
+    ],
+    "generation": 2,
+    "outcome": "blocked",
+    "status": "BLOCKED",
+    "turn_id": "stage0-inkscape-control-blocked-20260811"
+  }
+}

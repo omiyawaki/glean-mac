@@ -150,6 +150,11 @@ Updated: 2026-08-11T07:09:56Z
     the visible-GUI requirement.
   - Target Blender and Inkscape processes launched by this lane were closed
     after evidence was recorded.
+- Canonical terminal handoff for the Inkscape blocker persisted before direct
+  delivery: `terminal-handoff-inkscape-blocked.json`; handoff id
+  `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`;
+  canonical payload SHA-256
+  `2c913307ebdcddac20c69c47066d2d1602e20c009d6e17b511b888736d95957d`.
 
 ## Blockers
 
