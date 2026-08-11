@@ -1,0 +1,315 @@
+{
+  "arch": "arm64",
+  "architecture": {
+    "blender": "/Applications/Blender.app/Contents/MacOS/Blender: Mach-O 64-bit executable arm64",
+    "icon_composer": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer (for architecture arm64):\tMach-O 64-bit executable arm64",
+    "ictool": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool (for architecture arm64):\tMach-O 64-bit executable arm64",
+    "inkscape": "/Applications/Inkscape.app/Contents/MacOS/inkscape: Mach-O 64-bit executable arm64"
+  },
+  "codesign": {
+    "icon_composer_display": "Executable=/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer\nIdentifier=com.apple.IconComposer\nFormat=bundle with Mach-O universal (x86_64 arm64)\nCodeDirectory v=20400 size=826 flags=0x2000(library-validation) hashes=15+7 location=embedded\nVersionPlatform=1\nVersionMin=1704960\nVersionSDK=1769472\nHash type=sha256 size=32\nCandidateCDHash sha256=ea56aa216662e8707332a3f43d82de8ec88082df\nCandidateCDHashFull sha256=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nHash choices=sha256\nCMSDigest=ea56aa216662e8707332a3f43d82de8ec88082dfd2778439118a48261c2fd723\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=16384\nExecutable Segment flags=0x1\nPage size=4096\nCDHash=ea56aa216662e8707332a3f43d82de8ec88082df\nSignature size=4442\nAuthority=Software Signing\nAuthority=Apple Code Signing Certification Authority\nAuthority=Apple Root CA\nSigned Time=Jul 17, 2026 at 1:47:23\u202fAM\nInfo.plist entries=22\nTeamIdentifier=59GAB85EFG\nSealed Resources version=2 rules=13 files=13\nInternal requirements count=1 size=72",
+    "icon_composer_verify_strict_deep": "--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer Thumbnail.appex\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/PlugIns/Icon Composer QuickLook Preview.appex\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/CoreSVG.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconRendering.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerFoundation.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--prepared:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/RenderBox.framework/Versions/Current/.\n--validated:/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Frameworks/IconComposerKit.framework/Versions/Current/.\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: valid on disk\n/Users/miyawaki/Applications/Icon Composer 2 Beta.app: satisfies its Designated Requirement"
+  },
+  "computer_name": "home",
+  "created_at": "2026-08-11T06:03:51Z",
+  "file_hashes_sha256": {
+    "blender_executable": "60ba7a9b6743f7acf101274361fa76409e382ae07cd2007ce07dea30f6b129f2",
+    "icon_composer_executable": "85c96c60d62e1bceb4134bb07072d6302dd60e0e81a44e320e90e7ddf56ebc91",
+    "ictool": "4b50b1ad7e24d8547c2d3cafda88b2c5c1a77dae0d24451849f4dd69f86fe7af",
+    "inkscape_executable": "bc6f69314a2da068749dbd5c5e8e41948be63f81b60e5e171c1a01174ba1518d",
+    "transferred_icon_composer_dmg": "46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06"
+  },
+  "homebrew": {
+    "brew_prefix": "/opt/homebrew",
+    "casks": [
+      {
+        "artifacts": [
+          {
+            "preflight_steps": [
+              {
+                "steps": [
+                  {
+                    "non_recursive": true,
+                    "paths": [
+                      {
+                        "base": "staged_path",
+                        "path": "*.app/**/__pycache__"
+                      }
+                    ],
+                    "permissions": "u+w",
+                    "type": "set_permissions"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "app": [
+              "Blender.app"
+            ],
+            "target": "/Applications/Blender.app"
+          },
+          {
+            "command_wrapper": [
+              "blender",
+              {
+                "executable": "/Applications/Blender.app/Contents/MacOS/Blender"
+              }
+            ],
+            "target": "/opt/homebrew/bin/blender"
+          },
+          {
+            "zap": [
+              {
+                "trash": [
+                  "~/Library/Application Support/Blender",
+                  "~/Library/Saved Application State/org.blenderfoundation.blender.savedState"
+                ]
+              }
+            ]
+          }
+        ],
+        "auto_updates": null,
+        "autobump": true,
+        "bundle_short_version": "5.2.0",
+        "bundle_version": "5.2.0",
+        "caveats": null,
+        "caveats_rosetta": null,
+        "conflicts_with": {
+          "cask": [
+            "blender@lts"
+          ]
+        },
+        "container": null,
+        "depends_on": {
+          "macos": {
+            ">=": [
+              "11"
+            ]
+          }
+        },
+        "deprecate_args": null,
+        "deprecated": false,
+        "deprecation_date": null,
+        "deprecation_reason": null,
+        "deprecation_replacement_cask": null,
+        "deprecation_replacement_formula": null,
+        "desc": "3D creation suite",
+        "disable_args": null,
+        "disable_date": null,
+        "disable_reason": null,
+        "disable_replacement_cask": null,
+        "disable_replacement_formula": null,
+        "disabled": false,
+        "full_token": "blender",
+        "homepage": "https://www.blender.org/",
+        "installed": "5.2.0",
+        "installed_time": 1786442764,
+        "languages": [],
+        "name": [
+          "Blender"
+        ],
+        "no_autobump_message": null,
+        "old_tokens": [],
+        "outdated": false,
+        "pinned": false,
+        "pinned_version": null,
+        "rename": [],
+        "ruby_source_checksum": {
+          "sha256": "3e777c0947278610dfa1961d3f5cec3de3ece7db4b6d2b01979d207bfda7331b"
+        },
+        "ruby_source_path": "Casks/b/blender.rb",
+        "sha256": "ed4d8390166dec5ea0a2813a03db6221f206ce016442be7f59f41d760972568a",
+        "skip_livecheck": false,
+        "tap": "homebrew/cask",
+        "tap_git_head": "7e490539115e18c5c25e11386c42cc44ec91c9dc",
+        "token": "blender",
+        "url": "https://download.blender.org/release/Blender5.2/blender-5.2.0-macos-arm64.dmg",
+        "url_specs": {},
+        "version": "5.2.0"
+      },
+      {
+        "artifacts": [
+          {
+            "app": [
+              "Inkscape.app"
+            ],
+            "target": "/Applications/Inkscape.app"
+          },
+          {
+            "command_wrapper": [
+              "inkscape",
+              {
+                "executable": "/opt/homebrew/Caskroom/inkscape/1.4.4/Inkscape.app/Contents/MacOS/inkscape"
+              }
+            ],
+            "target": "/opt/homebrew/bin/inkscape"
+          },
+          {
+            "zap": [
+              {
+                "trash": [
+                  "~/.config/inkscape",
+                  "~/Library/Application Support/Inkscape",
+                  "~/Library/Application Support/org.inkscape.Inkscape",
+                  "~/Library/Caches/org.inkscape.Inkscape*",
+                  "~/Library/Preferences/org.inkscape.Inkscape.plist",
+                  "~/Library/Saved Application State/org.inkscape.Inkscape.savedState"
+                ]
+              }
+            ]
+          }
+        ],
+        "auto_updates": null,
+        "autobump": true,
+        "bundle_short_version": "1.4.4",
+        "bundle_version": "34085",
+        "caveats": null,
+        "caveats_rosetta": null,
+        "conflicts_with": null,
+        "container": null,
+        "depends_on": {
+          "macos": {
+            ">=": [
+              "11"
+            ]
+          }
+        },
+        "deprecate_args": null,
+        "deprecated": false,
+        "deprecation_date": null,
+        "deprecation_reason": null,
+        "deprecation_replacement_cask": null,
+        "deprecation_replacement_formula": null,
+        "desc": "Vector graphics editor",
+        "disable_args": null,
+        "disable_date": null,
+        "disable_reason": null,
+        "disable_replacement_cask": null,
+        "disable_replacement_formula": null,
+        "disabled": false,
+        "full_token": "inkscape",
+        "homepage": "https://inkscape.org/",
+        "installed": "1.4.4",
+        "installed_time": 1786442765,
+        "languages": [],
+        "name": [
+          "Inkscape"
+        ],
+        "no_autobump_message": null,
+        "old_tokens": [],
+        "outdated": false,
+        "pinned": false,
+        "pinned_version": null,
+        "rename": [],
+        "ruby_source_checksum": {
+          "sha256": "38221cc0346a7d7210179fc477207f7240661e3072e6f945287384d3aa10d93c"
+        },
+        "ruby_source_path": "Casks/i/inkscape.rb",
+        "sha256": "eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1",
+        "skip_livecheck": false,
+        "tap": "homebrew/cask",
+        "tap_git_head": "7e490539115e18c5c25e11386c42cc44ec91c9dc",
+        "token": "inkscape",
+        "url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg",
+        "url_specs": {},
+        "version": "1.4.4"
+      }
+    ],
+    "installed_versions": [
+      "blender 5.2.0",
+      "inkscape 1.4.4"
+    ]
+  },
+  "host": "home",
+  "ictool_design_generation_verification": {
+    "renders": [
+      {
+        "design_generation": 26,
+        "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/01/toolchain-verification/archival-packet-gen26.png",
+        "sha256": "c27459cfd24f909fac535e3e8a36b86ed2ce3664c0849e38f17cb8961a19c388"
+      },
+      {
+        "design_generation": 27,
+        "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/01/toolchain-verification/archival-packet-gen27.png",
+        "sha256": "1c110b4ef18d56df773cb554b8f7d5110f0eda42b9113d5bafda3f15e29b8410"
+      }
+    ],
+    "source_icon": "Resources/AppIconConcepts/ArchivalPacket.icon"
+  },
+  "local_host_name": "home",
+  "os": {
+    "BuildVersion": "25G76",
+    "ProductName": "macOS",
+    "ProductVersion": "26.6.1"
+  },
+  "paths": {
+    "blender_app": "/Applications/Blender.app",
+    "blender_executable": "/Applications/Blender.app/Contents/MacOS/Blender",
+    "blender_wrapper": "/opt/homebrew/bin/blender",
+    "icon_composer_app": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app",
+    "icon_composer_executable": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer",
+    "ictool": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+    "inkscape_app": "/Applications/Inkscape.app",
+    "inkscape_executable": "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+    "inkscape_wrapper": "/opt/homebrew/bin/inkscape",
+    "transferred_icon_composer_dmg": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/01/installers/Icon_Composer_2_beta_4.dmg"
+  },
+  "pinned_installers": {
+    "blender": {
+      "live_metadata_verified": true,
+      "sha256": "ed4d8390166dec5ea0a2813a03db6221f206ce016442be7f59f41d760972568a",
+      "url": "https://download.blender.org/release/Blender5.2/blender-5.2.0-macos-arm64.dmg",
+      "version": "5.2.0"
+    },
+    "icon_composer_2_beta_4": {
+      "expected_sha256": "46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06",
+      "sha256": "46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06",
+      "source_host": "main",
+      "source_path": "/Users/miyawaki/Downloads/Icon_Composer_2_beta_4.dmg",
+      "transferred_path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/01/installers/Icon_Composer_2_beta_4.dmg"
+    },
+    "inkscape": {
+      "live_metadata_verified": true,
+      "sha256": "eacca94ab01e59467cdd5452a2867c3734450f9a4cfb3346956cc9b07f34f3f1",
+      "url": "https://media.inkscape.org/dl/resources/file/Inkscape-1.4.4_arm64.dmg",
+      "version": "1.4.4"
+    }
+  },
+  "repo": {
+    "base_commit": "bdd5aff41903265027d35defbd1a24ff490d1bc1",
+    "branch": "codex/icon-calibration-round-2",
+    "path": "/Users/miyawaki/tools/glean-mac",
+    "remote_origin": "https://github.com/omiyawaki/glean-mac.git"
+  },
+  "schema_version": 1,
+  "spctl": {
+    "expected_valid_signature_but_unclassified": true,
+    "icon_composer_exec": {
+      "command": [
+        "spctl",
+        "-a",
+        "-vv",
+        "-t",
+        "exec",
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app"
+      ],
+      "exit_code": 3,
+      "output": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app: rejected (the code is valid but does not seem to be an app)\norigin=Software Signing"
+    }
+  },
+  "versions": {
+    "blender": "Blender 5.2.0 LTS",
+    "icon_composer": {
+      "bundle_identifier": "com.apple.IconComposer",
+      "bundle_version": "121",
+      "short_bundle_version": "2.0",
+      "team_id": "59GAB85EFG"
+    },
+    "ictool": {
+      "bundle-version": "121",
+      "short-bundle-version": "2.0"
+    },
+    "inkscape": "Inkscape 1.4.4 (dcaf3e7, 2026-05-05)"
+  }
+}

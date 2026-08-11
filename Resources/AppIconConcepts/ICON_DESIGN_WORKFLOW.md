@@ -1,9 +1,9 @@
 ---
 workflow_version: 1
 status: active
-current_phase: process_reassessment
-gate_state: awaiting_user_decision
-next_allowed_action: user_decide_reference_reconstruction_calibration_method
+current_phase: authoring_stack_setup
+gate_state: in_progress
+next_allowed_action: verify_remote_authoring_stack
 exploration_round: 1
 unsuccessful_rounds: 1
 design_production_status: paused
@@ -537,3 +537,24 @@ Every future icon-design session must:
   `PROCESS_REASSESSMENT.md`. Approval permits installation/verification of the
   spatial and vector authoring stack plus one non-Glean reference
   reconstruction; it does not permit candidate production.
+
+### 2026-08-11 — Round 2 calibration execution started
+
+- **Phase:** Authoring stack setup; in progress.
+- **Reviewed artifacts:** User-approved calibration plan
+  `.build/icon-calibration-round2-full.md`, repository instructions, app map,
+  persistent icon workflow, process reassessment, and required local policies.
+- **Decision:** Execute only the approved authoring-stack setup and one
+  disposable non-Glean reference-reconstruction calibration. This does not
+  approve a Glean icon form, palette, material treatment, or shipping icon
+  replacement.
+- **Rationale:** The user explicitly authorized proceeding with the calibration
+  plan. The branch, host, remote, clean base, monitor ownership, and status
+  artifact are established before toolchain or artwork work begins.
+- **Rejected traits:** All prior Round 1 prohibitions and frozen failed-process
+  evidence remain active.
+- **Retained traits:** The dense academic-packet thesis, direct-manipulation
+  authoring requirement, external reference reconstruction gate, flat vector
+  reduction, and user-owned aesthetic gates remain authoritative.
+- **Next action:** Verify pinned Blender and Inkscape cask metadata, then install
+  or verify the exact authoring stack and continue through Stage 0 control paths.
