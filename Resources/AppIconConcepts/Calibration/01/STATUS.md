@@ -1,28 +1,28 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T08:08:52Z
+Updated: 2026-08-11T13:12:00Z
 
 ## Lane
 
-- Dispatch: `td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`
+- Dispatch: `td1:04dc9deb874a16c0cbfe9b5760e91bd1dcdd870088388c0ead1f6425f0867b68`
 - Lane: `icon-calibration-round-2-home-fork`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Child thread: `019fef62-c249-7820-a477-4488817f02b0`
 - Branch: `codex/icon-calibration-round-2`
 - Worktree: `/Users/miyawaki/tools/glean-mac`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T07:52:46Z`
+- Monitor row: active; exact child/monitor readback succeeded at `2026-08-11T08:30:04Z`; superseded by Calibration 02 monitor registration for lane `glean-icon-calibration-background-round-2`
 
 ## Current State
 
-- Phase: `authoring_stack_setup`
-- Gate state: `actionable_gap`
-- Terminal status: `ACTIONABLE_GAP_FOUND`
-- Next allowed action: `fix_inkscape_1024_page_size_visible_gui_requirement`
-- Active work interval: `2026-08-11T07:52:46Z` onward
-- Active substep: stopped after the Inkscape visible vector round trip because
-  the saved SVG still failed the explicit 1024-point-square document-size
-  requirement.
+- Phase: `superseded_foreground_control_path`
+- Gate state: `superseded`
+- Terminal status: `SUPERSEDED_BY_BACKGROUND_CALIBRATION_02`
+- Next allowed action: `create_calibration_02_background_contract`
+- Active work interval: closed at `2026-08-11T13:12:00Z`
+- Active substep: preserve Calibration 01 foreground evidence and hand control
+  to the background-only Calibration 02 plan. No further GUI foreground work is
+  authorized in this lane while OSRS owns the visible desktop.
 - Parent consumption: acknowledged at `2026-08-11T07:18:45Z` with disposition
   `needs-user` for the historical Inkscape blocked handoff
   `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`.
@@ -236,15 +236,33 @@ Updated: 2026-08-11T08:08:52Z
   `th1:faf94bd653343b8aeaf81520f18802587b918e53e9eef784d234746f09c49bd6`;
   canonical payload SHA-256
   `25e25835729a89b5dcdae84344e00d65f2ed067ab65b742b08a7bc52d56d1da6`.
+- Successor dispatch
+  `td1:0d9e3bb7c3aeae6aadac4e75c79b1e35342e4f8defc14bd250a8b4f4a6b99e5b`
+  resumes from the precise Inkscape page-size gap. The persisted
+  `ACTIONABLE_GAP_FOUND` payload above is preserved as incomplete/stuck
+  evidence and its handoff identity must not be reused or duplicated. Produce a
+  fresh canonical terminal payload only at the next genuine terminal condition.
+- User supersession dispatch
+  `td1:04dc9deb874a16c0cbfe9b5760e91bd1dcdd870088388c0ead1f6425f0867b68`
+  stops the foreground Inkscape/Icon Composer recovery because it conflicted
+  with the OSRS-owned visible desktop. This is not a craft failure and not a
+  renewed Inkscape blocker; it is a workflow ownership correction.
+- The saved SVG page-size correction is preserved as successful foreground
+  page correction evidence: `control-path/roundtrip.svg` now has equal
+  `width`, `height`, and `viewBox` extents (`270.93332mm` square,
+  equivalent to 1024 px at Inkscape's 96 px/in conversion). The file still
+  contains the historical `Paper` and `Cover` layers and editable `path1`.
+- The black cubic Bezier in `path1` was only a Stage 0 control-path probe used
+  to prove visible vector editing, save, reopen, and export mechanics. It is
+  not Glean icon artwork, not a candidate contour, and not approved visual
+  direction.
 
 ## Blockers
 
-- Stage 0 cannot transition because Inkscape did not produce the required
-  1024-point-square document through visible GUI interaction. The app itself is
-  healthy and positively scoped; the remaining gap is specifically the
-  Document Properties page-size control path.
+- Calibration 01 has no active blocker because it is no longer the executable
+  calibration path. It remains preserved historical evidence.
 
 ## Next Action
 
-Fix or approve a recovery for the Inkscape 1024-point-square page-size
-requirement before starting Icon Composer or reference reconstruction.
+Create `Resources/AppIconConcepts/Calibration/02/` and execute the approved
+background-only reconstruction calibration without activating GUI apps.

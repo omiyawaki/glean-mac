@@ -1,6 +1,23 @@
 # Stage 0 Control Path Report
 
-Updated: 2026-08-11T08:08:52Z
+Updated: 2026-08-11T13:12:00Z
+
+## Supersession
+
+Calibration 01 is superseded by Calibration 02 under dispatch
+`td1:04dc9deb874a16c0cbfe9b5760e91bd1dcdd870088388c0ead1f6425f0867b68`.
+The user stopped the foreground GUI lane because it conflicted with OSRS work's
+ownership of the visible desktop. No additional foreground Blender, Inkscape,
+or Icon Composer action is authorized in this calibration.
+
+The latest saved `roundtrip.svg` page-size correction is preserved as historical
+control-path evidence. It is a square document with equal root dimensions and
+viewBox (`270.93332mm`, equivalent to 1024 px at Inkscape's 96 px/in unit
+conversion), while retaining the `Paper` and `Cover` layers and editable
+`path1`. The black cubic path is only the `CP01` control-path probe used to
+prove vector creation, node editing, save, reopen, and export behavior. It is
+not Glean icon artwork, not a candidate contour, and not approved visual
+direction.
 
 ## Blender
 
