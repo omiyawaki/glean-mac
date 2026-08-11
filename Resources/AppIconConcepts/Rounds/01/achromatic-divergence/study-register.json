@@ -1,0 +1,315 @@
+{
+  "blind_order": [
+    "F14",
+    "F03",
+    "F26",
+    "F09",
+    "F20",
+    "F01",
+    "F18",
+    "F29",
+    "F11",
+    "F23",
+    "F07",
+    "F16",
+    "F30",
+    "F04",
+    "F21",
+    "F12",
+    "F25",
+    "F06",
+    "F19",
+    "F15",
+    "F28",
+    "F10",
+    "F02",
+    "F24",
+    "F17",
+    "F05",
+    "F22",
+    "F08",
+    "F27",
+    "F13"
+  ],
+  "candidate_count": 30,
+  "phase": "achromatic_divergence",
+  "schema_version": 1,
+  "studies": [
+    {
+      "behavior": "compressed",
+      "family": "treasury_tag_dossier",
+      "id": "F01",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "frontal",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "treasury_tag_dossier",
+      "id": "F02",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "frontal",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "treasury_tag_dossier",
+      "id": "F03",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "frontal",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "treasury_tag_dossier",
+      "id": "F04",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "treasury_tag_dossier",
+      "id": "F05",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "treasury_tag_dossier",
+      "id": "F06",
+      "intended_reading": "An actively handled scholarly case file with a dominant irregular sheet block",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "clipboard_or_binder",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "accordion_expansion_folder",
+      "id": "F07",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "frontal",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "accordion_expansion_folder",
+      "id": "F08",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "frontal",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "accordion_expansion_folder",
+      "id": "F09",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "frontal",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "accordion_expansion_folder",
+      "id": "F10",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "accordion_expansion_folder",
+      "id": "F11",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "accordion_expansion_folder",
+      "id": "F12",
+      "intended_reading": "Accumulated papers visibly swelling a quiet gusseted enclosure",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "generic_office_folder_or_briefcase",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "four_flap_archival_chemise",
+      "id": "F13",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "frontal",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "four_flap_archival_chemise",
+      "id": "F14",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "frontal",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "four_flap_archival_chemise",
+      "id": "F15",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "frontal",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "four_flap_archival_chemise",
+      "id": "F16",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "four_flap_archival_chemise",
+      "id": "F17",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "four_flap_archival_chemise",
+      "id": "F18",
+      "intended_reading": "A deliberately gathered paper block held by asymmetric protective planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "parcel_wallet_or_origami",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "sewn_offprint_fascicle",
+      "id": "F19",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "frontal",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "sewn_offprint_fascicle",
+      "id": "F20",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "frontal",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "sewn_offprint_fascicle",
+      "id": "F21",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "frontal",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "sewn_offprint_fascicle",
+      "id": "F22",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "sewn_offprint_fascicle",
+      "id": "F23",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "sewn_offprint_fascicle",
+      "id": "F24",
+      "intended_reading": "Several irregular scholarly offprints gathered as one handled packet",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "book_or_notebook",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "pressboard_compressor_file",
+      "id": "F25",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "frontal",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "pressboard_compressor_file",
+      "id": "F26",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "frontal",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "pressboard_compressor_file",
+      "id": "F27",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "frontal",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    },
+    {
+      "behavior": "compressed",
+      "family": "pressboard_compressor_file",
+      "id": "F28",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    },
+    {
+      "behavior": "overfilled",
+      "family": "pressboard_compressor_file",
+      "id": "F29",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    },
+    {
+      "behavior": "partially_revealed",
+      "family": "pressboard_compressor_file",
+      "id": "F30",
+      "intended_reading": "A dense working dossier visibly compressed between rigid cover planes",
+      "pose": "shallow_three_quarter",
+      "principal_risk": "office_binder_or_clipboard",
+      "value_masses": 4
+    }
+  ],
+  "value_palette": [
+    "#D8D8D8",
+    "#AAAAAA",
+    "#787878",
+    "#4A4A4A"
+  ]
+}

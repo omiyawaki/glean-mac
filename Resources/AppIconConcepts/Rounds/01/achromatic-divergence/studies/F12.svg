@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>F12</title>
+  <metadata>Round 1 achromatic study; flat editable vector geometry.</metadata>
+  <g shape-rendering="geometricPrecision" transform="matrix(0.86 0 0 0.86 71.68 71.68)">
+    <polygon points="159,316 708,171 884,665 291,865" fill="#4A4A4A"/>
+    <path d="M 742 185 L 811 218 L 775 275 L 842 310 L 802 370 L 868 408 L 824 472 L 888 514 L 839 582 L 887 625 L 856 716 L 774 669 Z" fill="#787878"/>
+    <polygon points="785,243 894,276 896,728 839,692" fill="#787878"/>
+    <path d="M 314 119 C 438 78 652 91 758 54 L 840 469 C 724 509 500 500 382 536 Z" fill="#D8D8D8"/>
+    <polygon points="280,251 765,156 866,607 350,736" fill="#AAAAAA"/>
+    <polygon points="326,754 832,628 826,792 342,932" fill="#AAAAAA"/>
+    <polygon points="735,190 832,628 826,792 747,352" fill="#AAAAAA"/>
+    <polygon points="334,793.4 829,667.4 828,696.9 337,826.9" fill="#D8D8D8"/>
+    <polygon points="340,855.7 824,729.7 822,757.6 343,886.6" fill="#D8D8D8"/>
+    <path d="M 258 291 C 378 273, 635 196, 735 190 L 832 628 C 702 632, 441 742, 326 754 Z" fill="#D8D8D8"/>
+    <polygon points="307,624.4 804.8,505.4 850,646 317,772" fill="#787878"/>
+  </g>
+</svg>

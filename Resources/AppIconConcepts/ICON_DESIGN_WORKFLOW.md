@@ -1,9 +1,9 @@
 ---
 workflow_version: 1
 status: active
-current_phase: reference_reset
+current_phase: achromatic_divergence
 gate_state: awaiting_user_decision
-next_allowed_action: await_reference_reset_gate
+next_allowed_action: await_exact_selection_of_six_F_candidates
 exploration_round: 1
 unsuccessful_rounds: 0
 locked_thesis: "A dense, overfilled packet of academic papers—gathered, kept, and repeatedly handled."
@@ -144,6 +144,13 @@ object's visual premise.
   Apple-craft, and anti-reference boards. Review PNGs remain under `.build`.
 - [`Rounds/01/reference-reset/REFERENCE_GATE.md`](Rounds/01/reference-reset/REFERENCE_GATE.md)
   — the user-owned review questions and exact advancement condition.
+- [`Rounds/01/achromatic-divergence/README.md`](Rounds/01/achromatic-divergence/README.md),
+  [`study-register.json`](Rounds/01/achromatic-divergence/study-register.json),
+  and [`studies`](Rounds/01/achromatic-divergence/studies) — the deliberate
+  source model and all 30 editable grayscale `F` studies.
+- [`Rounds/01/achromatic-divergence/ACHROMATIC_GATE.md`](Rounds/01/achromatic-divergence/ACHROMATIC_GATE.md)
+  and [`review`](Rounds/01/achromatic-divergence/review) — the blind recognition
+  protocol and promoted decision-bearing comparison boards.
 
 New exploration artifacts use stable IDs:
 
@@ -158,7 +165,7 @@ relationship in the decision log.
 
 ## Phase and gate workflow
 
-### 1. Reference reset — active
+### 1. Reference reset — complete
 
 Deliver three separately annotated boards:
 
@@ -360,3 +367,77 @@ Every future icon-design session must:
   selective platform material.
 - **Next action:** Present the three boards and await an explicit reference-reset
   gate decision. Do not draw `F01`–`F30` until that decision is recorded.
+
+### 2026-08-11 — Reference-reset gate approved
+
+- **Phase:** Reference reset complete; achromatic divergence authorized.
+- **Reviewed artifacts:** Physical references `REF-O01`–`REF-O12`, Apple craft
+  references `REF-A01`–`REF-A12` and six collision controls, and
+  anti-references `REF-X01`–`REF-X12` on the three Round 1 reference boards.
+- **Decision:** The user explicitly approved the reference-reset gate after it
+  was clarified as approval of all five construction families and the recorded
+  copying exclusions. No form, palette, material treatment, or shipping icon
+  was approved.
+- **Rationale:** The approved evidence territory is broad enough to explore
+  treasury-tag dossiers, accordion expansion folders, four-flap archival
+  chemises, sewn offprint fascicles, and pressboard compressor files without
+  relying on one inherited object construction.
+- **Rejected traits:** All previously recorded anti-reference readings and
+  prohibited palette/material treatments remain active.
+- **Retained traits:** Dominant accumulated-paper mass, irregular page-edge
+  behavior, restrained asymmetry, varied containment and binding mechanics,
+  and disciplined small-size construction.
+- **Next action:** Draw and present the complete coded `F01`–`F30` achromatic
+  study set without aesthetic preselection. Stop for the user to select exactly
+  six studies for `V01`–`V06` refinement.
+
+### 2026-08-11 — Round 1 achromatic study set assembled
+
+- **Phase:** Achromatic divergence; awaiting user decision.
+- **Reviewed artifacts:** Editable sources `F01`–`F30`, the controlled five-by-six
+  study register, the blind 32 px recognition wall, the blind 16/32/64/128 px
+  light-and-dark review board, and their deterministic hash manifest.
+- **Decision:** Mechanical completion only. Every coded study is shown in the
+  blind review; no agent-side aesthetic preselection, ranking, form approval,
+  palette decision, material treatment, or shipping-icon replacement occurred.
+- **Rationale:** The five approved physical constructions each receive the same
+  frontal/three-quarter and compressed/overfilled/partially-revealed variants.
+  The sources use only flat editable grayscale geometry and two-to-four broad
+  value masses, with paper thickness and restrained asymmetry preserved at the
+  study level. Promoted gate boards retain every ID in a fixed blind order and
+  show exact small-size previews on matched backgrounds.
+- **Rejected traits:** Color, glass, lighting, texture, fake text, folded-corner
+  badges, central ribbons, generated raster contours, and hardware essential to
+  recognition remain excluded. Any critical object misreading remains a veto.
+- **Retained traits:** Dominant paper blocks, broad irregular fore-edge bands,
+  staggered page lips, distinct containment mechanics, editable source vectors,
+  stable IDs, and actual-size recognition testing.
+- **Next action:** Record immediate readings without consulting the construction
+  register, then await the user's exact selection of six IDs. Only those six may
+  advance to `V01`–`V06` form refinement.
+
+### 2026-08-11 — Achromatic gate evidence independently verified
+
+- **Phase:** Achromatic divergence; awaiting user decision.
+- **Reviewed artifacts:** The final promoted all-size board, 32 px recognition
+  wall, current `F01`–`F30` SVGs, deterministic review manifest, external-output
+  rebuild, safe-area measurements, and unchanged shipping icon.
+- **Decision:** The evidence set is mechanically and visually fit for the blind
+  user gate. This is not an aesthetic advancement and does not approve any ID.
+- **Rationale:** An initial internal render was withheld after review found that
+  shared blank-sheet geometry collapsed toward the vetoed generic-document
+  reading. The complete set was rebuilt with neutral grayscale, connected
+  paper extrusions, broad page crowns and lips, family-defining planes rather
+  than hairline hardware, coherent attached lower planes, and an enforced
+  80-point source safe area. A second independent review found no remaining
+  systematic blocker to showing all 30 studies. Source and promoted-board hashes
+  match a fresh external-directory rebuild, and no study touches the canvas at
+  16, 32, 64, or 128 px.
+- **Rejected traits:** The superseded internal render and its smooth-base,
+  single-document collapse are not gate evidence and may not be revived.
+- **Retained traits:** All 30 stable IDs, the five-by-six controlled matrix,
+  broad accumulated-paper cues, matched light/dark review, and full user-owned
+  selection remain intact.
+- **Next action:** Show the blind boards and collect immediate misreadings plus
+  exactly six selected IDs. Do not reveal the construction register first and
+  do not begin `V01`–`V06` until the selection is recorded.

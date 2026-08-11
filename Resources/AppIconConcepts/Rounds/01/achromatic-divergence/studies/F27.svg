@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>F27</title>
+  <metadata>Round 1 achromatic study; flat editable vector geometry.</metadata>
+  <g shape-rendering="geometricPrecision" transform="matrix(0.86 0 0 0.86 71.68 71.68)">
+    <g transform="rotate(-1.5 512 512)">
+    <path d="M 193 237 L 789 197 L 850 823 L 226 873 Z" fill="#4A4A4A"/>
+    <path d="M 170 128 L 716 88 L 760 389 L 198 443 Z" fill="#787878"/>
+    <path d="M 342 120 C 465 85 677 103 787 73 L 811 514 C 694 548 469 529 354 558 Z" fill="#D8D8D8"/>
+    <path d="M 293 222 C 413 208, 714 234, 840 214 L 842 616 C 704 634, 411 619, 291 632 Z" fill="#AAAAAA"/>
+    <path d="M 269 282 C 393 262, 690 284, 798 266 L 832 794 L 816 820 C 724 846, 616 834, 542 850 C 431 836, 333 849, 241 820 L 249 308 Z" fill="#AAAAAA"/>
+    <path d="M 267 692.5 C 401 673.1, 688 700.26, 820 678.92 L 819 711.9 C 681 731.3, 395 709.96, 265 729.36 Z" fill="#D8D8D8"/>
+    <path d="M 285 762.34 C 415 744.88, 674 772.04, 802 750.7 L 804 783.6800000000001 C 660 805.02, 405 785.62, 283 803.0799999999999 Z" fill="#D8D8D8"/>
+    <path d="M 280 260 C 395 240, 694 272, 794 252 C 815 380, 820 540, 804 635 C 676 652, 381 634, 270 645 C 241 536, 258 374, 280 260 Z" fill="#D8D8D8"/>
+    <path d="M 179 199 L 719 163 L 754 389 L 206 439 Z" fill="#787878"/>
+    <path d="M 259 602 L 828 568 L 852 799 L 271 832 Z" fill="#787878"/>
+    </g>
+  </g>
+</svg>

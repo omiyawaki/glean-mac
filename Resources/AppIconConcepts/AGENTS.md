@@ -34,8 +34,10 @@ Keep these invariants:
   accepted download agreement is not evidence that version 2 is installed.
 - Update the workflow state and append a decision-log entry after meaningful
   progress or a new user decision. Never rewrite earlier decision history.
-- Keep durable editable source and decision records in this directory. Put all
-  rendered PNG exports and review sheets in `.build`; do not version a
-  reproducible binary in place of its SVG or `.icon` source.
+- Keep durable editable source and decision records in this directory. Put
+  ordinary rendered exports in `.build`. A comparison board may be promoted
+  alongside its source and deterministic hash manifest only when it is the
+  exact evidence for a user decision gate; never version a reproducible binary
+  in place of its SVG or `.icon` source.
 - Put reusable Icon Composer build or review tooling in `apple-app-tools` and
   update the Apple app blueprint; keep Glean-specific artwork here.

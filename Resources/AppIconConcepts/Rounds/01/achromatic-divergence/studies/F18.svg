@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>F18</title>
+  <metadata>Round 1 achromatic study; flat editable vector geometry.</metadata>
+  <g shape-rendering="geometricPrecision" transform="matrix(0.86 0 0 0.86 71.68 71.68)">
+    <polygon points="155,340 703,182 884,672 281,872" fill="#4A4A4A"/>
+    <polygon points="777,233 900,249 895,721 838,685" fill="#787878"/>
+    <path d="M 310 116 C 435 77 650 88 758 52 L 841 469 C 724 511 499 500 380 538 Z" fill="#D8D8D8"/>
+    <polygon points="298,252 765,160 866,607 357,740" fill="#AAAAAA"/>
+    <polygon points="333,758 832,628 826,790 349,934" fill="#AAAAAA"/>
+    <polygon points="735,194 832,628 826,790 747,354" fill="#AAAAAA"/>
+    <polygon points="341,796.9 829,666.9 828,696 344,830" fill="#D8D8D8"/>
+    <polygon points="347,858.4 824,728.4 822,756 350,889" fill="#D8D8D8"/>
+    <path d="M 276 292 C 396 274, 635 200, 735 194 L 832 628 C 702 632, 448 746, 333 758 Z" fill="#D8D8D8"/>
+    <polygon points="157,395 326,417 357,789 286,861" fill="#787878"/>
+    <polygon points="293,788 441,676 774,612 872,710 452,878" fill="#787878"/>
+  </g>
+</svg>
