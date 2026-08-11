@@ -1,6 +1,6 @@
 # Calibration 01 Status
 
-Updated: 2026-08-11T07:52:46Z
+Updated: 2026-08-11T08:08:52Z
 
 ## Lane
 
@@ -16,13 +16,13 @@ Updated: 2026-08-11T07:52:46Z
 ## Current State
 
 - Phase: `authoring_stack_setup`
-- Gate state: `in_progress`
-- Terminal status: `IN_PROGRESS_RECOVERY`
-- Next allowed action: `inkscape_stage0_gui_roundtrip`
+- Gate state: `actionable_gap`
+- Terminal status: `ACTIONABLE_GAP_FOUND`
+- Next allowed action: `fix_inkscape_1024_page_size_visible_gui_requirement`
 - Active work interval: `2026-08-11T07:52:46Z` onward
-- Active substep: reconciling the Inkscape Stage 0 evidence after the user's
-  direct-vector-authoring recovery choice, then continuing with a positively
-  scoped visible Inkscape GUI round trip.
+- Active substep: stopped after the Inkscape visible vector round trip because
+  the saved SVG still failed the explicit 1024-point-square document-size
+  requirement.
 - Parent consumption: acknowledged at `2026-08-11T07:18:45Z` with disposition
   `needs-user` for the historical Inkscape blocked handoff
   `th1:2522e0525298913e8b76a6dce4bc0b4615f4e3a5e4f38a4ac1bdfd25cf7946a4`.
@@ -189,16 +189,56 @@ Updated: 2026-08-11T07:52:46Z
     window `Inkscape 1.4.4 (dcaf3e7, 2026-05-05)` with the Welcome/Quick Setup
     screen visible.
   - The user explicitly chose to continue with Inkscape on this evidence.
+- Dossier reconciliation for the user-approved Inkscape successor was committed
+  and pushed as `112324a`.
+- Inkscape successor execution:
+  - Brought Inkscape forward through LaunchServices and positively scoped the
+    document window as `New document 1 - Inkscape`, then reopened the saved
+    file as `roundtrip.svg - Inkscape`.
+  - Created the required `Paper` and `Cover` layers through visible Layer menu
+    and Rename Layer dialogs. The default empty `Layer 1` remains present.
+  - Drew an editable cubic Bezier path on layer `Cover`, selected it in the
+    visible node tool, dragged a Bezier handle, saved, quit, reopened through
+    LaunchServices, made a second node/handle-level visible edit, and saved
+    again.
+  - First GUI save landed as `roundtrip.svg.svg` because the save panel appended
+    `.svg`; the file was renamed without changing contents to
+    `control-path/roundtrip.svg` before the required reopen.
+  - First saved SVG SHA-256:
+    `6cecf041dc172877ddf57069e9f4c5729f6b7dfecd07c76eceb76334bad1449d`.
+  - Final saved SVG SHA-256:
+    `5f1b0bf96080cb61b974561fe1206114f81d6dc9ca9580f99832e714afdef6cc`.
+  - Final SVG inspection confirms labels `Paper` and `Cover`, editable
+    `path1`, no `<image>` elements, and no `autotrace` or `potrace` markers.
+  - Required pixel exports were produced under
+    `.build/app-icon-calibration/01/control-path/inkscape-exports/` at 1024,
+    128, 32, and 16 pixels.
+  - Key visible GUI evidence is untracked under
+    `.build/app-icon-calibration/01/control-path/gui-captures/`, including
+    `inkscape-reopened_svg.png`, `inkscape-second_node_handle_edit.png`,
+    `inkscape-second_save_clean.png`,
+    `inkscape-docprops-local-size-entry-failed.png`, and
+    `inkscape-final-save-clean.png`.
+- Inkscape Stage 0 actionable gap:
+  - The explicit 1024-point-square document requirement did not pass.
+  - The visible Document Properties width/height spinboxes remained at
+    `210.000` and `297.000` with `mm` units after both a full-window coordinate
+    attempt and a foreground-window local-coordinate attempt. Evidence:
+    `inkscape-docprops-crop-pre-size.png` and
+    `inkscape-docprops-local-size-entry-failed.png`.
+  - Final root SVG dimensions remain `width="210mm"`, `height="297mm"`,
+    `viewBox="0 0 210 297"`.
+  - No scripted geometry or SVG metadata correction was applied to bypass the
+    visible-GUI requirement.
 
 ## Blockers
 
-- None currently. If a new genuine Inkscape failure appears, distinguish app
-  readiness, window placement, accessibility scope, and process health with
-  direct evidence before declaring a blocker.
+- Stage 0 cannot transition because Inkscape did not produce the required
+  1024-point-square document through visible GUI interaction. The app itself is
+  healthy and positively scoped; the remaining gap is specifically the
+  Document Properties page-size control path.
 
 ## Next Action
 
-Complete the Inkscape Stage 0 create-save-quit-reopen-edit round trip through
-LaunchServices and positively scoped visible GUI interaction, then use the
-installed Inkscape CLI only for inspection and 1024, 128, 32, and 16 pixel
-exports.
+Fix or approve a recovery for the Inkscape 1024-point-square page-size
+requirement before starting Icon Composer or reference reconstruction.

@@ -6,19 +6,22 @@ Glean app-icon workflow.
 ## Current Gate
 
 - Phase: `authoring_stack_setup`
-- Gate state: `in_progress`
-- Current substep: active Inkscape recovery. Blender Stage 0 passed after the
-  user-cleared recovery. The historical Inkscape timeout evidence remains
-  preserved, but the user explicitly chose to continue with Inkscape after a
-  read-only diagnostic showed the prior blocker was a Gatekeeper first-launch
-  approval/UI-contention issue rather than an Inkscape or hardware
-  incompatibility.
+- Gate state: `actionable_gap`
+- Current substep: Inkscape recovery produced a GUI-authored vector round trip,
+  but Stage 0 is stopped on an actionable page-size gap. Blender Stage 0 passed
+  after the user-cleared recovery. The historical Inkscape timeout evidence
+  remains preserved, and the later user-approved Inkscape successor confirms the
+  app is launchable and positively scoped after Gatekeeper approval.
 - Parent/orchestrator consumed the historical blocked handoff with disposition
   `needs-user`. The successor is now active under dispatch
   `td1:47eae775bee5956714cc1429ee1e7ed3b2654c366dd847c3af8706961851d29c`.
 - Stage 0 is not passed. The reference-reconstruction phase may not begin until
   the Blender, Inkscape, and Icon Composer direct-manipulation round trips are
   complete, inspected, committed, pushed, and reviewed against the plan.
+- Current Inkscape gap: `control-path/roundtrip.svg` contains the required
+  visible-GUI Bezier path and `Paper`/`Cover` layers, but the root document
+  remains `210mm x 297mm` instead of the required 1024-point square after the
+  Document Properties spinboxes could not be set through Computer Use.
 
 This directory contains only durable source, lock, metric, and review artifacts
 for the calibration lane. Source reference pixels, intermediate screenshots,

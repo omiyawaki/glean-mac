@@ -1,6 +1,6 @@
 # Stage 0 Control Path Report
 
-Updated: 2026-08-11T07:52:46Z
+Updated: 2026-08-11T08:08:52Z
 
 ## Blender
 
@@ -146,7 +146,7 @@ coordinate clicks, or any other task's UI.
 
 ## Inkscape
 
-Status: **in progress after corrected diagnosis**
+Status: **actionable gap after visible vector round trip**
 
 Inkscape was launched as `/Applications/Inkscape.app` and appeared in the app
 registry as running under bundle id `org.inkscape.Inkscape`. However,
@@ -216,6 +216,91 @@ Computer Use. If the same Inkscape build is reused, first verify read-only
 `sky.get_app_state` can return a named Inkscape document window before any
 calibration art is attempted. The post-approval diagnostic satisfied that
 read-only precondition, and the user then authorized the Inkscape continuation.
+
+Successor execution result:
+
+Inkscape was brought forward through LaunchServices and stayed positively
+scoped as `org.inkscape.Inkscape`. The Welcome flow was dismissed inside the
+Inkscape app, a new document window was created, and the visible Layer menu /
+Rename Layer dialogs were used to produce exact `Paper` and `Cover` layer
+labels. The default empty `Layer 1` remains present.
+
+The visible canvas work produced an editable cubic Bezier path on layer
+`Cover`. The path was selected in the node tool, a Bezier handle was dragged,
+the file was saved, Inkscape was quit cleanly, the saved file was reopened
+through LaunchServices, and a second visible node/handle-level edit was saved.
+The reopened app window was positively scoped as:
+
+```text
+roundtrip.svg - Inkscape
+```
+
+The first GUI save landed as `roundtrip.svg.svg` because the save panel's
+automatic extension handling appended `.svg`. The file was renamed without
+changing contents to the required path before the reopen:
+
+```text
+Resources/AppIconConcepts/Calibration/01/control-path/roundtrip.svg
+```
+
+SVG hashes:
+
+```text
+first save: 6cecf041dc172877ddf57069e9f4c5729f6b7dfecd07c76eceb76334bad1449d
+final save: 5f1b0bf96080cb61b974561fe1206114f81d6dc9ca9580f99832e714afdef6cc
+```
+
+Final SVG inspection:
+
+```text
+root width:  210mm
+root height: 297mm
+viewBox:     0 0 210 297
+layers:      Layer 1, Paper, Cover
+path:        path1, editable cubic Bezier data on layer Cover
+rasters:     none
+autotrace:   none
+```
+
+Final path data:
+
+```text
+M 23.537556,92.10357 C 40.218387,66.159913 7.870793,239.60691 74.887443,172.87267
+```
+
+Inkscape CLI query after the second save reported:
+
+```text
+svg1,88.9608,338.024,194.078,373.53
+layer3,88.9608,338.024,194.078,373.53
+path1,88.9608,338.024,194.078,373.53
+```
+
+The required PNG export sizes were produced under
+`.build/app-icon-calibration/01/control-path/inkscape-exports/`:
+
+```text
+1024x1024  daf8e637de1957b2290d7075ce65054b882ee40bb6cfee292e6754d2d9c3a042
+128x128    ae894860b43eef5ba22043689e1027d4a2b16f2876ebc2c2cbf992c323de9edf
+32x32      a74cef397e5c08373cc5101b4610631f9d31deb1b3530d81b1730985b5aa0888
+16x16      3f27a72cdad6f1eff9b24ab1982eac881b9d764b92d830d8e8b5f766e1d81ab7
+```
+
+Actionable gap:
+
+The explicit 1024-point-square document-size requirement did not pass. The
+Document Properties width and height spinboxes stayed at `210.000` and
+`297.000` with `mm` units after both a full-window coordinate attempt and a
+foreground-window local-coordinate attempt. Evidence captures:
+
+```text
+.build/app-icon-calibration/01/control-path/gui-captures/inkscape-docprops-crop-pre-size.png
+.build/app-icon-calibration/01/control-path/gui-captures/inkscape-docprops-local-size-entry-failed.png
+```
+
+No scripted geometry or SVG metadata correction was applied to bypass the
+visible-GUI requirement. Because the saved root document is still A4, Inkscape
+Stage 0 is not passed and this lane stops before Icon Composer.
 
 ## Icon Composer
 
