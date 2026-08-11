@@ -527,14 +527,27 @@ def validate_sentinel_log(path: Path) -> dict:
         if not baseline:
             failures.append(f"sentinel record {line_no} missing baseline")
             continue
-        if record.get("final_frontmost_identity") != baseline:
-            failures.append(f"sentinel record {line_no} final frontmost identity != baseline")
+        if record.get("baseline_is_target") is not False:
+            failures.append(f"sentinel record {line_no} baseline is target-owned")
+        if record.get("final_is_target") is not False:
+            failures.append(f"sentinel record {line_no} final frontmost identity is target-owned")
+        if not isinstance(record.get("focus_transition_timeline"), list):
+            failures.append(f"sentinel record {line_no} missing focus transition timeline")
+        if record.get("target_frontmost_sample_count") != 0:
+            failures.append(f"sentinel record {line_no} target frontmost sample count={record.get('target_frontmost_sample_count')}")
+        if record.get("target_window_sample_count") != 0:
+            failures.append(f"sentinel record {line_no} target window sample count={record.get('target_window_sample_count')}")
+        if record.get("target_activation_events"):
+            failures.append(f"sentinel record {line_no} target activation events present")
         for sample in record.get("samples", []):
-            observed = sample.get("frontmost_identity")
-            if observed != baseline:
-                failures.append(f"sentinel record {line_no} frontmost identity {observed!r} != baseline {baseline!r}")
-            if sample.get("activation_event_count") != 0 or sample.get("session_event_count") != 0:
-                failures.append(f"sentinel record {line_no} activation/session rows present")
+            if sample.get("baseline_is_target") is not False:
+                failures.append(f"sentinel record {line_no} sample baseline is target-owned")
+            if sample.get("frontmost_is_target") is not False:
+                failures.append(f"sentinel record {line_no} sample frontmost is target-owned: {sample.get('frontmost_identity')!r}")
+            if sample.get("target_activation_event_count") != 0 or sample.get("target_activation_events"):
+                failures.append(f"sentinel record {line_no} target activation rows present")
+            if sample.get("session_event_count") != 0:
+                failures.append(f"sentinel record {line_no} session rows present")
             if sample.get("target_window_rows"):
                 failures.append(f"sentinel record {line_no} target window rows present: {sample.get('target_window_rows')}")
             latency = sample.get("api_latency_seconds", {})

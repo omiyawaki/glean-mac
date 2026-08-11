@@ -104,11 +104,18 @@ def main() -> int:
     require("probe FINAL message missing after drain" in supervisor, "Swift supervisor does not fully drain probe FINAL after exit", failures)
     require("try writeAtomicJSON(report, to: reportPath)" in supervisor, "report write errors may be swallowed", failures)
     require("--self-test" in supervisor, "Swift supervisor lacks self-test mode", failures)
-    require("sleep_sampling_collects_200_stable_samples" in supervisor, "Swift supervisor self-test does not require 200 stable samples", failures)
+    require("sleep_sampling_collects_200_policy_samples" in supervisor, "Swift supervisor self-test does not require 200 policy samples", failures)
+    require("non_target_focus_transition_allowed" in supervisor, "Swift supervisor self-test does not prove non-target foreground changes are allowed", failures)
+    require("injected_target_frontmost_matching_fails_closed" in supervisor, "Swift supervisor self-test lacks injected target-frontmost matching", failures)
     require("injected_target_window_matching_fails_closed" in supervisor, "Swift supervisor self-test lacks injected target-window matching", failures)
     require("probe_stall_fails_closed" in supervisor, "Swift supervisor self-test lacks probe-stall case", failures)
     require("timeout_reaping_fails_closed" in supervisor, "Swift supervisor self-test lacks timeout/reaping case", failures)
     require("binary_sha256" in supervisor, "Swift supervisor self-test lacks binary hash evidence", failures)
+    require("target application became frontmost" in supervisor, "Swift supervisor does not fail on target-owned frontmost application", failures)
+    require("target activation notification observed" in supervisor, "Swift supervisor does not fail on target activation notifications", failures)
+    require("focus_transition_timeline" in supervisor, "Swift supervisor does not preserve focus-transition timeline", failures)
+    require("frontmost_is_target" in supervisor, "Swift supervisor does not record target-owned frontmost classification", failures)
+    require("baseline_is_target" in supervisor and "final_is_target" in supervisor, "Swift supervisor does not record baseline/final target ownership", failures)
     forbidden_supervisor_terms = [
         "osascript",
         "System Events",
@@ -145,7 +152,10 @@ def main() -> int:
     require("target_invocations_started" in files["verify_cp02_stage0.py"], "Stage 0 driver does not fail before target invocations on stale audit", failures)
     require("SUPERSAMPLE_SCALE = 4" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks supersampled parity procedure", failures)
     require("ALPHA_THRESHOLD = 128" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks declared alpha threshold", failures)
-    require("validate_sentinel_log" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks sentinel zero-activation assertion", failures)
+    require("validate_sentinel_log" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks sentinel policy assertion", failures)
+    require("target frontmost sample count" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject target frontmost samples", failures)
+    require("target activation rows present" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject target activation rows", failures)
+    require("focus transition timeline" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not require focus-transition timeline", failures)
     require("validate_hash_isolation" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks unrelated-3D hash isolation check", failures)
     require("validate_handle_delta" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks one-handle delta check", failures)
     require("EXPECTED_QUERY_BOUNDS" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks fixed Inkscape query bounds", failures)
@@ -179,8 +189,10 @@ def main() -> int:
         require(supervisor_self_test.get("status") == "passed", "native supervisor self-test did not pass", failures)
         checks = supervisor_self_test.get("checks", {})
         for check_name in (
-            "strict_true_sentinel_evidence",
-            "strict_sleep_sentinel_evidence",
+            "policy_true_sentinel_evidence",
+            "policy_sleep_sentinel_evidence",
+            "non_target_focus_transition_allowed",
+            "injected_target_frontmost_matching_fails_closed",
             "unique_per_command_logs",
         ):
             require(checks.get(check_name) is True, f"native supervisor self-test missing/passing false: {check_name}", failures)

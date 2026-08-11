@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-11T14:53:58Z
+Updated: 2026-08-11T23:34:21Z
 
 ## Lane
 
-- Dispatch: `td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0`
-- Contract SHA-256: `391b771061c807845373be7954cefbf322e37bb1d0a93f211a32087c7e043a0c`
+- Dispatch: `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`
+- Contract SHA-256: `29e4b166c6fc34b43a9ded25d46e11a6096a47deb93617b8350bbc336eb3c5b8`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -19,12 +19,12 @@ Updated: 2026-08-11T14:53:58Z
 ## Current State
 
 - Phase: `background_authoring_stack_setup`
-- Gate state: `blocked`
-- Terminal status: `BLOCKED`
-- Next allowed action: `await_user_decision_on_foreground_sentinel_policy`
-- Active work interval: closed at `2026-08-11T14:46:01Z`
-- Active substep: stopped after target-free native supervisor self-test failed
-  closed under unrelated foreground activation/focus changes.
+- Gate state: `in_progress`
+- Terminal status: `AUDIT_READY`
+- Next allowed action: `parent_independent_read_only_static_review`
+- Active work interval: closed at `2026-08-11T23:34:21Z`
+- Active substep: target-free sentinel policy checkpoint is ready for parent
+  independent read-only review.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -158,28 +158,60 @@ Updated: 2026-08-11T14:53:58Z
   non-target foreground transitions while still failing on any target
   activation/window, or instead schedule a stable foreground interval. This
   lane remains unarchived and idle until that decision.
+- User-approved successor dispatch
+  `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`
+  permits recorded non-target foreground transitions, including Finder or OSRS,
+  as non-failures. Every transition must remain recorded. Target isolation is
+  unchanged and still fails closed on Blender, Inkscape, or Icon Composer
+  becoming frontmost, any target-owned onscreen finite positive-area
+  alpha-greater-than-zero window, nil or malformed NSWorkspace/CoreGraphics
+  state, probe stall over 500 ms, sample gap over 250 ms, session resign/sleep,
+  target timeout, or target process error.
+- Native Swift supervisor revised target-free for the approved policy. It now
+  records baseline/final frontmost identity, activation events, target
+  classification, focus-transition timeline, target-window rows, API latency,
+  max sample gap, one-second grace, and probe FINAL receipt. Non-target
+  foreground transitions are evidence and not failures; target frontmost,
+  target activation, and target-owned onscreen windows remain fail-closed.
+- Target-free native supervisor self-test passed at `2026-08-11T23:33:35Z`.
+  Binary SHA-256:
+  `0a794a15d49f5f23935c1864c85f688f113aa38ba24b9cd5d45a3a4aec032f61`.
+  Passed checks include true command execution, 200-policy-sample sleep
+  sampling, non-target focus transition allowed, injected target-frontmost
+  matching fail-closed, injected target-window matching fail-closed,
+  timeout/reaping, probe stall, report schema, unique per-command logs, and
+  binary hash.
+- Static pre-attempt audit regenerated and passed at `2026-08-11T23:33:48Z`.
+  Artifact:
+  `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`.
+  The PASS binds SHA-256s for all 15 operative scripts plus the compiled Swift
+  supervisor above, and the Stage 0 driver gate refuses stale, mismatched, or
+  failed audit evidence before any target invocation.
+- Target-free verification passed: `python3 -m py_compile` over all
+  Calibration 02 Python scripts, `python3 -m json.tool` over the static audit,
+  explicit policy-check assertions, `git diff --check`, and protected-path diff
+  proof. No Blender, Inkscape, `ictool`, or Icon Composer process was launched
+  in this successor turn.
 
 ## Storage Disposition
 
 - Cleanup manifest id: `cleanup-cal02-background-round-2`
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
-- Cleanup state: `cleanup_deferred_with_blocker`
-- Archive blocker: parent decision is required for the foreground-stability
-  blocker before independent static PASS review; do not archive this task or
-  delete evidence.
+- Cleanup state: `cleanup_not_allowed_yet`
+- Archive blocker: parent independent read-only review of the target-free
+  `AUDIT_READY` checkpoint and explicit acknowledgement before `CAL02-A1`;
+  do not archive this task or delete evidence.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked. The native supervisor
-  self-test cannot currently prove strict true/sleep evidence because unrelated
-  foreground activation changed the exact baseline frontmost identity during
-  sampling. No Blender/Inkscape/ictool relaunch is allowed before parent
-  decides whether to wait for a stable foreground window or schedule an
-  alternate safe static-review window.
+- Target-tool execution is intentionally blocked pending parent independent
+  read-only review and explicit acknowledgement of this static PASS. `CAL02-A1`
+  and its focused-remediation budget remain unconsumed.
 
 ## Next Action
 
-Remain idle until the user chooses the foreground-sentinel policy. The first
-post-audit target execution remains `CAL02-A1`; no target executable has been
+Parent reviewer should perform independent read-only review of the static PASS
+and hash binding. If acknowledged, the next scheduled successor may begin the
+first post-audit target execution as `CAL02-A1`. No target executable has been
 relaunched in this recovery turn.

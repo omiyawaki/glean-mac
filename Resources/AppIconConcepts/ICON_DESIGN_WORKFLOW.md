@@ -593,3 +593,34 @@ Every future icon-design session must:
   restricted-pixel handling, and unchanged shipping icon remain authoritative.
 - **Next action:** Verify the background authoring stack and run the Stage 0
   background control proof under the focus/window sentinel.
+
+### 2026-08-11 — Non-target foreground transitions approved for sentinel
+
+- **Phase:** Background authoring stack setup; in progress.
+- **Reviewed artifacts:** Parent consumption of handoff
+  `th1:f7ed61b6418d71cd4f88f081cff4656495212066e1be3d90e3f03bcdb513d23b`,
+  user successor approval dispatch
+  `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`,
+  and the target-free native supervisor/static audit harness.
+- **Decision:** Permit recorded foreground transitions among non-target apps,
+  including Finder or OSRS, during background-only calibration commands. These
+  transitions are evidence, not failures. Strict target isolation remains
+  unchanged for Blender, Inkscape, Icon Composer, and target-owned onscreen
+  windows.
+- **Rationale:** OSRS and other non-target desktop state can legitimately own or
+  change the foreground while this lane is restricted to background operation.
+  The safety property needed for Calibration 02 is absence of target foreground
+  activation or visible target windows, plus fail-closed timing/session/API
+  behavior, not immobility of unrelated desktop focus.
+- **Rejected traits:** Treating unrelated non-target activation as proof of a
+  target leak, weakening target app-root matching, suppressing focus-transition
+  evidence, relaunching target tools before independent static review, or
+  counting `CP02-HARNESS-PREFLIGHT-01` as `CAL02-A1`.
+- **Retained traits:** `CP02-HARNESS-PREFLIGHT-01` remains invalid provenance
+  with safety evidence limited to `no activation observed; absence not proven`.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed. No Glean icon
+  candidate, palette, material treatment, shipping icon replacement, app source
+  change, or Icon Composer GUI checkpoint is authorized.
+- **Next action:** Revise the target-free native supervisor, self-tests,
+  schema/static audit, and Stage 0 stale-audit gate, then stop at `AUDIT_READY`
+  for parent independent read-only review before any target relaunch.

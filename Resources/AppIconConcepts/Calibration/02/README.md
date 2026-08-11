@@ -7,8 +7,8 @@ visible desktop is owned by OSRS work.
 
 ## Authority
 
-- Dispatch: `td1:db2edbbeaafee811cf0dd31e2966f0c4104180fa682c5d136e6554ee1e0a5cd0`
-- Contract SHA-256: `391b771061c807845373be7954cefbf322e37bb1d0a93f211a32087c7e043a0c`
+- Dispatch: `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`
+- Contract SHA-256: `29e4b166c6fc34b43a9ded25d46e11a6096a47deb93617b8350bbc336eb3c5b8`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -81,10 +81,15 @@ Untracked evidence lives under `.build/app-icon-calibration/02/`:
 
 Stage 0 passes only when all of the following pass without GUI activation:
 
-1. A focus/window sentinel records frontmost bundle state before, during, and
-   after each target command and fails closed unless every during/after sample
-   preserves the exact successful before-sample frontmost bundle and no target
-   GUI windows appear.
+1. A focus/window sentinel records baseline, final identity, activation events,
+   and the full foreground-transition timeline for each target command. Recorded
+   transitions among non-target applications such as Finder or OSRS are
+   permitted. It fails closed if Blender, Inkscape, or Icon Composer becomes
+   frontmost; if any target-owned onscreen finite positive-area
+   alpha-greater-than-zero window appears; if NSWorkspace/CoreGraphics state is
+   nil or malformed; if the probe stalls over 500 ms; if any sample gap exceeds
+   250 ms; on session resign or sleep; on target timeout; or on target process
+   error.
 2. Blender background creates, saves, quits, reopens, edits, and resaves the
    native `CP02 - CONTROL PATH, NOT ARTWORK` `.blend` fixture.
 3. The `.blend` contains literal scene-root collections `REFERENCE_3D`,

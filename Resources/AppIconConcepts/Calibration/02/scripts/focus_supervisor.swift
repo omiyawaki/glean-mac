@@ -78,6 +78,25 @@ func sameIdentity(_ left: [String: Any]?, _ right: [String: Any]?) -> Bool {
     return true
 }
 
+func stringField(_ identity: [String: Any]?, _ key: String) -> String {
+    guard let identity else { return "" }
+    return String(describing: identity[key] ?? "")
+}
+
+func intField(_ identity: [String: Any]?, _ key: String) -> Int32? {
+    guard let identity, let value = identity[key] else { return nil }
+    if let number = value as? NSNumber {
+        return number.int32Value
+    }
+    if let intValue = value as? Int {
+        return Int32(intValue)
+    }
+    if let int32Value = value as? Int32 {
+        return int32Value
+    }
+    return nil
+}
+
 func canonicalContentsRoots(_ target: Target) -> [String] {
     var roots: [String] = []
     switch target.bundleID {
@@ -103,6 +122,49 @@ func canonicalContentsRoots(_ target: Target) -> [String] {
 
 func pathMatchesCanonicalRoot(_ path: String, target: Target) -> Bool {
     canonicalContentsRoots(target).contains { path.hasPrefix($0) }
+}
+
+func identityIsTarget(_ identity: [String: Any]?, targets: [Target]) -> Bool {
+    guard let identity else { return false }
+    let bundleID = stringField(identity, "bundle_id")
+    let path = stringField(identity, "path")
+    let pid = intField(identity, "pid")
+    for target in targets {
+        if bundleID == target.bundleID {
+            return true
+        }
+        if !path.isEmpty && pathMatchesCanonicalRoot(path, target: target) {
+            return true
+        }
+        if path.isEmpty, let pid, let resolvedPath = pidPath(pid), pathMatchesCanonicalRoot(resolvedPath, target: target) {
+            return true
+        }
+    }
+    return false
+}
+
+func targetActivationEvents(_ events: [[String: Any]], targets: [Target]) -> [[String: Any]] {
+    events.filter { identityIsTarget($0, targets: targets) }
+}
+
+func focusTransitionTimeline(_ samples: [[String: Any]]) -> [[String: Any]] {
+    var timeline: [[String: Any]] = []
+    var previous: [String: Any]? = nil
+    for sample in samples {
+        guard let current = sample["frontmost_identity"] as? [String: Any] else { continue }
+        let changedFromPrevious = previous == nil || !sameIdentity(current, previous)
+        if changedFromPrevious {
+            timeline.append([
+                "sampled_at": sample["sampled_at"] ?? "",
+                "monotonic_seconds": sample["monotonic_seconds"] ?? 0.0,
+                "frontmost_identity": current,
+                "frontmost_is_target": sample["frontmost_is_target"] ?? false,
+                "changed_from_baseline": sample["frontmost_changed_from_baseline"] ?? false
+            ])
+        }
+        previous = current
+    }
+    return timeline
 }
 
 func runningApplicationPIDs(targets: [Target]) -> Set<Int32> {
@@ -245,13 +307,20 @@ func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[Str
     var violations: [String] = []
     let frontmost = frontmostIdentity()
     let frontmostDone = monotonicSeconds()
+    let baselineIsTarget = identityIsTarget(baseline, targets: targets)
+    let frontmostIsTarget = identityIsTarget(frontmost, targets: targets)
+    let targetActivations = targetActivationEvents(activationEvents, targets: targets)
     if frontmost == nil {
         violations.append("NSWorkspace frontmostApplication returned nil")
-    } else if baseline != nil && !sameIdentity(frontmost, baseline) {
-        violations.append("frontmost identity changed from exact baseline")
     }
-    if !activationEvents.isEmpty {
-        violations.append("NSWorkspace activation notification observed")
+    if baselineIsTarget {
+        violations.append("baseline frontmost application is target-owned")
+    }
+    if frontmostIsTarget {
+        violations.append("target application became frontmost")
+    }
+    if !targetActivations.isEmpty {
+        violations.append("target activation notification observed")
     }
     if !sessionEvents.isEmpty {
         violations.append("session resign/sleep notification observed")
@@ -265,12 +334,20 @@ func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[Str
     return [
         "sampled_at": wallStamp(),
         "monotonic_seconds": now,
+        "baseline_frontmost_identity": baseline as Any,
+        "baseline_is_target": baselineIsTarget,
         "frontmost_identity": frontmost as Any,
+        "frontmost_is_target": frontmostIsTarget,
+        "frontmost_changed_from_baseline": baseline != nil && !sameIdentity(frontmost, baseline),
         "target_pids": pids.sorted().map(Int.init),
         "target_window_rows": targetWindows,
         "window_rows": windows,
         "window_count": windows.count,
+        "activation_events": activationEvents,
         "activation_event_count": activationEvents.count,
+        "target_activation_events": targetActivations,
+        "target_activation_event_count": targetActivations.count,
+        "session_events": sessionEvents,
         "session_event_count": sessionEvents.count,
         "api_latency_seconds": [
             "frontmost": frontmostDone - apiStart,
@@ -405,7 +482,8 @@ func runProbe(args: [String]) -> Int32 {
             "observed_at": wallStamp(),
             "pid": Int(app?.processIdentifier ?? -1),
             "bundle_id": app?.bundleIdentifier ?? "",
-            "localized_name": app?.localizedName ?? ""
+            "localized_name": app?.localizedName ?? "",
+            "path": app?.executableURL?.path ?? ""
         ])
     }
     let sessionNames: [NSNotification.Name] = [
@@ -471,12 +549,23 @@ func runProbe(args: [String]) -> Int32 {
         }
     }
     let violations = samples.flatMap { ($0["violations"] as? [String]) ?? [] }
+    let finalFrontmost = (samples.last?["frontmost_identity"] as? [String: Any]) ?? [:]
+    let activationTimeline = (samples.last?["activation_events"] as? [[String: Any]]) ?? []
+    let targetActivationTimeline = targetActivationEvents(activationTimeline, targets: targets)
     let report: [String: Any] = [
         "kind": "FINAL",
         "schema_version": schemaVersion,
         "status": violations.isEmpty ? "passed" : "failed",
         "baseline": baseline,
+        "baseline_is_target": identityIsTarget(baseline, targets: targets),
+        "final_frontmost_identity": finalFrontmost,
+        "final_is_target": identityIsTarget(finalFrontmost, targets: targets),
         "sample_count": samples.count,
+        "focus_transition_timeline": focusTransitionTimeline(samples),
+        "activation_events": activationTimeline,
+        "target_activation_events": targetActivationTimeline,
+        "target_frontmost_sample_count": samples.filter { ($0["frontmost_is_target"] as? Bool) == true }.count,
+        "target_window_sample_count": samples.filter { !(($0["target_window_rows"] as? [[String: Any]]) ?? []).isEmpty }.count,
         "violations": Array(Set(violations)).sorted(),
         "finished_at": wallStamp()
     ]
@@ -808,6 +897,9 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     }
     let uniqueViolations = Array(Set(violations)).sorted()
     let finalFrontmost = (samples.last?["frontmost_identity"] as? [String: Any]) ?? [:]
+    let baseline = ready?["baseline"] as? [String: Any]
+    let activationTimeline = (samples.last?["activation_events"] as? [[String: Any]]) ?? []
+    let targetActivationTimeline = targetActivationEvents(activationTimeline, targets: targets)
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "supervisor": supervisorName,
@@ -817,10 +909,17 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "command": command,
         "targets": targets.map(dictTarget),
         "target_pid": Int(targetPID),
-        "baseline_frontmost_identity": ready?["baseline"] ?? NSNull(),
+        "baseline_frontmost_identity": baseline as Any? ?? NSNull(),
+        "baseline_is_target": identityIsTarget(baseline, targets: targets),
         "final_frontmost_identity": finalFrontmost,
+        "final_is_target": identityIsTarget(finalFrontmost, targets: targets),
         "samples": samples,
         "during_sample_count": samples.count,
+        "focus_transition_timeline": focusTransitionTimeline(samples),
+        "activation_events": activationTimeline,
+        "target_activation_events": targetActivationTimeline,
+        "target_frontmost_sample_count": samples.filter { ($0["frontmost_is_target"] as? Bool) == true }.count,
+        "target_window_sample_count": samples.filter { !(($0["target_window_rows"] as? [[String: Any]]) ?? []).isEmpty }.count,
         "max_sample_gap_seconds": maxGap,
         "grace_seconds": Double(graceUsec) / 1_000_000.0,
         "timeout_triggered": timeoutTriggered,
@@ -888,8 +987,27 @@ func selfTest(output: String) -> Int32 {
         ]],
         targetPIDs: [getpid()]
     )
+    let targetFixture = [Target(name: "Blender", bundleID: "org.blenderfoundation.blender", processNames: ["Blender"])]
+    let injectedTargetIdentity: [String: Any] = [
+        "pid": -1,
+        "bundle_id": "org.blenderfoundation.blender",
+        "localized_name": "Blender",
+        "path": "/Applications/Blender.app/Contents/MacOS/Blender"
+    ]
+    let injectedNonTargetBefore: [String: Any] = [
+        "pid": -2,
+        "bundle_id": "com.apple.finder",
+        "localized_name": "Finder",
+        "path": "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+    ]
+    let injectedNonTargetAfter: [String: Any] = [
+        "pid": -3,
+        "bundle_id": "com.jagex.osrs",
+        "localized_name": "OSRS",
+        "path": "/Applications/OSRS.app/Contents/MacOS/OSRS"
+    ]
     let reportSchema = ["schema_version", "supervisor", "run_id", "command", "samples", "violations", "exit_code"].allSatisfy { trueReport.keys.contains($0) }
-    func hasStrictSentinelEvidence(_ report: [String: Any]) -> Bool {
+    func hasPolicySentinelEvidence(_ report: [String: Any]) -> Bool {
         guard
             (report["schema_version"] as? Int) == schemaVersion,
             (report["exit_code"] as? Int) == 0,
@@ -899,7 +1017,14 @@ func selfTest(output: String) -> Int32 {
             (report["probe_final_received"] as? Bool) == true,
             let baseline = report["baseline_frontmost_identity"] as? [String: Any],
             let final = report["final_frontmost_identity"] as? [String: Any],
-            sameIdentity(baseline, final),
+            identityIsTarget(baseline, targets: emptyTargets) == false,
+            identityIsTarget(final, targets: emptyTargets) == false,
+            (report["baseline_is_target"] as? Bool) == false,
+            (report["final_is_target"] as? Bool) == false,
+            (report["target_frontmost_sample_count"] as? Int) == 0,
+            (report["target_window_sample_count"] as? Int) == 0,
+            ((report["target_activation_events"] as? [[String: Any]]) ?? []).isEmpty,
+            report["focus_transition_timeline"] as? [[String: Any]] != nil,
             let samples = report["samples"] as? [[String: Any]],
             !samples.isEmpty,
             (report["max_sample_gap_seconds"] as? Double ?? 999.0) <= maxSampleGapSeconds
@@ -908,9 +1033,17 @@ func selfTest(output: String) -> Int32 {
         }
         for item in samples {
             if !sameIdentity(item["frontmost_identity"] as? [String: Any], baseline) {
+                if (item["frontmost_is_target"] as? Bool) == true {
+                    return false
+                }
+            }
+            if (item["frontmost_is_target"] as? Bool) == true {
                 return false
             }
-            if (item["activation_event_count"] as? Int ?? -1) != 0 || (item["session_event_count"] as? Int ?? -1) != 0 {
+            if (item["target_activation_event_count"] as? Int ?? -1) != 0 {
+                return false
+            }
+            if (item["session_event_count"] as? Int ?? -1) != 0 {
                 return false
             }
             if let rows = item["target_window_rows"] as? [[String: Any]], !rows.isEmpty {
@@ -952,10 +1085,12 @@ func selfTest(output: String) -> Int32 {
     let binaryHash = shasum(binary)
     let checks: [String: Bool] = [
         "true_command_passes": (trueReport["exit_code"] as? Int) == 0,
-        "sleep_sampling_collects_200_stable_samples": ((sleepReport["samples"] as? [[String: Any]])?.count ?? 0) >= 200 && (sleepReport["exit_code"] as? Int) == 0,
-        "strict_true_sentinel_evidence": hasStrictSentinelEvidence(trueReport),
-        "strict_sleep_sentinel_evidence": hasStrictSentinelEvidence(sleepReport),
+        "sleep_sampling_collects_200_policy_samples": ((sleepReport["samples"] as? [[String: Any]])?.count ?? 0) >= 200 && (sleepReport["exit_code"] as? Int) == 0,
+        "policy_true_sentinel_evidence": hasPolicySentinelEvidence(trueReport),
+        "policy_sleep_sentinel_evidence": hasPolicySentinelEvidence(sleepReport),
         "timeout_reaping_fails_closed": (timeoutReport["timeout_triggered"] as? Bool) == true && (timeoutReport["exit_code"] as? Int) != 0,
+        "non_target_focus_transition_allowed": !sameIdentity(injectedNonTargetBefore, injectedNonTargetAfter) && !identityIsTarget(injectedNonTargetBefore, targets: targetFixture) && !identityIsTarget(injectedNonTargetAfter, targets: targetFixture),
+        "injected_target_frontmost_matching_fails_closed": identityIsTarget(injectedTargetIdentity, targets: targetFixture),
         "injected_target_window_matching_fails_closed": injected.count == 1,
         "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat after READY") || ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat"),
         "report_schema": reportSchema,
