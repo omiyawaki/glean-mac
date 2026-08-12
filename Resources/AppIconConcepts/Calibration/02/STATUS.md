@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T03:02:00Z
+Updated: 2026-08-12T06:18:00Z
 
 ## Lane
 
-- Dispatch: `td1:1978bc252c3448477d7da266b8e2ecf66fef9f13cc6d61798bb05605fb3a8c60`
-- Contract SHA-256: `1d3f7c8781b558acc6e5fe093563df98153dd154e0ce791a01c551d91d6058fd`
+- Dispatch: `td1:8f40ad67dc7e0e0b9c82c6a3fd3752a7f907b80d5a8d9a71c4a41fd2e44b882a`
+- Contract SHA-256: `890862803c706356d93a49b48466c6ba0c497937455ee2c48d0727cdc9513372`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -22,12 +22,13 @@ Updated: 2026-08-12T03:02:00Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free repair of the fifth rejected
+- Active work interval: completed target-free repair of the sixth rejected
   static checkpoint. The successor commit is intentionally not embedded here
   because that would be self-referential; bind it through Git history, the
   review/content manifests, and the terminal handoff.
 - Active substep: waiting for parent independent read-only review of the fresh
-  target-free native-launcher static PASS. Do not launch Blender, Inkscape,
+  target-free native-launcher `AUDIT_READY` checkpoint. Do not launch Blender,
+  Inkscape,
   `ictool`, or Icon Composer until the parent explicitly acknowledges an
   independent PASS and authorizes `CAL02-A1`.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
@@ -408,6 +409,30 @@ Updated: 2026-08-12T03:02:00Z
   status entry so the native launcher can bind the current script, binary,
   frozen-proof, self-test, negative-test, process-inventory, workflow, and
   status hashes without relying on stale `e81c445` evidence.
+- Parent consumed the fifth repair handoff with action `review`, then both
+  independent read-only reviewers rejected immutable commit
+  `e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd`. Preserve `e0a430d` and all
+  earlier rejected checkpoints as provenance. Record `REVIEW_NEEDS_FIX`;
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- Sixth-review target-free successor repair is bounded by dispatch
+  `td1:8f40ad67dc7e0e0b9c82c6a3fd3752a7f907b80d5a8d9a71c4a41fd2e44b882a`
+  and contract
+  `890862803c706356d93a49b48466c6ba0c497937455ee2c48d0727cdc9513372`.
+  The repair keeps production collapsed to one native Stage 0 launcher, moves
+  strict target-free toolchain metadata and frozen-proof checks before every
+  future target row, adds O_EXCL attempt/report/consumption-lock semantics,
+  establishes child process groups with `posix_spawn` before exec, records
+  activation/session observers and target-window/process discovery failures as
+  immediate violations, and upgrades post-run validators to enforce CP02
+  acceptance outputs rather than zero exit alone.
+- Target-free compile, measured native self-tests, static negative fixtures,
+  process inventory, static audit, static-gate readback, Python syntax checks,
+  protected-path proof, and `swift test` passed for the sixth repair. No
+  Blender, Inkscape, `ictool`, or Icon Composer process is launched in this
+  successor turn. Final evidence hashes are bound in
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
+  and
+  `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
 
 ## Storage Disposition
 

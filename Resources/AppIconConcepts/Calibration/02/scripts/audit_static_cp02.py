@@ -96,26 +96,33 @@ def main() -> int:
     require("buildPlan(attemptID:" in launcher and "cal02-native-stage0-launcher" in launcher, "native launcher does not own the fixed Stage 0 plan", failures)
     require("toolchain_blender_version" in launcher and "toolchain_ictool_help" in launcher, "native launcher DAG lacks toolchain version/help rows", failures)
     require("create_cp02_blend" in launcher and "serialize_cp02_unrelated_3d" in launcher and "ictool_render_TintedDark" in launcher, "native launcher DAG lacks required CP02/frozen-proof rows", failures)
-    require("validateToolchainMetadataBeforeTargets" in launcher and "/usr/bin/codesign" in launcher and "/usr/bin/file" in launcher, "native launcher lacks non-target premetadata toolchain gate", failures)
+    require("validateToolchainMetadataBeforeTargets" in launcher and "strict pre-target toolchain metadata failed" in launcher and "blender-sha256" in launcher and "declared-ictool-generation-27" in launcher, "native launcher lacks strict target-free metadata toolchain gate", failures)
+    require("validateFrozenProofBeforeIctool" in launcher and "frozen proof file inventory/hash/git-blob mismatch" in launcher, "native launcher lacks frozen ArchivalPacket pre-ictool gate", failures)
     require("validateStaticEvidenceManifest(plan:" in launcher and "frozen_dag_sha256" in launcher, "native launcher does not bind reviewed static evidence/DAG hash", failures)
     require("validateCleanReviewedInputs" in launcher, "native launcher does not require clean reviewed/protected inputs before target launch", failures)
+    require("writeExclusiveJSON" in launcher and "createExclusiveEmptyFile" in launcher and "CAL02-A1.consumed.lock" in launcher, "native launcher lacks O_EXCL attempt/report/consumption evidence", failures)
+    require("posix_spawn(" in launcher and "POSIX_SPAWN_SETPGROUP" in launcher and "child process group was not atomically established" in launcher, "native launcher does not atomically establish child process groups", failures)
     require("sampleWindowViolation" in launcher and "target-owned onscreen finite positive-area alpha-greater-than-zero window appeared" in launcher, "native launcher lacks target-window fail-closed sampling", failures)
     require("target application became frontmost" in launcher, "native launcher must fail on target focus", failures)
     require("terminateGroup(pgid:" in launcher and "kill(-pgid, SIGKILL)" in launcher and "final_group_absent" in launcher, "native launcher lacks full process-group termination evidence", failures)
     require("stdout_path" in launcher and "stderr_path" in launcher, "native launcher does not redirect target output to files for deadlock avoidance", failures)
     require("post_exit_grace_seconds_measured" in launcher and "api_latency_seconds" in launcher, "native launcher report schema lacks grace/timing evidence", failures)
-    require("descendantPIDsChecked" in launcher and "proc_pidpath failed" in launcher, "native launcher process discovery is not fail-closed for relevant target rows", failures)
-    require("executed_selftest_argv" in launcher or "selftest_argv_policy" in launcher, "native self-test does not declare target-free argv policy", failures)
+    require("descendantPIDsChecked" in launcher and "proc_pidpath failed for descendant" in launcher, "native launcher process discovery is not fail-closed for relevant target rows", failures)
+    require("NSWorkspace.didActivateApplicationNotification" in launcher and "NSWorkspace.willSleepNotification" in launcher and "NSWorkspace.sessionDidResignActiveNotification" in launcher, "native launcher lacks activation/session observers before baseline", failures)
+    require("output_artifact_hashes" in launcher and "commandOutputArtifactHashes" in launcher, "native launcher reports do not bind output artifact hashes", failures)
+    require("executed_selftest_argv" in launcher and "selftestViolationFixture" in launcher, "native self-test does not declare measured target-free argv policy", failures)
 
     require("pure validator" in verifier and "Production target execution belongs only" in verifier, "verify_cp02_stage0.py is not a pure validator", failures)
     require("subprocess.run" not in verifier or "ls-tree" in verifier, "verify_cp02_stage0.py contains unexpected process launch path", failures)
-    require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
+    require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier and "validate_audit_pair" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
     require("EXPECTED_GROUP_SVGS" in verifier and "data-cal02-group" in verifier and "duplicate SVG IDs" in verifier, "SVG semantic acceptance checks are incomplete", failures)
     require("verify_frozen_proof_gate" in verifier and "frozen proof inventory SHA-256 mismatch" in verifier, "frozen ArchivalPacket proof gate missing", failures)
-    require("SUPERSAMPLE_SCALE = 4" in verifier and "ALPHA_THRESHOLD = 128" in verifier, "declared supersampled parity constants missing", failures)
+    require("SUPERSAMPLE_SCALE = 4" in verifier and "ALPHA_THRESHOLD = 128" in verifier and "parity IoU below threshold" in verifier, "declared supersampled parity constants/gate missing", failures)
+    require("SVG byte determinism/unrelated-3D isolation failed" in verifier, "Stage 0 validator does not enforce SVG determinism and unrelated-3D isolation", failures)
+    require("exact one-handle-only canonical delta" in verifier, "Stage 0 validator does not enforce one-handle-only canonical delta", failures)
 
-    require("pure-validator-of-native-launcher-results" in toolchain, "verify_toolchain.py is not marked as pure native-result validator", failures)
-    require("validate_target_results_inventory" in toolchain and "target-results path is not under a fresh native attempt directory" in toolchain, "toolchain validator does not bind exact native result inventory/path", failures)
+    require("never launches Blender, Inkscape, or ictool" in toolchain, "verify_toolchain.py is not explicitly target-free", failures)
+    require("native_command_result" in toolchain and "validate_target_results_inventory" in toolchain and "target-results path is not under a fresh native attempt directory" in toolchain, "toolchain validator does not bind exact native result inventory/path", failures)
     require("subprocess.run(argv" in toolchain and "/Applications/Blender.app/Contents/MacOS/Blender" not in re.sub(r'".*?"', '""', toolchain), "toolchain validator has suspicious target launch code", failures)
     require("require_cask_exact" in toolchain and 'platform.system() == "Darwin"' in toolchain and 'platform.machine() == "arm64"' in toolchain, "toolchain validator lacks strict platform/cask checks", failures)
 
@@ -178,17 +185,38 @@ def main() -> int:
         require(selftest.get("status") == "passed", "native launcher self-test did not pass", failures)
         for name in (
             "positive_exact_production_plan_parses",
-            "child_plus_grandchild_process_group_terminated",
-            "grandchild_pid_not_alive",
-            "unrelated_pid_negative_test_survives_target_reaping",
-            "non_target_focus_transition_allowed",
             "target_activation_fixture_fails_closed",
             "target_window_fixture_fails_closed",
+            "session_sleep_fixture_fails_closed",
+            "api_failure_fixture_fails_closed",
+            "sample_gap_fixture_fails_on_first_resumed_sample",
+            "probe_stall_fixture_fails_closed",
+            "timeout_fixture_reaps_group",
+            "normal_exit_descendant_leak_fails_and_reaps_group",
+            "unrelated_pid_negative_test_survives_target_reaping",
+            "non_target_focus_transition_allowed",
             "direct_probe_unavailable_in_production_binary",
             "arbitrary_argv_unavailable_in_production_plan",
         ):
-            require(checks.get(name) is True, f"native launcher self-test missing/passing false: {name}", failures)
+            row = checks.get(name)
+            require(isinstance(row, dict) and row.get("status") == "passed" and row.get("measured") is True, f"native launcher self-test missing measured pass: {name}", failures)
+        for name in (
+            "target_activation_fixture_fails_closed",
+            "target_window_fixture_fails_closed",
+            "session_sleep_fixture_fails_closed",
+            "api_failure_fixture_fails_closed",
+            "sample_gap_fixture_fails_on_first_resumed_sample",
+            "probe_stall_fixture_fails_closed",
+            "timeout_fixture_reaps_group",
+            "normal_exit_descendant_leak_fails_and_reaps_group",
+        ):
+            row = checks.get(name, {})
+            require(row.get("child_pid", 0) > 0 and row.get("pgid", 0) > 0 and row.get("grandchild_pid", 0) > 0, f"native launcher self-test lacks concrete child/grandchild IDs: {name}", failures)
+            require(row.get("final_group_absent") is True and row.get("direct_grandchild_pid_dead") is True, f"native launcher self-test lacks termination proof: {name}", failures)
+            require(row.get("violation_to_group_absent_latency_seconds", 99) <= 3.5, f"native launcher self-test termination latency too high: {name}", failures)
         require(selftest.get("production_binary_sha256") == production_hash, "self-test production binary hash drift", failures)
+        argv_text = json.dumps(selftest.get("executed_selftest_argv", []))
+        require("/Applications/Blender.app" not in argv_text and "/Applications/Inkscape.app" not in argv_text and "Icon Composer 2 Beta.app" not in argv_text, "native self-test argv contains production target executable path", failures)
 
     negative = read_json(NEGATIVE_REPORT) if NEGATIVE_REPORT.exists() else {}
     require(bool(negative), f"static negative report missing: {NEGATIVE_REPORT}", failures)
@@ -226,7 +254,7 @@ def main() -> int:
 
     repair_manifest = read_json(REPAIR_MANIFEST) if REPAIR_MANIFEST.exists() else {}
     if repair_manifest:
-        require(repair_manifest.get("reviewed_checkpoint_repaired") == "e81c445f866ad10786fa2cc634d258c405da3d81", "repair manifest does not bind rejected e81c445 checkpoint", failures)
+        require(repair_manifest.get("reviewed_checkpoint_repaired") == "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd", "repair manifest does not bind rejected e0a430d checkpoint", failures)
         require(repair_manifest.get("stage0_target_entrypoint") == "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift", "repair manifest does not bind native launcher as sole target entrypoint", failures)
     content_manifest = read_json(CONTENT_MANIFEST) if CONTENT_MANIFEST.exists() else {}
     if content_manifest:
@@ -240,7 +268,7 @@ def main() -> int:
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
-        "reviewed_checkpoint_repaired": "e81c445f866ad10786fa2cc634d258c405da3d81",
+        "reviewed_checkpoint_repaired": "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd",
         "operative_script_sha256": script_hashes,
         "native_launcher": {
             "source": str(CAL / "scripts/stage0_launcher.swift"),

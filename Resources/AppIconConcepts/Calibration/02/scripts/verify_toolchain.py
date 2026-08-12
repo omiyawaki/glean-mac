@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify the pinned background authoring stack without installation."""
+"""Pure validator for the pinned background authoring stack.
+
+This script never launches Blender, Inkscape, or ictool. The native Stage-0
+launcher owns every future target version/help row. This validator consumes
+that exact launcher report plus non-target plist/file/codesign/brew/hash
+metadata and fails before target authority if the report is missing or mixed.
+"""
 
 from __future__ import annotations
 
@@ -141,14 +147,28 @@ def fail_before_target(reason: str, path: Path | None = None) -> int:
     return 98
 
 
+def native_command_result(row: dict) -> dict:
+    result = dict(row)
+    if "exit_code" not in result and "child_exit_code" in result:
+        result["exit_code"] = result["child_exit_code"]
+    for stream in ("stdout", "stderr"):
+        if stream not in result:
+            stream_path = result.get(f"{stream}_path")
+            if stream_path and Path(stream_path).exists():
+                result[stream] = Path(stream_path).read_text(encoding="utf-8", errors="replace").strip()
+            else:
+                result[stream] = ""
+    return result
+
+
 def validate_target_results_inventory(target_results: dict, path: Path) -> list[str]:
     failures: list[str] = []
-    expected = [
-        "toolchain_blender_version",
-        "toolchain_inkscape_version",
-        "toolchain_ictool_version",
-        "toolchain_ictool_help",
-    ]
+    expected = {
+        "toolchain_blender_version": "Blender",
+        "toolchain_inkscape_version": "Inkscape",
+        "toolchain_ictool_version": "Icon Composer",
+        "toolchain_ictool_help": "Icon Composer",
+    }
     if target_results.get("producer") not in (None, "cal02-native-stage0-launcher"):
         failures.append(f"unexpected target-results producer: {target_results.get('producer')!r}")
     if not target_results.get("dag_hash"):
@@ -158,16 +178,28 @@ def validate_target_results_inventory(target_results: dict, path: Path) -> list[
     rows = target_results.get("results") or target_results.get("reports") or []
     by_id = {row.get("id") or row.get("command_id"): row for row in rows}
     observed = [key for key in expected if key in by_id]
-    if observed != expected:
+    if observed != list(expected):
         failures.append(f"target-results missing exact toolchain command inventory: {observed!r}")
-    for command_id in expected:
+    for command_id, target in expected.items():
         row = by_id.get(command_id, {})
         if row.get("outcome") not in (None, "passed"):
             failures.append(f"{command_id} report did not pass")
         if row.get("exit_code", row.get("child_exit_code", 0)) != 0:
             failures.append(f"{command_id} exit code was not zero")
-        if row.get("argv") is not None and not isinstance(row.get("argv"), list):
+        if row.get("target") not in (None, target):
+            failures.append(f"{command_id} target mapping mismatch: {row.get('target')!r}")
+        if not isinstance(row.get("argv"), list):
             failures.append(f"{command_id} argv is not a list")
+        if row.get("dag_hash") not in (None, target_results.get("dag_hash")):
+            failures.append(f"{command_id} row DAG hash mismatch")
+        if row.get("report_path"):
+            report_path = Path(row["report_path"])
+            if not report_path.is_absolute() or not str(report_path).startswith(str(path.parent)):
+                failures.append(f"{command_id} report path is outside attempt directory")
+            elif report_path.exists():
+                observed_hash = sha256(report_path)
+                if row.get("report_sha256") not in (None, observed_hash):
+                    failures.append(f"{command_id} report hash mismatch")
         if row.get("report_path") and not str(row["report_path"]).startswith(str(path.parent.parent)):
             failures.append(f"{command_id} report path is outside attempt directory")
     return failures
@@ -206,7 +238,8 @@ def main() -> int:
     inventory_failures = validate_target_results_inventory(target_results, target_results_path)
     if inventory_failures:
         return fail_before_target("; ".join(inventory_failures), target_results_path)
-    collected = {row["id"]: row for row in target_results.get("results", [])}
+    rows = target_results.get("results") or target_results.get("reports") or []
+    collected = {row.get("id") or row.get("command_id"): native_command_result(row) for row in rows}
 
     blender_app = Path("/Applications/Blender.app")
     blender = blender_app / "Contents/MacOS/Blender"

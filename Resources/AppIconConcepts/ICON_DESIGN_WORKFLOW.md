@@ -681,6 +681,47 @@ Every future icon-design session must:
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.
 
+### 2026-08-12 — Sixth Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Immutable commit
+  `e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd`, its target-free
+  `AUDIT_READY` handoff, and two independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `e0a430d` is preserved as
+  the sixth reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The reviewers found that target-free toolchain metadata did
+  not strictly validate before target rows, the native acceptance gate still
+  treated zero exit as sufficient evidence, frozen `ArchivalPacket.icon`
+  binding was incomplete before future `ictool` rows, attempt paths/reports
+  were not fully exclusive and immutable, process containment/sentinel
+  coverage still had fail-open edges, and self-tests/static audit contained
+  asserted rather than measured evidence.
+- **Next action:** Repair strictly target-free, launch zero target tools, and
+  return a new `AUDIT_READY` checkpoint for independent review.
+
+### 2026-08-12 — Sixth Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Native Stage 0 launcher, strict target-free
+  toolchain metadata preflight, frozen `ArchivalPacket.icon` manifest gate,
+  O_EXCL attempt/report/consumption-lock semantics, POSIX process-group
+  launcher, measured compile-separated self-tests, post-run CP02 acceptance
+  validators, denial wrappers, static audit, and target-free process
+  inventory.
+- **Decision:** Record `AUDIT_READY` for parent independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The production target-capable path remains exactly one native
+  binary. Before any future target row it validates exact target-free
+  toolchain metadata and the frozen proof package, creates a fresh
+  attempt-scoped directory and lock, supervises children in their own process
+  group, fails closed on target focus/window/API/session/process discovery
+  violations, and records hashes for outputs that the Python validators must
+  inspect after the run.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.
+
 ### 2026-08-12 — Second Calibration 02 static review rejected
 
 - **Phase:** Background authoring stack setup; review fix required.

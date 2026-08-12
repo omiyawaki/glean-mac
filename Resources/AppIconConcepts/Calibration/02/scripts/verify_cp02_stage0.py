@@ -64,6 +64,22 @@ EXPECTED_COMMAND_IDS = [
     "ictool_render_TintedLight",
     "ictool_render_TintedDark",
 ]
+EXPECTED_TARGET_BY_ID = {
+    **{name: "Blender" for name in EXPECTED_COMMAND_IDS if name.startswith(("create_", "audit_", "edit_", "serialize_", "render_cp02_blender"))},
+    **{name: "Inkscape" for name in EXPECTED_COMMAND_IDS if name.startswith("inkscape_")},
+    **{name: "Icon Composer" for name in EXPECTED_COMMAND_IDS if name.startswith("ictool_")},
+    "toolchain_blender_version": "Blender",
+    "toolchain_inkscape_version": "Inkscape",
+    "toolchain_ictool_version": "Icon Composer",
+    "toolchain_ictool_help": "Icon Composer",
+}
+EXPECTED_QUERY_BOUNDS = {
+    "LAYER_PAPER": (0.0, 0.0, 1024.0, 1024.0),
+    "PATH_PAPER_OUTER": (0.0, 0.0, 1024.0, 1024.0),
+    "LAYER_COVER": (180.0, 168.0, 700.0, 680.0),
+    "PATH_COVER_COMPOUND": (180.0, 168.0, 700.0, 680.0),
+}
+EXPECTED_ICON_RENDITIONS = {"Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"}
 ALLOWED_TAGS = {"{http://www.w3.org/2000/svg}svg", "{http://www.w3.org/2000/svg}g", "{http://www.w3.org/2000/svg}path"}
 ALLOWED_ATTRS = {
     "{http://www.w3.org/2000/svg}svg": {"width", "height", "viewBox"},
@@ -114,6 +130,10 @@ def sha256(path: Path) -> str:
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def canonical_sha(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def git_blob_for(path: Path) -> str:
@@ -238,10 +258,122 @@ def validate_svg(path: Path) -> dict[str, Any]:
     return {"path": str(path), "sha256": sha256(path), "failures": failures, "path_count": sum(1 for elem in root.iter("{http://www.w3.org/2000/svg}path")), "ids": ids}
 
 
+def require_file_hash(path: Path, failures: list[str], label: str) -> str:
+    if not path.exists() or not path.is_file():
+        failures.append(f"missing {label}: {path}")
+        return ""
+    return sha256(path)
+
+
+def validate_audit_pair(attempt_dir: Path, failures: list[str]) -> None:
+    first = attempt_dir / "audits/cp02-audit-first.json"
+    reopen_before = attempt_dir / "audits/cp02-audit-reopen-before-edit.json"
+    second = attempt_dir / "audits/cp02-audit-second.json"
+    reopen_after = attempt_dir / "audits/cp02-audit-reopen-after-edit.json"
+    unrelated = attempt_dir / "unrelated-3d-edit/audit-after-unrelated-3d.json"
+    for path in (first, reopen_before, second, reopen_after, unrelated):
+        require_file_hash(path, failures, path.name)
+    if not all(path.exists() for path in (first, reopen_before, second, reopen_after, unrelated)):
+        return
+    first_state = read_json(first).get("canonical_state")
+    reopen_before_state = read_json(reopen_before).get("canonical_state")
+    second_state = read_json(second).get("canonical_state")
+    reopen_after_state = read_json(reopen_after).get("canonical_state")
+    unrelated_state = read_json(unrelated).get("canonical_state")
+    if first_state != reopen_before_state:
+        failures.append("reopened native-state equality failed before edit")
+    if second_state != reopen_after_state:
+        failures.append("reopened native-state equality failed after edit")
+    diff = read_json(second).get("one_handle_delta_from_previous") or read_json(second).get("declared_handle_delta")
+    if not isinstance(diff, dict) or diff.get("changed_field_count") != 1 or diff.get("handle_type_changed") not in (False, None):
+        failures.append("exact one-handle-only canonical delta is missing or not enforced")
+    if second_state != unrelated_state:
+        failures.append("unrelated-3D edit changed ICON_VECTOR canonical audit state")
+
+
+def validate_svg_outputs(attempt_dir: Path, failures: list[str]) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    review = attempt_dir / "svg/cp02-review.svg"
+    for path in [review, attempt_dir / "svg/Paper.svg", attempt_dir / "svg/Cover.svg"]:
+        report = validate_svg(path)
+        if report["failures"]:
+            failures.extend(report["failures"])
+        if report["sha256"]:
+            hashes[str(path.relative_to(attempt_dir))] = report["sha256"]
+    expected_files = {"cp02-review.svg", "Paper.svg", "Cover.svg"}
+    observed = {path.name for path in (attempt_dir / "svg").glob("*.svg")} if (attempt_dir / "svg").exists() else set()
+    if observed != expected_files:
+        failures.append(f"primary SVG inventory mismatch: {sorted(observed)!r}")
+    for rel in ("determinism/svg-pass-1/cp02-review.svg", "determinism/svg-pass-2/cp02-review.svg", "determinism/reopened-svg-pass-1/cp02-review.svg", "determinism/reopened-svg-pass-2/cp02-review.svg", "unrelated-3d-edit/svg/cp02-review.svg"):
+        path = attempt_dir / rel
+        h = require_file_hash(path, failures, rel)
+        if h:
+            hashes[rel] = h
+    primary_hash = hashes.get("svg/cp02-review.svg")
+    for rel in ("determinism/svg-pass-1/cp02-review.svg", "determinism/svg-pass-2/cp02-review.svg", "determinism/reopened-svg-pass-1/cp02-review.svg", "determinism/reopened-svg-pass-2/cp02-review.svg", "unrelated-3d-edit/svg/cp02-review.svg"):
+        if primary_hash and hashes.get(rel) != primary_hash:
+            failures.append(f"SVG byte determinism/unrelated-3D isolation failed for {rel}")
+    return hashes
+
+
+def validate_inkscape_query(attempt_dir: Path, failures: list[str]) -> None:
+    query_stdout = attempt_dir / "reports/inkscape-query-all.json.stdout"
+    if not query_stdout.exists():
+        failures.append(f"missing Inkscape query stdout: {query_stdout}")
+        return
+    rows = {}
+    for line in query_stdout.read_text(encoding="utf-8").splitlines():
+        parts = line.split(",")
+        if len(parts) != 5:
+            failures.append(f"malformed Inkscape query row: {line!r}")
+            continue
+        try:
+            rows[parts[0]] = tuple(round(float(value), 3) for value in parts[1:])
+        except ValueError:
+            failures.append(f"non-finite Inkscape query value: {line!r}")
+    if set(rows) != set(EXPECTED_QUERY_BOUNDS):
+        failures.append(f"Inkscape query ID set mismatch: {sorted(rows)!r}")
+    for key, expected in EXPECTED_QUERY_BOUNDS.items():
+        if key in rows:
+            # Fixed bounds are allowed a tiny renderer query epsilon only.
+            if any(abs(rows[key][i] - expected[i]) > 0.75 for i in range(4)):
+                failures.append(f"Inkscape query bounds mismatch for {key}: {rows[key]!r} != {expected!r}")
+
+
+def validate_parity_and_exports(attempt_dir: Path, failures: list[str]) -> None:
+    for size in (1024, 128, 32, 16, 4096):
+        require_file_hash(attempt_dir / f"inkscape-exports/cp02-review-{size}.png", failures, f"Inkscape export {size}")
+    require_file_hash(attempt_dir / "mask/blender-mask-4096.png", failures, "Blender supersampled mask")
+    parity = attempt_dir / "parity/cp02-alpha-mask-parity.json"
+    if not parity.exists():
+        failures.append(f"missing supersampled alpha-mask parity report: {parity}")
+        return
+    report = read_json(parity)
+    if report.get("supersample_scale") != SUPERSAMPLE_SCALE or report.get("alpha_threshold") != ALPHA_THRESHOLD:
+        failures.append("parity report does not use declared 4x/alpha-128 method")
+    if report.get("iou", 0) < 0.999:
+        failures.append(f"parity IoU below threshold: {report.get('iou')!r}")
+    if report.get("output_pixel_boundary_discrepancy", 99) > 1:
+        failures.append(f"parity boundary discrepancy exceeds one output pixel: {report.get('output_pixel_boundary_discrepancy')!r}")
+
+
+def validate_ictool_outputs(attempt_dir: Path, failures: list[str]) -> None:
+    observed = {path.stem.replace("ArchivalPacket-", "") for path in (attempt_dir / "ictool-renders").glob("ArchivalPacket-*.png")} if (attempt_dir / "ictool-renders").exists() else set()
+    if observed != EXPECTED_ICON_RENDITIONS:
+        failures.append(f"ictool rendition inventory mismatch: {sorted(observed)!r}")
+    for rendition in EXPECTED_ICON_RENDITIONS:
+        require_file_hash(attempt_dir / f"ictool-renders/ArchivalPacket-{rendition}.png", failures, f"ictool {rendition} rendition")
+
+
 def validate_native_report(report_path: Path) -> dict[str, Any]:
     failures: list[str] = []
     report = read_json(report_path)
     manifest = read_json(NATIVE_CONTENT_MANIFEST)
+    attempt_dir = Path(report.get("attempt_dir") or report_path.parent)
+    if not attempt_dir.is_absolute():
+        failures.append("Stage 0 report attempt_dir must be absolute")
+    if not str(report_path.resolve()).startswith(str(attempt_dir.resolve()) + "/"):
+        failures.append("Stage 0 report path is not under attempt_dir")
     if report.get("schema_version") != 1:
         failures.append("Stage 0 report schema mismatch")
     if report.get("attempt_id") != "CAL02-A1":
@@ -252,13 +384,63 @@ def validate_native_report(report_path: Path) -> dict[str, Any]:
         failures.append(f"Stage 0 command order mismatch: {observed_ids}")
     if report.get("dag_hash") != manifest.get("frozen_dag_sha256"):
         failures.append("Stage 0 report DAG hash differs from reviewed native manifest")
-    for row in commands:
+    seen_reports: set[str] = set()
+    for index, row in enumerate(commands):
+        command_id = row.get("command_id")
+        if row.get("command_index") != index:
+            failures.append(f"{command_id} command index mismatch")
+        if row.get("target") != EXPECTED_TARGET_BY_ID.get(command_id):
+            failures.append(f"{command_id} target mapping mismatch")
+        if row.get("dag_hash") != report.get("dag_hash"):
+            failures.append(f"{command_id} DAG hash mismatch")
+        if row.get("production_launcher_source_sha256") != manifest.get("production_launcher_source_sha256"):
+            failures.append(f"{command_id} source hash mismatch")
+        if row.get("production_launcher_binary_sha256") != manifest.get("production_launcher_binary_sha256"):
+            failures.append(f"{command_id} production binary hash mismatch")
+        if row.get("static_audit_sha256") != manifest.get("static_audit_sha256"):
+            failures.append(f"{command_id} static audit hash mismatch")
+        if row.get("frozen_proof_manifest_sha256") != manifest.get("frozen_proof_manifest_sha256"):
+            failures.append(f"{command_id} frozen proof hash mismatch")
+        if row.get("argv_sha256") != canonical_sha(row.get("argv", [])):
+            failures.append(f"{command_id} argv hash mismatch")
+        report_file = Path(row.get("report_path", ""))
+        if not report_file.is_absolute() or not str(report_file.resolve()).startswith(str(attempt_dir.resolve()) + "/"):
+            failures.append(f"{command_id} report path outside attempt dir")
+        if str(report_file) in seen_reports:
+            failures.append(f"{command_id} duplicate report path")
+        seen_reports.add(str(report_file))
         if row.get("outcome") != "passed":
-            failures.append(f"command {row.get('command_id')} did not pass")
+            failures.append(f"command {command_id} did not pass")
+        if row.get("child_exit_code") != 0:
+            failures.append(f"command {command_id} child exit code was not zero")
         if row.get("final_group_absent") is not True:
-            failures.append(f"command {row.get('command_id')} lacks final process-group absence proof")
+            failures.append(f"command {command_id} lacks final process-group absence proof")
+        if row.get("direct_child_pid_dead") is not True:
+            failures.append(f"command {command_id} lacks direct child death proof")
+        if not isinstance(row.get("child_live"), dict) or not row["child_live"].get("pid") or not row["child_live"].get("pgid"):
+            failures.append(f"command {command_id} lacks concrete CHILD_LIVE pid/pgid")
         if row.get("sample_count", 0) <= 0:
-            failures.append(f"command {row.get('command_id')} has empty sampling evidence")
+            failures.append(f"command {command_id} has empty sampling evidence")
+        if row.get("post_exit_grace_seconds_measured", 0) < 0.95:
+            failures.append(f"command {command_id} measured grace is shorter than one second")
+        if row.get("max_termination_latency_seconds", 99) > 3.5:
+            failures.append(f"command {command_id} termination latency exceeds bound")
+        if not isinstance(row.get("output_artifact_hashes"), list):
+            failures.append(f"command {command_id} missing output artifact hash inventory")
+        for output in row.get("output_artifact_hashes") or []:
+            output_path = Path(output.get("path", ""))
+            if not output_path.is_absolute() or not str(output_path.resolve()).startswith(str(attempt_dir.resolve()) + "/"):
+                failures.append(f"command {command_id} output artifact path outside attempt dir")
+            elif output_path.exists() and output.get("sha256") != sha256(output_path):
+                failures.append(f"command {command_id} output artifact hash mismatch for {output_path}")
+    validate_audit_pair(attempt_dir, failures)
+    validate_svg_outputs(attempt_dir, failures)
+    validate_inkscape_query(attempt_dir, failures)
+    validate_parity_and_exports(attempt_dir, failures)
+    frozen = verify_frozen_proof_gate()
+    if frozen["status"] != "passed":
+        failures.extend(f"frozen proof gate: {failure}" for failure in frozen["failures"])
+    validate_ictool_outputs(attempt_dir, failures)
     return {"status": "passed" if not failures else "failed", "failures": failures, "report_path": str(report_path)}
 
 
