@@ -20,8 +20,20 @@ struct Target {
 
 struct SpawnedTarget {
     let pid: pid_t
+    let pgid: pid_t
     let stdoutFD: Int32
     let stderrFD: Int32
+}
+
+struct TargetPIDResolution {
+    let pids: Set<Int32>
+    let failures: [String]
+}
+
+struct TerminationResult {
+    let chronology: [[String: Any]]
+    let childExitCode: Int32?
+    let groupRemaining: Bool
 }
 
 func usage() -> Never {
@@ -56,7 +68,41 @@ func dictTarget(_ target: Target) -> [String: Any] {
     ["name": target.name, "bundle_id": target.bundleID, "process_names": target.processNames]
 }
 
+func fixtureMode() -> String {
+    ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE"] ?? ""
+}
+
+func fixtureTargetIdentity() -> [String: Any] {
+    [
+        "pid": Int(getpid()),
+        "bundle_id": "org.blenderfoundation.blender",
+        "localized_name": "Blender",
+        "path": "/Applications/Blender.app/Contents/MacOS/Blender"
+    ]
+}
+
+func fixtureNonTargetIdentity(_ name: String = "Finder") -> [String: Any] {
+    [
+        "pid": Int(getpid()),
+        "bundle_id": name == "OSRS" ? "com.jagex.osrs" : "com.apple.finder",
+        "localized_name": name,
+        "path": name == "OSRS" ? "/Applications/OSRS.app/Contents/MacOS/OSRS" : "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+    ]
+}
+
 func frontmostIdentity() -> [String: Any]? {
+    switch fixtureMode() {
+    case "nil_frontmost":
+        return nil
+    case "malformed_frontmost":
+        return ["pid": "not-an-int", "bundle_id": 17, "localized_name": NSNull(), "path": ""]
+    case "target_baseline":
+        return fixtureTargetIdentity()
+    case "non_target_switch_after_ready":
+        return fixtureNonTargetIdentity(ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_SWITCHED"] == "1" ? "OSRS" : "Finder")
+    default:
+        break
+    }
     guard let app = NSWorkspace.shared.frontmostApplication else {
         return nil
     }
@@ -95,6 +141,27 @@ func intField(_ identity: [String: Any]?, _ key: String) -> Int32? {
         return int32Value
     }
     return nil
+}
+
+func identityValidationFailures(_ identity: [String: Any]?, label: String) -> [String] {
+    guard let identity else {
+        return ["\(label) NSWorkspace identity is nil"]
+    }
+    var failures: [String] = []
+    guard let pid = intField(identity, "pid") else {
+        failures.append("\(label) NSWorkspace identity pid malformed")
+        return failures
+    }
+    for key in ["bundle_id", "localized_name", "path"] {
+        if identity[key] != nil && !(identity[key] is String) {
+            failures.append("\(label) NSWorkspace identity \(key) malformed")
+        }
+    }
+    let path = stringField(identity, "path")
+    if path.isEmpty && pidPath(pid) == nil {
+        failures.append("\(label) NSWorkspace/proc owner resolution failed for pid \(pid)")
+    }
+    return failures
 }
 
 func canonicalContentsRoots(_ target: Target) -> [String] {
@@ -183,6 +250,28 @@ func runningApplicationPIDs(targets: [Target]) -> Set<Int32> {
     return pids
 }
 
+func runningApplicationPIDResolution(targets: [Target]) -> TargetPIDResolution {
+    var pids = Set<Int32>()
+    var failures: [String] = []
+    let rootsByBundle = Dictionary(uniqueKeysWithValues: targets.map { ($0.bundleID, canonicalContentsRoots($0)) })
+    for app in NSWorkspace.shared.runningApplications {
+        let bundleID = app.bundleIdentifier ?? ""
+        let executable = app.executableURL?.path ?? ""
+        for target in targets {
+            let roots = rootsByBundle[target.bundleID] ?? []
+            if bundleID == target.bundleID {
+                if executable.isEmpty, pidPath(app.processIdentifier) == nil {
+                    failures.append("NSRunningApplication target owner resolution failed for pid \(app.processIdentifier) bundle \(bundleID)")
+                }
+                pids.insert(app.processIdentifier)
+            } else if !executable.isEmpty && roots.contains(where: { executable.hasPrefix($0) }) {
+                pids.insert(app.processIdentifier)
+            }
+        }
+    }
+    return TargetPIDResolution(pids: pids, failures: failures)
+}
+
 func pidPath(_ pid: Int32) -> String? {
     var buffer = [CChar](repeating: 0, count: 4096)
     let count = proc_pidpath(pid, &buffer, UInt32(buffer.count))
@@ -220,21 +309,38 @@ func targetPIDs(targets: [Target]) -> Set<Int32> {
     runningApplicationPIDs(targets: targets).union(fallbackPIDs(targets: targets))
 }
 
-func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> Set<Int32> {
-    var pids = runningApplicationPIDs(targets: targets)
+func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> TargetPIDResolution {
+    let resolution = runningApplicationPIDResolution(targets: targets)
+    var pids = resolution.pids
+    var failures = resolution.failures
     let rootsByBundle = Dictionary(uniqueKeysWithValues: targets.map { ($0.bundleID, canonicalContentsRoots($0)) })
     let windowPIDs = Set(
         infos.compactMap { info -> Int32? in
             (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
         }
     )
-    for pid in windowPIDs {
-        guard let path = pidPath(pid) else { continue }
+    for info in infos {
+        guard let number = info[kCGWindowOwnerPID as String] as? NSNumber else { continue }
+        let pid = number.int32Value
+        let ownerName = (info[kCGWindowOwnerName as String] as? String) ?? ""
+        let ownerLooksRelevant = targets.contains { target in
+            target.processNames.contains(ownerName) || ownerName == target.name
+        }
+        guard let path = pidPath(pid) else {
+            if ownerLooksRelevant {
+                failures.append("proc_pidpath target owner resolution failed for onscreen pid \(pid) owner \(ownerName)")
+            }
+            continue
+        }
         for roots in rootsByBundle.values where roots.contains(where: { path.hasPrefix($0) }) {
             pids.insert(pid)
         }
     }
-    return pids
+    if fixtureMode() == "proc_identity_failure" {
+        failures.append("proc_pidpath target owner resolution failed for injected target-discovery fixture")
+    }
+    _ = windowPIDs
+    return TargetPIDResolution(pids: pids, failures: failures)
 }
 
 func canonicalBounds(_ value: Any?) -> [String: Double]? {
@@ -274,11 +380,44 @@ func targetRowsFromWindowInfos(_ infos: [[String: Any]], targetPIDs: Set<Int32>)
 }
 
 func windowRows(targets: [Target]) -> ([[String: Any]], [[String: Any]], [String], Set<Int32>) {
+    if fixtureMode() == "nil_cgwindow" {
+        return ([], [], ["CGWindowListCopyWindowInfo returned nil"], [])
+    }
+    if fixtureMode() == "malformed_cgwindow" {
+        return (
+            [[
+                "window_number": -1,
+                "pid": -1,
+                "owner_name": "MalformedFixture",
+                "window_name": "MissingFields",
+                "layer": 0,
+                "alpha": NSNull(),
+                "bounds": [:]
+            ]],
+            [],
+            ["malformed required CoreGraphics window fields at row 0"],
+            []
+        )
+    }
+    if fixtureMode() == "target_window" || (fixtureMode() == "target_window_after_ready" && ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_WINDOW_READY"] == "1") {
+        let info: [String: Any] = [
+            "pid": NSNumber(value: getpid()),
+            "alpha": NSNumber(value: 1.0),
+            "bounds": ["X": 1.0, "Y": 1.0, "Width": 10.0, "Height": 10.0],
+            "owner_name": "Blender",
+            "window_name": "InjectedTargetWindow",
+            "window_number": NSNumber(value: 424242),
+            "layer": NSNumber(value: 0)
+        ]
+        return ([info], targetRowsFromWindowInfos([info], targetPIDs: [getpid()]), [], [getpid()])
+    }
     guard let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
         return ([], [], ["CGWindowListCopyWindowInfo returned nil"], [])
     }
     var failures: [String] = []
-    let pids = targetPIDsFromWindowInfos(infos, targets: targets)
+    let resolution = targetPIDsFromWindowInfos(infos, targets: targets)
+    let pids = resolution.pids
+    failures.append(contentsOf: resolution.failures)
     let rows = infos.enumerated().map { index, info -> [String: Any] in
         let windowNumber = info[kCGWindowNumber as String] as? NSNumber
         let pid = info[kCGWindowOwnerPID as String] as? NSNumber
@@ -307,6 +446,8 @@ func sample(targets: [Target], baseline: [String: Any]?, activationEvents: [[Str
     var violations: [String] = []
     let frontmost = frontmostIdentity()
     let frontmostDone = monotonicSeconds()
+    violations.append(contentsOf: identityValidationFailures(baseline, label: "baseline"))
+    violations.append(contentsOf: identityValidationFailures(frontmost, label: "frontmost"))
     let baselineIsTarget = identityIsTarget(baseline, targets: targets)
     let frontmostIsTarget = identityIsTarget(frontmost, targets: targets)
     let targetActivations = targetActivationEvents(activationEvents, targets: targets)
@@ -373,6 +514,9 @@ func writeAll(fd: Int32, data: Data) throws {
 }
 
 func writeAtomicJSON(_ object: Any, to path: String) throws {
+    if ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL"] == "1" && path.hasSuffix("/report.json") {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO), userInfo: [NSLocalizedDescriptionKey: "injected report-write failure"])
+    }
     let url = URL(fileURLWithPath: path)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
@@ -521,9 +665,35 @@ func runProbe(args: [String]) -> Int32 {
     }
     var stdinBuffer = Data()
     var nextSampleDeadline = monotonicSeconds()
+    var injectedActivation = false
+    var injectedSession = false
+    var injectedGap = false
     while true {
         RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001))
         if stdinStopRequested(buffer: &stdinBuffer) {
+            break
+        }
+        switch fixtureMode() {
+        case "target_activation" where !injectedActivation:
+            activationEvents.append([
+                "observed_at": wallStamp(),
+                "pid": Int(getpid()),
+                "bundle_id": "org.blenderfoundation.blender",
+                "localized_name": "Blender",
+                "path": "/Applications/Blender.app/Contents/MacOS/Blender"
+            ])
+            injectedActivation = true
+        case "session_resign" where !injectedSession:
+            sessionEvents.append(["observed_at": wallStamp(), "name": "InjectedSessionResign"])
+            injectedSession = true
+        case "target_window_after_ready":
+            setenv("CAL02_SUPERVISOR_FIXTURE_WINDOW_READY", "1", 1)
+        case "sample_gap" where !injectedGap && samples.count > 1:
+            usleep(350_000)
+            injectedGap = true
+        case "non_target_switch_after_ready":
+            setenv("CAL02_SUPERVISOR_FIXTURE_SWITCHED", "1", 1)
+        default:
             break
         }
         let item = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
@@ -627,7 +797,7 @@ func spawnTarget(_ command: [String]) throws -> SpawnedTarget {
         close(stderrPipe[0])
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: "posix_spawnp failed"])
     }
-    return SpawnedTarget(pid: pid, stdoutFD: stdoutPipe[0], stderrFD: stderrPipe[0])
+    return SpawnedTarget(pid: pid, pgid: pid, stdoutFD: stdoutPipe[0], stderrFD: stderrPipe[0])
 }
 
 func drain(_ fd: Int32) -> String {
@@ -692,22 +862,83 @@ func terminateProbe(_ probe: Process, violations: inout [String]) {
     }
 }
 
-func terminateProcessGroup(_ pid: pid_t, violations: inout [String]) {
-    if kill(-pid, SIGTERM) != 0 {
-        violations.append("failed to terminate target process group with SIGTERM errno=\(errno)")
-        return
+func processGroupHasMembers(_ pgid: pid_t) -> Bool {
+    if pgid <= 0 { return false }
+    if kill(-pgid, 0) == 0 {
+        return true
+    }
+    if errno == ESRCH {
+        return false
+    }
+    return true
+}
+
+func chronologyEvent(_ event: String, _ details: [String: Any] = [:]) -> [String: Any] {
+    var row: [String: Any] = [
+        "event": event,
+        "observed_at": wallStamp(),
+        "monotonic_seconds": monotonicSeconds()
+    ]
+    for (key, value) in details {
+        row[key] = value
+    }
+    return row
+}
+
+func terminateProcessGroup(_ spawned: SpawnedTarget, reason: String, violations: inout [String]) -> TerminationResult {
+    var chronology: [[String: Any]] = []
+    var childExit: Int32? = nil
+    var directChildReaped = false
+    chronology.append(chronologyEvent("terminate_process_group_begin", ["reason": reason, "pid": Int(spawned.pid), "pgid": Int(spawned.pgid)]))
+    if kill(-spawned.pgid, SIGTERM) != 0 {
+        let message = "failed to terminate target process group with SIGTERM errno=\(errno)"
+        violations.append(message)
+        chronology.append(chronologyEvent("sigterm_failed", ["errno": Int(errno)]))
+    } else {
+        chronology.append(chronologyEvent("sigterm_sent", ["signal": SIGTERM]))
     }
     let deadline = monotonicSeconds() + 2.0
     while monotonicSeconds() < deadline {
-        let waited = waitForPID(pid, noHang: true)
-        if waited.0 {
-            return
+        let waited = waitForPID(spawned.pid, noHang: true)
+        if waited.0 && !directChildReaped {
+            directChildReaped = true
+            childExit = waited.1
+            chronology.append(chronologyEvent("direct_child_reaped_after_term", ["exit_code": Int(waited.1)]))
+        }
+        if !processGroupHasMembers(spawned.pgid) {
+            chronology.append(chronologyEvent("kill_negative_pgid_zero_after_term", ["group_has_members": false]))
+            return TerminationResult(chronology: chronology, childExitCode: childExit, groupRemaining: false)
         }
         usleep(50_000)
     }
-    if kill(-pid, SIGKILL) != 0 {
-        violations.append("failed to terminate target process group with SIGKILL errno=\(errno)")
+    chronology.append(chronologyEvent("kill_negative_pgid_zero_after_term", ["group_has_members": true]))
+    if kill(-spawned.pgid, SIGKILL) != 0 {
+        let message = "failed to terminate target process group with SIGKILL errno=\(errno)"
+        violations.append(message)
+        chronology.append(chronologyEvent("sigkill_failed", ["errno": Int(errno)]))
+    } else {
+        chronology.append(chronologyEvent("sigkill_sent", ["signal": SIGKILL]))
     }
+    let killDeadline = monotonicSeconds() + 1.0
+    while monotonicSeconds() < killDeadline {
+        let waited = waitForPID(spawned.pid, noHang: true)
+        if waited.0 && !directChildReaped {
+            directChildReaped = true
+            childExit = waited.1
+            chronology.append(chronologyEvent("direct_child_reaped_after_kill", ["exit_code": Int(waited.1)]))
+        }
+        if !processGroupHasMembers(spawned.pgid) {
+            chronology.append(chronologyEvent("kill_negative_pgid_zero_after_kill", ["group_has_members": false]))
+            return TerminationResult(chronology: chronology, childExitCode: childExit, groupRemaining: false)
+        }
+        usleep(50_000)
+    }
+    let remaining = processGroupHasMembers(spawned.pgid)
+    if remaining {
+        violations.append("target process group still had members after SIGKILL")
+    }
+    chronology.append(chronologyEvent("terminate_process_group_end", ["group_has_members": remaining, "direct_child_reaped": directChildReaped]))
+    return TerminationResult(chronology: chronology, childExitCode: childExit, groupRemaining: remaining)
 }
 
 func startProbe(runDir: String, targets: [Target], environment: [String: String]) throws -> (Process, Pipe, Pipe, Pipe, Int32) {
@@ -807,18 +1038,31 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     var capturedStdout = ""
     var capturedStderr = ""
     var targetPID: pid_t = -1
+    var targetPGID: pid_t = -1
     var commandExit: Int32? = nil
     var timeoutTriggered = false
+    var terminationChronology: [[String: Any]] = []
+    var measuredGrace = 0.0
     let targetStartedAt = wallStamp()
     if violations.isEmpty {
         do {
             let spawned = try spawnTarget(command)
             targetPID = spawned.pid
+            targetPGID = spawned.pgid
             let deadline = monotonicSeconds() + timeout
             while true {
                 collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
                 capturedStdout += drain(spawned.stdoutFD)
                 capturedStderr += drain(spawned.stderrFD)
+                if !violations.isEmpty {
+                    violations.append("fail-fast supervisor violation during target lifetime")
+                    let termination = terminateProcessGroup(spawned, reason: "sampled supervisor violation", violations: &violations)
+                    terminationChronology.append(contentsOf: termination.chronology)
+                    if commandExit == nil {
+                        commandExit = termination.childExitCode
+                    }
+                    break
+                }
                 let waited = waitForPID(spawned.pid, noHang: true)
                 if waited.0 {
                     commandExit = waited.1
@@ -827,19 +1071,22 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                 if monotonicSeconds() > deadline {
                     timeoutTriggered = true
                     violations.append("target command timeout")
-                    terminateProcessGroup(spawned.pid, violations: &violations)
-                    commandExit = waitForPID(spawned.pid, noHang: false).1
+                    let termination = terminateProcessGroup(spawned, reason: "target command timeout", violations: &violations)
+                    terminationChronology.append(contentsOf: termination.chronology)
+                    commandExit = termination.childExitCode
                     break
                 }
                 if let heartbeat = lastHeartbeat, monotonicSeconds() - heartbeat > heartbeatLimitSeconds {
                     violations.append("probe heartbeat stall exceeded 500 ms")
                     terminateProbe(probe, violations: &violations)
-                    terminateProcessGroup(spawned.pid, violations: &violations)
-                    commandExit = waitForPID(spawned.pid, noHang: false).1
+                    let termination = terminateProcessGroup(spawned, reason: "probe heartbeat stall", violations: &violations)
+                    terminationChronology.append(contentsOf: termination.chronology)
+                    commandExit = termination.childExitCode
                     break
                 }
                 usleep(50_000)
             }
+            let graceStart = monotonicSeconds()
             let graceEnd = monotonicSeconds() + Double(graceUsec) / 1_000_000.0
             while monotonicSeconds() < graceEnd {
                 collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
@@ -851,6 +1098,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                 }
                 usleep(50_000)
             }
+            measuredGrace = monotonicSeconds() - graceStart
             capturedStdout += drain(spawned.stdoutFD)
             capturedStderr += drain(spawned.stderrFD)
             close(spawned.stdoutFD)
@@ -900,6 +1148,9 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     let baseline = ready?["baseline"] as? [String: Any]
     let activationTimeline = (samples.last?["activation_events"] as? [[String: Any]]) ?? []
     let targetActivationTimeline = targetActivationEvents(activationTimeline, targets: targets)
+    let supervisorSourcePath = ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SOURCE"] ?? ""
+    let supervisorBinaryPath = CommandLine.arguments[0]
+    let outcome = uniqueViolations.isEmpty ? "passed" : "failed"
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "supervisor": supervisorName,
@@ -909,6 +1160,12 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "command": command,
         "targets": targets.map(dictTarget),
         "target_pid": Int(targetPID),
+        "target_pgid": Int(targetPGID),
+        "supervisor_source_path": supervisorSourcePath,
+        "supervisor_source_sha256": supervisorSourcePath.isEmpty ? "" : shasum(supervisorSourcePath),
+        "supervisor_binary_path": supervisorBinaryPath,
+        "supervisor_binary_sha256": shasum(supervisorBinaryPath),
+        "outcome": outcome,
         "baseline_frontmost_identity": baseline as Any? ?? NSNull(),
         "baseline_is_target": identityIsTarget(baseline, targets: targets),
         "final_frontmost_identity": finalFrontmost,
@@ -922,6 +1179,15 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "target_window_sample_count": samples.filter { !(($0["target_window_rows"] as? [[String: Any]]) ?? []).isEmpty }.count,
         "max_sample_gap_seconds": maxGap,
         "grace_seconds": Double(graceUsec) / 1_000_000.0,
+        "post_exit_grace_seconds_measured": measuredGrace,
+        "sample_timing_coverage": [
+            "sample_count": samples.count,
+            "max_sample_gap_seconds": maxGap,
+            "max_allowed_sample_gap_seconds": maxSampleGapSeconds,
+            "heartbeat_limit_seconds": heartbeatLimitSeconds,
+            "post_exit_grace_seconds_measured": measuredGrace
+        ],
+        "termination_chronology": terminationChronology,
         "timeout_triggered": timeoutTriggered,
         "command_exit_code": commandExit == nil ? NSNull() : Int(commandExit!),
         "probe_final_received": probeFinal != nil,
@@ -977,17 +1243,33 @@ func selfTest(output: String) -> Int32 {
         reportDir: "\(base)/reports",
         probeEnvironment: ["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY": "1"]
     )
-    let injected = targetRowsFromWindowInfos(
-        [[
-            "pid": NSNumber(value: getpid()),
-            "alpha": NSNumber(value: 1.0),
-            "bounds": ["X": 1.0, "Y": 1.0, "Width": 10.0, "Height": 10.0],
-            "owner_name": "SelfTest",
-            "window_name": "Injected"
-        ]],
-        targetPIDs: [getpid()]
-    )
     let targetFixture = [Target(name: "Blender", bundleID: "org.blenderfoundation.blender", processNames: ["Blender"])]
+    let targetBaselineReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_baseline"])
+    let targetActivationReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_activation"])
+    let targetWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_window_after_ready"])
+    let nilFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "nil_frontmost"])
+    let malformedFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "malformed_frontmost"])
+    let nilCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "nil_cgwindow"])
+    let malformedCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "malformed_cgwindow"])
+    let procIdentityFailureReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "proc_identity_failure"])
+    let sessionReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "session_resign"])
+    let sampleGapReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "sample_gap"])
+    let commandErrorReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "exit 7"], timeout: 5.0, reportDir: "\(base)/reports")
+    setenv("CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL", "1", 1)
+    let reportWriteFailureReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
+    unsetenv("CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL")
+    let childGrandchildReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "sleep 10 & sleep 10"], timeout: 0.20, reportDir: "\(base)/reports")
+    let unrelated = Process()
+    unrelated.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    unrelated.arguments = ["3"]
+    try? unrelated.run()
+    let unrelatedPID = unrelated.processIdentifier
+    let unrelatedNegativeReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
+    let unrelatedStillAlive = kill(unrelatedPID, 0) == 0
+    if unrelated.isRunning {
+        unrelated.terminate()
+        unrelated.waitUntilExit()
+    }
     let injectedTargetIdentity: [String: Any] = [
         "pid": -1,
         "bundle_id": "org.blenderfoundation.blender",
@@ -1091,7 +1373,20 @@ func selfTest(output: String) -> Int32 {
         "timeout_reaping_fails_closed": (timeoutReport["timeout_triggered"] as? Bool) == true && (timeoutReport["exit_code"] as? Int) != 0,
         "non_target_focus_transition_allowed": !sameIdentity(injectedNonTargetBefore, injectedNonTargetAfter) && !identityIsTarget(injectedNonTargetBefore, targets: targetFixture) && !identityIsTarget(injectedNonTargetAfter, targets: targetFixture),
         "injected_target_frontmost_matching_fails_closed": identityIsTarget(injectedTargetIdentity, targets: targetFixture),
-        "injected_target_window_matching_fails_closed": injected.count == 1,
+        "end_to_end_target_at_baseline_fails_closed": (targetBaselineReport["exit_code"] as? Int) != 0,
+        "end_to_end_target_activation_fails_closed": ((targetActivationReport["violations"] as? [String]) ?? []).contains("target activation notification observed") && (targetActivationReport["exit_code"] as? Int) != 0,
+        "end_to_end_target_window_fails_closed": ((targetWindowReport["violations"] as? [String]) ?? []).contains("target-owned onscreen alpha-positive finite-bounds window row observed") && (targetWindowReport["exit_code"] as? Int) != 0,
+        "end_to_end_nil_nsworkspace_fails_closed": (nilFrontmostReport["exit_code"] as? Int) != 0,
+        "end_to_end_malformed_nsworkspace_fails_closed": (malformedFrontmostReport["exit_code"] as? Int) != 0,
+        "end_to_end_nil_cgwindow_fails_closed": (nilCGWindowReport["exit_code"] as? Int) != 0,
+        "end_to_end_malformed_cgwindow_fails_closed": (malformedCGWindowReport["exit_code"] as? Int) != 0,
+        "end_to_end_proc_identity_failure_fails_closed": (procIdentityFailureReport["exit_code"] as? Int) != 0,
+        "end_to_end_session_resign_sleep_fails_closed": ((sessionReport["violations"] as? [String]) ?? []).contains("session resign/sleep notification observed") && (sessionReport["exit_code"] as? Int) != 0,
+        "end_to_end_sample_gap_fails_closed": ((sampleGapReport["violations"] as? [String]) ?? []).contains("max sample gap exceeded 250 ms") && (sampleGapReport["exit_code"] as? Int) != 0,
+        "end_to_end_command_error_fails_closed": ((commandErrorReport["violations"] as? [String]) ?? []).contains("command exited 7") && (commandErrorReport["exit_code"] as? Int) != 0,
+        "end_to_end_report_write_failure_fails_closed": ((reportWriteFailureReport["violations"] as? [String]) ?? []).contains { $0.contains("report/log write failed") } && (reportWriteFailureReport["exit_code"] as? Int) != 0,
+        "child_plus_grandchild_process_group_terminated": ((childGrandchildReport["termination_chronology"] as? [[String: Any]]) ?? []).contains { ($0["event"] as? String) == "kill_negative_pgid_zero_after_kill" || ($0["event"] as? String) == "kill_negative_pgid_zero_after_term" },
+        "unrelated_pid_negative_test_survives_target_reaping": unrelatedStillAlive && (unrelatedNegativeReport["timeout_triggered"] as? Bool) == true,
         "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat after READY") || ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat"),
         "report_schema": reportSchema,
         "unique_per_command_logs": logHasUniqueRunReports(log),

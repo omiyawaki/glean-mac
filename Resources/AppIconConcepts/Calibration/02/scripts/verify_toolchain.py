@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+
+from stage0_authorization import validate_stage0_authorization
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -49,7 +52,7 @@ def utc_now() -> str:
 
 def run(argv: list[str], timeout: int = 120) -> dict:
     started = utc_now()
-    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout)
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=os.environ.copy())
     return {
         "argv": argv,
         "started_at": started,
@@ -147,6 +150,21 @@ def code_signature(path: Path) -> dict:
 
 
 def main() -> int:
+    auth_failures = validate_stage0_authorization("verify_toolchain")
+    if auth_failures:
+        payload = {
+            "schema_version": 1,
+            "generated_at": utc_now(),
+            "validation_status": "failed",
+            "validation_failures": auth_failures,
+            "target_invocations_started": False,
+        }
+        auth_failure_path = ROOT / ".build/app-icon-calibration/02/logs/verify-toolchain-unauthorized.json"
+        auth_failure_path.parent.mkdir(parents=True, exist_ok=True)
+        auth_failure_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 98
+
     blender_app = Path("/Applications/Blender.app")
     blender = blender_app / "Contents/MacOS/Blender"
     inkscape_app = Path("/Applications/Inkscape.app")

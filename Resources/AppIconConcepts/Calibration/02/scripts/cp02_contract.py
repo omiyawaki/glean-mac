@@ -110,6 +110,41 @@ def _finite_canvas(value: float) -> bool:
     return _finite(value) and 0.0 <= float(value) <= float(CANVAS)
 
 
+def _srgb_hex_rgba(srgb_hex: str) -> tuple[float, float, float, float]:
+    value = srgb_hex.lstrip("#")
+    return (
+        int(value[0:2], 16) / 255.0,
+        int(value[2:4], 16) / 255.0,
+        int(value[4:6], 16) / 255.0,
+        1.0,
+    )
+
+
+def _check_collection_visibility(collection: bpy.types.Collection, failures: list[str], owner: str) -> None:
+    if collection.hide_viewport or collection.hide_render:
+        failures.append(f"{owner} collection hide_viewport/hide_render is forbidden")
+
+
+def _layer_collection_for(name: str, parent: bpy.types.LayerCollection | None = None) -> bpy.types.LayerCollection | None:
+    parent = parent or bpy.context.view_layer.layer_collection
+    if parent.collection.name == name:
+        return parent
+    for child in parent.children:
+        found = _layer_collection_for(name, child)
+        if found is not None:
+            return found
+    return None
+
+
+def _check_view_layer_collection(collection: bpy.types.Collection, failures: list[str], owner: str) -> None:
+    layer = _layer_collection_for(collection.name)
+    if layer is None:
+        failures.append(f"{owner} has no view-layer collection")
+        return
+    if layer.exclude or layer.hide_viewport or layer.holdout or layer.indirect_only:
+        failures.append(f"{owner} view-layer exclusion/visibility flags are forbidden")
+
+
 def _prop(obj: Any, key: str, failures: list[str], owner: str) -> Any:
     if key not in obj:
         failures.append(f"{owner} missing custom property {key}")
@@ -200,6 +235,8 @@ def _validate_scene_roots(failures: list[str]) -> dict[str, bpy.types.Collection
             failures.append(f"{name} role must be scene_root")
         if _prop(collection, "cal02_semantic_id", failures, name) != name:
             failures.append(f"{name} semantic id must be {name}")
+        _check_collection_visibility(collection, failures, name)
+        _check_view_layer_collection(collection, failures, name)
     return roots
 
 
@@ -213,6 +250,8 @@ def _validate_materials(failures: list[str]) -> None:
         if mat is None:
             continue
         _check_allowed_custom_props(mat, MATERIAL_PROPS, failures, name)
+        if mat.animation_data is not None:
+            failures.append(f"{name} material animation data/drivers are forbidden")
         if mat.use_nodes:
             failures.append(f"{name} material nodes/gradients are forbidden")
         if _prop(mat, "cal02_material_role", failures, name) != "solid_srgb_fill":
@@ -225,6 +264,10 @@ def _validate_materials(failures: list[str]) -> None:
             failures.append(f"{name} sRGB metadata mismatch")
         if _prop(mat, "cal02_authoritative_color_space", failures, name) != "sRGB":
             failures.append(f"{name} authoritative color space must be sRGB")
+        expected_rgba = _srgb_hex_rgba(spec["srgb_hex"])
+        actual_rgba = tuple(float(value) for value in mat.diffuse_color)
+        if any(abs(actual_rgba[index] - expected_rgba[index]) > 0.005 for index in range(4)):
+            failures.append(f"{name} Material.diffuse_color does not match declared sRGB metadata: actual={actual_rgba} expected={expected_rgba}")
 
 
 def _validate_datablocks(failures: list[str]) -> None:
@@ -258,6 +301,15 @@ def _validate_datablocks(failures: list[str]) -> None:
         ("movieclips", bpy.data.movieclips),
         ("node_groups", bpy.data.node_groups),
         ("linestyles", getattr(bpy.data, "linestyles", [])),
+        ("armatures", getattr(bpy.data, "armatures", [])),
+        ("brushes", getattr(bpy.data, "brushes", [])),
+        ("cache_files", getattr(bpy.data, "cache_files", [])),
+        ("grease_pencils", getattr(bpy.data, "grease_pencils", getattr(bpy.data, "grease_pencils_v3", []))),
+        ("lattices", getattr(bpy.data, "lattices", [])),
+        ("metaballs", getattr(bpy.data, "metaballs", [])),
+        ("particles", getattr(bpy.data, "particles", [])),
+        ("speakers", getattr(bpy.data, "speakers", [])),
+        ("volumes", getattr(bpy.data, "volumes", [])),
     ]
     for name, store in blocked_stores:
         if len(store):
@@ -338,6 +390,8 @@ def _validate_empty_root(roots: dict[str, bpy.types.Collection], failures: list[
         failures.append(f"{name} child collections are forbidden in Stage 0: {[c.name for c in collection.children]}")
     if list(collection.objects):
         failures.append(f"{name} objects are forbidden in Stage 0: {[o.name for o in collection.objects]}")
+    _check_collection_visibility(collection, failures, name)
+    _check_view_layer_collection(collection, failures, name)
 
 
 def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collection, spec: dict, failures: list[str]) -> dict:
@@ -347,6 +401,8 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
     if not SAFE_NAME.fullmatch(owner):
         failures.append(f"{owner} has noncanonical Blender display name")
     _check_allowed_custom_props(collection, MATERIAL_COLLECTION_PROPS, failures, collection.name)
+    _check_collection_visibility(collection, failures, collection.name)
+    _check_view_layer_collection(collection, failures, collection.name)
     if len(obj.users_collection) != 1 or obj.users_collection[0].name != collection.name:
         failures.append(f"{owner} must be linked only to {collection.name}; links={[c.name for c in obj.users_collection]}")
     if obj.type != "CURVE":
@@ -390,6 +446,10 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
     curve = obj.data
     if curve.users != 1:
         failures.append(f"{owner} curve datablock must have one user, observed {curve.users}")
+    if curve.animation_data is not None:
+        failures.append(f"{owner} curve animation data/drivers are forbidden")
+    if curve.resolution_u != 32 or curve.render_resolution_u != 32:
+        failures.append(f"{owner} curve resolution_u/render_resolution_u must be 32/32: {curve.resolution_u}/{curve.render_resolution_u}")
     if curve.dimensions != "2D":
         failures.append(f"{owner} curve dimensions must be 2D")
     if curve.fill_mode != "BOTH":

@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from stage0_authorization import create_stage0_authorization
+
 
 ROOT = Path(__file__).resolve().parents[5]
 CAL = ROOT / "Resources/AppIconConcepts/Calibration/02"
@@ -72,6 +74,20 @@ EXPECTED_QUERY_BOUNDS = {
     "PATH_COVER_COMPOUND": (118.586494, 128.63981, 794.114725, 770.406867),
 }
 BOUND_TOLERANCE = 0.02
+EXPECTED_SENTINEL_TARGETS = {
+    "Blender": {
+        "bundle_id": "org.blenderfoundation.blender",
+        "command_fragment": "/Applications/Blender.app/Contents/MacOS/Blender",
+    },
+    "Inkscape": {
+        "bundle_id": "org.inkscape.Inkscape",
+        "command_fragment": "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+    },
+    "Icon Composer": {
+        "bundle_id": "com.apple.IconComposer",
+        "command_fragment": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+    },
+}
 
 
 def utc_now() -> str:
@@ -87,7 +103,8 @@ def sha256(path: Path) -> str:
 
 
 def run(argv: list[str], timeout: int = 180) -> dict:
-    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout)
+    env = os.environ.copy()
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=env)
     return {"argv": argv, "exit_code": proc.returncode, "stdout": proc.stdout.strip(), "stderr": proc.stderr.strip()}
 
 
@@ -428,11 +445,20 @@ def validate_handle_delta(first_path: Path, reopen_first_path: Path, second_path
     if len(changed) != 1 or changed[0]["key"] != target or changed[0]["delta"] != [18.0, -24.0, 0.0]:
         failures.append(f"expected exactly one named handle delta {target} +18,-24,0; observed {changed}")
     full_state_diff = diff_states(reopen_first_state, second_state)
+    allowed_diff_paths = {
+        "$.objects[1].splines[0].points[1].handle_right[0]",
+        "$.objects[1].splines[0].points[1].handle_right[1]",
+    }
+    unexpected_full_state_diff = [item for item in full_state_diff if item.get("path") not in allowed_diff_paths]
+    if unexpected_full_state_diff:
+        failures.append(f"one-handle full canonical state diff had extra field or handle-type changes: {unexpected_full_state_diff}")
     return {
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "changed": changed,
         "full_canonical_state_diff": full_state_diff,
+        "allowed_full_canonical_state_diff_paths": sorted(allowed_diff_paths),
+        "unexpected_full_canonical_state_diff": unexpected_full_state_diff,
         "pre_edit_reopen_survival_diff": first_reopen_diffs,
         "post_edit_reopen_survival_diff": second_reopen_diffs,
     }
@@ -496,6 +522,7 @@ def validate_determinism() -> dict:
 def validate_sentinel_log(path: Path) -> dict:
     failures = []
     records = []
+    seen_targets: dict[str, int] = {name: 0 for name in EXPECTED_SENTINEL_TARGETS}
     if not path.exists():
         return {"status": "failed", "failures": [f"missing sentinel log {path}"], "records_checked": 0}
     for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -511,6 +538,8 @@ def validate_sentinel_log(path: Path) -> dict:
             failures.append(f"sentinel record {line_no} exit_code={record.get('exit_code')}")
         if record.get("command_exit_code") != 0:
             failures.append(f"sentinel record {line_no} command_exit_code={record.get('command_exit_code')}")
+        if record.get("outcome") != "passed":
+            failures.append(f"sentinel record {line_no} outcome mismatch: {record.get('outcome')!r}")
         if record.get("timeout_triggered"):
             failures.append(f"sentinel record {line_no} timeout_triggered")
         if record.get("violations"):
@@ -539,7 +568,31 @@ def validate_sentinel_log(path: Path) -> dict:
             failures.append(f"sentinel record {line_no} target window sample count={record.get('target_window_sample_count')}")
         if record.get("target_activation_events"):
             failures.append(f"sentinel record {line_no} target activation events present")
-        for sample in record.get("samples", []):
+        targets = record.get("targets")
+        command = record.get("command")
+        if not isinstance(targets, list) or len(targets) != 1:
+            failures.append(f"sentinel record {line_no} expected exactly one target mapping")
+        if not isinstance(command, list) or not command:
+            failures.append(f"sentinel record {line_no} missing command list")
+        else:
+            command_text = "\0".join(str(part) for part in command)
+            if isinstance(targets, list) and len(targets) == 1:
+                target_name = targets[0].get("name")
+                expected = EXPECTED_SENTINEL_TARGETS.get(target_name)
+                if expected is None:
+                    failures.append(f"sentinel record {line_no} unexpected target name: {target_name!r}")
+                else:
+                    seen_targets[target_name] += 1
+                    if targets[0].get("bundle_id") != expected["bundle_id"]:
+                        failures.append(f"sentinel record {line_no} target bundle mismatch: {targets[0].get('bundle_id')!r}")
+                    if expected["command_fragment"] not in command_text:
+                        failures.append(f"sentinel record {line_no} command-to-target mapping mismatch for {target_name}: {command!r}")
+        samples = record.get("samples")
+        if not isinstance(samples, list) or not samples:
+            failures.append(f"sentinel record {line_no} has empty or partial sample list")
+            samples = []
+        sample_seconds: list[float] = []
+        for sample in samples:
             if sample.get("baseline_is_target") is not False:
                 failures.append(f"sentinel record {line_no} sample baseline is target-owned")
             if sample.get("frontmost_is_target") is not False:
@@ -556,17 +609,42 @@ def validate_sentinel_log(path: Path) -> dict:
                 failures.append(f"sentinel record {line_no} missing finite API latency")
             elif float(total_latency) > 0.250:
                 failures.append(f"sentinel record {line_no} API latency exceeded 250 ms: {total_latency}")
+            second = sample.get("monotonic_seconds")
+            if not isinstance(second, (int, float)) or not math.isfinite(float(second)):
+                failures.append(f"sentinel record {line_no} missing finite sample monotonic_seconds")
+            else:
+                sample_seconds.append(float(second))
+        computed_max_gap = max((right - left for left, right in zip(sample_seconds, sample_seconds[1:])), default=0.0)
+        if abs(computed_max_gap - float(record.get("max_sample_gap_seconds", -1.0))) > 0.001:
+            failures.append(f"sentinel record {line_no} max sample gap summary mismatch: computed={computed_max_gap} summary={record.get('max_sample_gap_seconds')}")
+        timing = record.get("sample_timing_coverage")
+        if not isinstance(timing, dict):
+            failures.append(f"sentinel record {line_no} missing sample_timing_coverage")
+        else:
+            if timing.get("sample_count") != len(samples):
+                failures.append(f"sentinel record {line_no} sample_timing_coverage count mismatch")
+            if float(timing.get("max_allowed_sample_gap_seconds", 999.0)) != 0.250:
+                failures.append(f"sentinel record {line_no} timing coverage max gap policy mismatch")
+        measured_grace = record.get("post_exit_grace_seconds_measured")
+        if not isinstance(measured_grace, (int, float)) or float(measured_grace) < 0.95:
+            failures.append(f"sentinel record {line_no} did not measure full post-exit grace: {measured_grace!r}")
     run_ids = [record.get("run_id") for record in records]
     report_paths = [record.get("report_path") for record in records]
+    if not records:
+        failures.append("sentinel log is empty")
     if len(run_ids) != len(set(run_ids)):
         failures.append(f"sentinel log has duplicate run_ids: {run_ids}")
     if len(report_paths) != len(set(report_paths)):
         failures.append(f"sentinel log has duplicate report paths: {report_paths}")
+    missing_coverage = {name: count for name, count in seen_targets.items() if count <= 0}
+    if missing_coverage:
+        failures.append(f"sentinel log missing expected command coverage: {missing_coverage}")
     return {
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "records_checked": len(records),
         "path": str(path),
+        "expected_command_coverage": seen_targets,
     }
 
 
@@ -585,6 +663,31 @@ def main() -> int:
             "failures": failures,
             "static_audit_gate": static_gate,
             "target_invocations_started": False,
+        }
+        out_report = CAL / "control-path/STAGE0_BACKGROUND_REPORT.json"
+        out_report.parent.mkdir(parents=True, exist_ok=True)
+        out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return 1
+
+    stage0_auth = create_stage0_authorization(static_gate["static_audit_sha256"], "CAL02-A1")
+    os.environ["CAL02_STAGE0_AUTH_FILE"] = stage0_auth["path"]
+    os.environ["CAL02_STAGE0_AUTH_TOKEN"] = stage0_auth["token"]
+    toolchain_result = run(["/usr/bin/python3", str(CAL / "scripts/verify_toolchain.py")], timeout=1800)
+    if toolchain_result["exit_code"] != 0:
+        failures.append("Stage 0 driver-issued toolchain verification failed before CP02 target generation")
+        report = {
+            "schema_version": 1,
+            "generated_at": utc_now(),
+            "status": "failed",
+            "failures": failures,
+            "static_audit_gate": static_gate,
+            "stage0_authorization": {
+                "path": stage0_auth["path"],
+                "sha256": stage0_auth["sha256"],
+                "token_recorded": False,
+            },
+            "toolchain_verification": toolchain_result,
+            "target_invocations_started": True,
         }
         out_report = CAL / "control-path/STAGE0_BACKGROUND_REPORT.json"
         out_report.parent.mkdir(parents=True, exist_ok=True)
@@ -702,6 +805,12 @@ def main() -> int:
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "static_audit_gate": static_gate,
+        "stage0_authorization": {
+            "path": stage0_auth["path"],
+            "sha256": stage0_auth["sha256"],
+            "token_recorded": False,
+        },
+        "toolchain_verification": toolchain_result,
         "svg_inventory": svg_inventory,
         "svg_reports": svg_reports,
         "handle_delta": handle_delta,

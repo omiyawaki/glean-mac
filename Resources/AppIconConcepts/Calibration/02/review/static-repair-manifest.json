@@ -1,0 +1,48 @@
+{
+  "branch": "codex/icon-calibration-round-2",
+  "cal02_a1_status": "unconsumed",
+  "cleanup_storage_disposition": {
+    "bulky_logs_location": ".build/app-icon-calibration/02/logs/",
+    "preserve_until_parent_review": true,
+    "safe_to_cleanup_now": false,
+    "tracked_manifest": "Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json"
+  },
+  "current_precommit_head": "493c3f028963acbc759d0ad800a5f7721c0e37ef",
+  "evidence_sha256": {
+    "reviewed_supervisor_hash_file": "16b563adb9d6f5d76c56f9bc9191a783e0986cce3792acd07ce18e33d5f6898c",
+    "static_audit": "936985d64499e375d675ef074766cea7aeba36c3a8e015d2f8eda671e1e7600f",
+    "static_gate_negative_json": "cbaab9e0aa4b4ff4934257a9985beabb20a297f72e8619dfd425d4d864b2bbdc",
+    "supervisor_binary": "82bce4467fd28107d14985a0eec9d97d5c0fba08d6826d86207b7a6c7f6600d4",
+    "supervisor_compile_transcript": "2a7e629da1fdbc3e8638ca179beadcb65ae14a139d2cd1cfb2702a548361179f",
+    "supervisor_selftest_json": "e167bea6effb693f0a644466196aa99c1f3bac68999cf966ee44364afb63b83a",
+    "supervisor_selftest_jsonl": "f513a6a1c854eb3e4b2edd64330cd2b7d98b925b03fbfbfb21b7e196e042e3de",
+    "supervisor_source": "4702b38a93cdb5098aff41920ace6216313608a1d4a2424a690961027287a0a9"
+  },
+  "generated_at": "2026-08-12T00:13:29Z",
+  "negative_gate_tests": {
+    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/static-gate-negative.json",
+    "sha256": "cbaab9e0aa4b4ff4934257a9985beabb20a297f72e8619dfd425d4d864b2bbdc",
+    "status": "passed",
+    "target_invocations_started": false
+  },
+  "reviewed_checkpoint_repaired": "493c3f0",
+  "schema_version": 1,
+  "stage0_target_entrypoint": "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py",
+  "standalone_verify_toolchain_policy": "must fail before targets unless descended from a hash-bound Stage 0 authorization",
+  "static_audit": {
+    "path": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
+    "sha256": "936985d64499e375d675ef074766cea7aeba36c3a8e015d2f8eda671e1e7600f",
+    "status": "passed"
+  },
+  "status": "AUDIT_READY",
+  "supervisor_source_to_binary": {
+    "binary": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/focus_supervisor",
+    "binary_sha256": "82bce4467fd28107d14985a0eec9d97d5c0fba08d6826d86207b7a6c7f6600d4",
+    "compile_transcript": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-compile.txt",
+    "review_hash_file": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256",
+    "review_hash_file_sha256": "16b563adb9d6f5d76c56f9bc9191a783e0986cce3792acd07ce18e33d5f6898c",
+    "source": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.swift",
+    "source_sha256": "4702b38a93cdb5098aff41920ace6216313608a1d4a2424a690961027287a0a9"
+  },
+  "target_launches_in_repair_turn": 0
+}

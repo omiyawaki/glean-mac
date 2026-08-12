@@ -624,3 +624,59 @@ Every future icon-design session must:
 - **Next action:** Revise the target-free native supervisor, self-tests,
   schema/static audit, and Stage 0 stale-audit gate, then stop at `AUDIT_READY`
   for parent independent read-only review before any target relaunch.
+
+### 2026-08-11 — First Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Pushed commit `493c3f0`, `AUDIT_READY` handoff
+  `th1:749ec3f30b63e06754b7f8d33cc63cfaa483fcd7ea1d0a4231f9e26ad04c509b`,
+  and two independent read-only reviews of the native sentinel and CP02
+  contract harness.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `493c3f0` is preserved as the
+  first reviewed checkpoint, but it is rejected as a Stage 0 pre-attempt gate.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The review found that the supervisor still needed fail-fast
+  target/process handling, end-to-end injected fixtures, stronger process-group
+  termination evidence, audit-gated target entrypoints and wrappers, stronger
+  sentinel-log coverage validation, committed evidence hashes, and expanded
+  Blender contract checks before any target relaunch could be allowed.
+- **Rejected traits:** Treating helper booleans as end-to-end sentinel evidence,
+  compiling the supervisor from target wrappers, allowing ungated target wrapper
+  paths, trusting summary timing fields without recomputation, silently skipping
+  target PID/path discovery failures, or relying on partial/empty logs.
+- **Retained traits:** The approved non-target foreground transition policy,
+  exact target bundle/path matching, three-root Blender hierarchy, CDT and
+  even-odd/topology contract, deterministic SVG and exact per-group checks,
+  finite Inkscape bounds, supersampled parity method, strict toolchain pins,
+  frozen `ArchivalPacket.icon`-only `ictool` plan, protected-path cleanliness,
+  and unchanged shipping icon remain authoritative.
+- **Next action:** Repair all review findings in one target-free harness pass,
+  run only target-free compiled supervisor self-tests/negative fixtures and
+  static/hash checks, then stop at a new `AUDIT_READY` for independent review.
+
+### 2026-08-12 — Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Repaired native Swift supervisor, per-run Stage 0
+  authorization gate, direct-wrapper/toolchain negative tests, hardened CP02
+  Blender contract validator, static audit
+  `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`,
+  and repair manifest
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`.
+- **Decision:** Record `AUDIT_READY` for another independent read-only review.
+  The only target-capable entrypoint is `verify_cp02_stage0.py`; standalone
+  toolchain verification and direct target wrappers must fail before any target
+  executable unless descended from a hash-bound Stage 0 authorization.
+- **Rationale:** The repaired harness now fails fast on sampled target
+  violations, terminates and verifies the full spawned process group, binds the
+  reviewed supervisor binary to tracked hashes, validates negative gate
+  evidence without launching targets, and expands CP02 Blender validation for
+  material, curve, visibility, animation, and datablock drift.
+- **Retained traits:** `493c3f0` remains preserved as the first reviewed but
+  rejected checkpoint. `CAL02-A1` and the focused-remediation budget remain
+  unconsumed. No target tool, Icon Composer GUI, shipping icon, palette,
+  application source, packaging, Apple app map, blueprint, or apple-app-tools
+  path was touched in this repair turn.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.

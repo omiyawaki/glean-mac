@@ -15,6 +15,9 @@ CAL = ROOT / "Resources/AppIconConcepts/Calibration/02"
 SCRIPTS = CAL / "scripts"
 SUPERVISOR_BIN = ROOT / ".build/app-icon-calibration/02/bin/focus_supervisor"
 SUPERVISOR_SELF_TEST = ROOT / ".build/app-icon-calibration/02/logs/focus-supervisor-selftest.json"
+SUPERVISOR_COMPILE_TRANSCRIPT = ROOT / ".build/app-icon-calibration/02/logs/focus-supervisor-compile.txt"
+SUPERVISOR_REVIEW_HASH = CAL / "review/focus-supervisor.sha256"
+STATIC_GATE_NEGATIVE = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negative.json"
 
 
 def utc_now() -> str:
@@ -74,6 +77,10 @@ def main() -> int:
     require("window_probe.swift" not in files, "old standalone window probe remains present", failures)
     require("focus_supervisor.swift" in files, "native Swift focus supervisor missing", failures)
     require("run_focus_supervisor.sh" in files, "focus supervisor compile/run wrapper missing", failures)
+    require("compile_focus_supervisor_preflight.sh" in files, "target-free supervisor compile preflight missing", failures)
+    require("check_static_gate.py" in files, "runtime static gate checker missing", failures)
+    require("stage0_authorization.py" in files, "per-run Stage 0 authorization module missing", failures)
+    require("test_static_gate_negative.py" in files, "target-free static gate negative-test script missing", failures)
     supervisor = files.get("focus_supervisor.swift", "")
     require("import AppKit" in supervisor and "import CoreGraphics" in supervisor and "import Darwin" in supervisor, "Swift supervisor does not import the required native frameworks", failures)
     require("NSWorkspace.shared.frontmostApplication" in supervisor, "Swift supervisor does not baseline with NSWorkspace frontmostApplication", failures)
@@ -85,7 +92,9 @@ def main() -> int:
     require("proc_pidpath" in supervisor, "Swift supervisor lacks proc_pidpath fallback", failures)
     require("canonicalContentsRoots" in supervisor and ".app/Contents/" in supervisor, "Swift supervisor does not match canonical app Contents roots", failures)
     require("pathMatchesCanonicalRoot" in supervisor, "Swift supervisor lacks canonical target path matching", failures)
-    require("POSIX_SPAWN_SETPGROUP" in supervisor and "kill(-pid" in supervisor, "Swift supervisor does not isolate and terminate only target process group", failures)
+    require("POSIX_SPAWN_SETPGROUP" in supervisor and "processGroupHasMembers" in supervisor and "kill(-spawned.pgid" in supervisor, "Swift supervisor does not isolate and terminate the full target process group", failures)
+    require("fail-fast supervisor violation during target lifetime" in supervisor, "Swift supervisor does not fail-fast terminate on sampled violations", failures)
+    require("termination_chronology" in supervisor and "target_pgid" in supervisor and "post_exit_grace_seconds_measured" in supervisor, "Swift supervisor production report lacks termination/PID/grace schema", failures)
     require("Pipe()" in supervisor and "standardInput = stdinPipe" in supervisor and "emitPipeMessage" in supervisor, "Swift supervisor/probe contract is not pipe-based", failures)
     require("fcntl(STDIN_FILENO, F_SETFL" in supervisor, "Swift probe stdin pipe is not nonblocking", failures)
     require("signal(SIGPIPE, SIG_IGN)" in supervisor, "Swift supervisor does not make broken pipe nonfatal", failures)
@@ -107,10 +116,18 @@ def main() -> int:
     require("sleep_sampling_collects_200_policy_samples" in supervisor, "Swift supervisor self-test does not require 200 policy samples", failures)
     require("non_target_focus_transition_allowed" in supervisor, "Swift supervisor self-test does not prove non-target foreground changes are allowed", failures)
     require("injected_target_frontmost_matching_fails_closed" in supervisor, "Swift supervisor self-test lacks injected target-frontmost matching", failures)
-    require("injected_target_window_matching_fails_closed" in supervisor, "Swift supervisor self-test lacks injected target-window matching", failures)
     require("probe_stall_fails_closed" in supervisor, "Swift supervisor self-test lacks probe-stall case", failures)
     require("timeout_reaping_fails_closed" in supervisor, "Swift supervisor self-test lacks timeout/reaping case", failures)
     require("binary_sha256" in supervisor, "Swift supervisor self-test lacks binary hash evidence", failures)
+    require("end_to_end_target_at_baseline_fails_closed" in supervisor, "Swift supervisor self-test lacks target-at-baseline fixture", failures)
+    require("end_to_end_target_activation_fails_closed" in supervisor, "Swift supervisor self-test lacks target-activation fixture", failures)
+    require("end_to_end_target_window_fails_closed" in supervisor, "Swift supervisor self-test lacks target-window fixture", failures)
+    require("end_to_end_nil_nsworkspace_fails_closed" in supervisor, "Swift supervisor self-test lacks nil NSWorkspace fixture", failures)
+    require("end_to_end_malformed_cgwindow_fails_closed" in supervisor, "Swift supervisor self-test lacks malformed CGWindow fixture", failures)
+    require("end_to_end_proc_identity_failure_fails_closed" in supervisor, "Swift supervisor self-test lacks owner-resolution failure fixture", failures)
+    require("end_to_end_report_write_failure_fails_closed" in supervisor, "Swift supervisor self-test lacks report-write failure fixture", failures)
+    require("child_plus_grandchild_process_group_terminated" in supervisor, "Swift supervisor self-test lacks child-plus-grandchild reaping fixture", failures)
+    require("unrelated_pid_negative_test_survives_target_reaping" in supervisor, "Swift supervisor self-test lacks unrelated-PID negative fixture", failures)
     require("target application became frontmost" in supervisor, "Swift supervisor does not fail on target-owned frontmost application", failures)
     require("target activation notification observed" in supervisor, "Swift supervisor does not fail on target activation notifications", failures)
     require("focus_transition_timeline" in supervisor, "Swift supervisor does not preserve focus-transition timeline", failures)
@@ -135,6 +152,20 @@ def main() -> int:
     require("run_focus_supervisor.sh" in files["run_blender_background.sh"], "Blender wrapper does not route through native supervisor", failures)
     require("run_focus_supervisor.sh" in files["run_inkscape_cli.sh"], "Inkscape wrapper does not route through native supervisor", failures)
     require("run_focus_supervisor.sh" in files["run_ictool_headless.sh"], "ictool wrapper does not route through native supervisor", failures)
+    require("swiftc" not in files["run_focus_supervisor.sh"], "runtime supervisor wrapper still compiles the reviewed binary", failures)
+    require("review/focus-supervisor.sha256" in files["run_focus_supervisor.sh"], "runtime supervisor wrapper does not require committed reviewed binary hash", failures)
+    require("/usr/bin/swiftc" in files["compile_focus_supervisor_preflight.sh"], "compile preflight does not compile the Swift supervisor", failures)
+    require("CAL02_TARGET_ENTRYPOINT" not in joined, "forgeable CAL02_TARGET_ENTRYPOINT authorization remains in operative scripts", failures)
+    require("create_stage0_authorization" in files["verify_cp02_stage0.py"], "Stage 0 driver does not mint per-run authorization", failures)
+    require("CAL02_STAGE0_AUTH_FILE" in files["verify_cp02_stage0.py"] and "CAL02_STAGE0_AUTH_TOKEN" in files["verify_cp02_stage0.py"], "Stage 0 driver does not pass per-run authorization to children", failures)
+    require("verify_toolchain.py" in files["verify_cp02_stage0.py"], "Stage 0 driver does not invoke toolchain verification under its process context", failures)
+    require('validate_stage0_authorization("verify_toolchain")' in files["verify_toolchain.py"], "toolchain verifier does not require Stage 0 authorization", failures)
+    require("validate_stage0_authorization(args.target)" in files["check_static_gate.py"], "wrapper static gate does not validate Stage 0 authorization", failures)
+    require("ancestry_contains" in files["stage0_authorization.py"], "Stage 0 authorization does not validate live process ancestry", failures)
+    require("token_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind a random per-run token", failures)
+    require("static_audit_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind the reviewed static PASS hash", failures)
+    require("direct_blender_wrapper_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover direct Blender wrapper", failures)
+    require("standalone_verify_toolchain_fails_before_targets" in files["test_static_gate_negative.py"], "negative tests do not cover standalone verify_toolchain", failures)
     require("run_inkscape_cli.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route Inkscape version", failures)
     require("run_ictool_headless.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route ictool version/help", failures)
     require("return 0 if not failures else 1" in files["verify_toolchain.py"], "toolchain verifier does not fail nonzero on validation drift", failures)
@@ -174,7 +205,15 @@ def main() -> int:
     require('"spline_point_counts": [4, 3]' in files["cp02_contract.py"], "contract does not lock Cover compound topology", failures)
     require("_check_allowed_custom_props" in files["cp02_contract.py"], "contract lacks fail-closed custom-property allowlisting", failures)
     require("_check_visibility" in files["cp02_contract.py"], "contract lacks render-relevant visibility checks", failures)
+    require("_check_collection_visibility" in files["cp02_contract.py"], "contract lacks root/material collection visibility checks", failures)
+    require("_check_view_layer_collection" in files["cp02_contract.py"], "contract lacks view-layer exclusion checks", failures)
     require("_validate_scene_render_state" in files["cp02_contract.py"], "contract lacks scene render/animation state checks", failures)
+    require("curve.resolution_u" in files["cp02_contract.py"] and "curve.render_resolution_u" in files["cp02_contract.py"], "contract lacks curve resolution_u/render_resolution_u checks", failures)
+    require("mat.animation_data" in files["cp02_contract.py"], "contract lacks Material animation/drivers checks", failures)
+    require("Material.diffuse_color" in files["cp02_contract.py"], "contract lacks actual material diffuse-color check against sRGB metadata", failures)
+    require("cache_files" in files["cp02_contract.py"] and "grease_pencils" in files["cp02_contract.py"] and "volumes" in files["cp02_contract.py"], "contract lacks broad unsupported datablock store checks", failures)
+    require("validate_scene()" in files["serialize_cp02_svg.py"], "SVG serializer does not share CP02 validation", failures)
+    require("validate_scene()" in files["render_cp02_blend_mask.py"], "mask renderer does not share CP02 validation", failures)
     require("cal02_named_handle_edit" not in files["edit_cp02_blend.py"], "handle edit script still mutates metadata, not only one handle", failures)
     require("cal02_unrelated_3d_edit" not in files["edit_unrelated_probe.py"], "unrelated 3D edit script still mutates metadata", failures)
     require(forbidden_old_solver not in joined, "old Blender fill solver remains in operative scripts", failures)
@@ -192,7 +231,20 @@ def main() -> int:
             "policy_true_sentinel_evidence",
             "policy_sleep_sentinel_evidence",
             "non_target_focus_transition_allowed",
-            "injected_target_frontmost_matching_fails_closed",
+            "end_to_end_target_at_baseline_fails_closed",
+            "end_to_end_target_activation_fails_closed",
+            "end_to_end_target_window_fails_closed",
+            "end_to_end_nil_nsworkspace_fails_closed",
+            "end_to_end_malformed_nsworkspace_fails_closed",
+            "end_to_end_nil_cgwindow_fails_closed",
+            "end_to_end_malformed_cgwindow_fails_closed",
+            "end_to_end_proc_identity_failure_fails_closed",
+            "end_to_end_session_resign_sleep_fails_closed",
+            "end_to_end_sample_gap_fails_closed",
+            "end_to_end_command_error_fails_closed",
+            "end_to_end_report_write_failure_fails_closed",
+            "child_plus_grandchild_process_group_terminated",
+            "unrelated_pid_negative_test_survives_target_reaping",
             "unique_per_command_logs",
         ):
             require(checks.get(check_name) is True, f"native supervisor self-test missing/passing false: {check_name}", failures)
@@ -200,6 +252,25 @@ def main() -> int:
     require(supervisor_hash is not None, f"compiled native supervisor missing: {SUPERVISOR_BIN}", failures)
     if supervisor_hash is not None and supervisor_self_test:
         require(supervisor_self_test.get("binary_sha256") == supervisor_hash, "compiled supervisor hash does not match self-test binary hash", failures)
+    review_hash = SUPERVISOR_REVIEW_HASH.read_text(encoding="utf-8").strip() if SUPERVISOR_REVIEW_HASH.exists() else ""
+    require(bool(review_hash), f"reviewed supervisor hash file missing: {SUPERVISOR_REVIEW_HASH}", failures)
+    if supervisor_hash is not None and review_hash:
+        require(review_hash.split()[0] == supervisor_hash, "compiled supervisor hash does not match committed reviewed hash", failures)
+    require(SUPERVISOR_COMPILE_TRANSCRIPT.exists(), f"compiler/version transcript missing: {SUPERVISOR_COMPILE_TRANSCRIPT}", failures)
+    static_gate_negative: dict = {}
+    if not STATIC_GATE_NEGATIVE.exists():
+        failures.append(f"static gate negative-test report missing: {STATIC_GATE_NEGATIVE}")
+    else:
+        static_gate_negative = read_json(STATIC_GATE_NEGATIVE)
+        require(static_gate_negative.get("status") == "passed", "static gate negative tests did not pass", failures)
+        require(static_gate_negative.get("target_invocations_started") is False, "static gate negative tests claim target invocations started", failures)
+        for name in (
+            "direct_blender_wrapper_fails_before_target",
+            "direct_inkscape_wrapper_fails_before_target",
+            "direct_ictool_wrapper_fails_before_target",
+            "standalone_verify_toolchain_fails_before_targets",
+        ):
+            require(static_gate_negative.get("checks", {}).get(name, {}).get("failed_before_target") is True, f"static gate negative test missing/passing false: {name}", failures)
 
     report = {
         "schema_version": 1,
@@ -214,6 +285,16 @@ def main() -> int:
             "sha256": supervisor_hash,
             "self_test_path": str(SUPERVISOR_SELF_TEST),
             "self_test": supervisor_self_test,
+            "review_hash_file": str(SUPERVISOR_REVIEW_HASH),
+            "compile_transcript": str(SUPERVISOR_COMPILE_TRANSCRIPT),
+        },
+        "sentinel_self_test_coverage": {
+            "status": "passed" if supervisor_self_test.get("status") == "passed" and not [failure for failure in failures if "native supervisor self-test" in failure] else "failed",
+            "raw_report_sha256": sha256(SUPERVISOR_SELF_TEST),
+            "jsonl_path": supervisor_self_test.get("log"),
+            "jsonl_sha256": sha256(Path(supervisor_self_test["log"])) if supervisor_self_test.get("log") and Path(supervisor_self_test["log"]).exists() else None,
+            "static_gate_negative_report": str(STATIC_GATE_NEGATIVE),
+            "static_gate_negative_sha256": sha256(STATIC_GATE_NEGATIVE) if STATIC_GATE_NEGATIVE.exists() else None,
         },
         "acceptance_exclusions": {
             "generated_cp02_outputs": [

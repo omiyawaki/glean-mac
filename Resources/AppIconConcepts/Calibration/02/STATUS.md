@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-11T23:34:21Z
+Updated: 2026-08-12T00:13:45Z
 
 ## Lane
 
-- Dispatch: `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`
-- Contract SHA-256: `29e4b166c6fc34b43a9ded25d46e11a6096a47deb93617b8350bbc336eb3c5b8`
+- Dispatch: `td1:718018f5f707f7c47d1d79e01436b46ec499c913c377a2f93b6e443bfb2aa6e4`
+- Contract SHA-256: `a07c5216bd437d929996fa3fe846169206359cfda1199d6f7f4200a93568a045`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -21,10 +21,10 @@ Updated: 2026-08-11T23:34:21Z
 - Phase: `background_authoring_stack_setup`
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
-- Next allowed action: `parent_independent_read_only_static_review`
-- Active work interval: closed at `2026-08-11T23:34:21Z`
-- Active substep: target-free sentinel policy checkpoint is ready for parent
-  independent read-only review.
+- Next allowed action: `parent_independent_read_only_review`
+- Active work interval: completed target-free repair at `2026-08-12T00:13:45Z`
+- Active substep: awaiting parent independent read-only review of the repaired
+  static harness checkpoint.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -192,6 +192,52 @@ Updated: 2026-08-11T23:34:21Z
   explicit policy-check assertions, `git diff --check`, and protected-path diff
   proof. No Blender, Inkscape, `ictool`, or Icon Composer process was launched
   in this successor turn.
+- Parent consumed `AUDIT_READY` handoff
+  `th1:749ec3f30b63e06754b7f8d33cc63cfaa483fcd7ea1d0a4231f9e26ad04c509b`
+  with action `review`. Two independent read-only reviews rejected pushed
+  commit `493c3f0`; preserve that commit and all evidence as the first reviewed
+  checkpoint. `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- Review repair dispatch
+  `td1:718018f5f707f7c47d1d79e01436b46ec499c913c377a2f93b6e443bfb2aa6e4`
+  requires one target-free harness pass that repairs the native sentinel and
+  CP02 contract findings, commits and pushes a coherent checkpoint, and stops
+  at a new `AUDIT_READY` handoff for another independent review. Blender,
+  Inkscape, `ictool`, and Icon Composer must not launch in this repair turn.
+- Target-free review repair completed at `2026-08-12T00:13:45Z`. No Blender,
+  Inkscape, `ictool`, or Icon Composer process was launched. `CAL02-A1` and
+  its focused-remediation budget remain unconsumed.
+- Native Swift supervisor was recompiled only through the target-free preflight
+  script. Reviewed binary SHA-256:
+  `82bce4467fd28107d14985a0eec9d97d5c0fba08d6826d86207b7a6c7f6600d4`.
+  The runtime wrapper now refuses missing or hash-mismatched reviewed binaries
+  and never recompiles.
+- Native supervisor self-test passed target-free and now covers fail-fast
+  sampled violations, target-at-baseline, target activation, target windows,
+  nil/malformed NSWorkspace and CoreGraphics fixtures, owner-resolution
+  failure, session resign/sleep, sample gap, probe stall, command error,
+  report-write failure, full process-group reaping including child-plus-
+  grandchild, unrelated-PID survival, unique run/report logs, and binary hash.
+  Raw self-test JSON SHA-256:
+  `e167bea6effb693f0a644466196aa99c1f3bac68999cf966ee44364afb63b83a`;
+  JSONL SHA-256:
+  `f513a6a1c854eb3e4b2edd64330cd2b7d98b925b03fbfbfb21b7e196e042e3de`.
+- Stage 0 authorization was revised to a single target-capable driver:
+  `verify_cp02_stage0.py`. Direct wrappers and standalone `verify_toolchain.py`
+  require a per-run random token, reviewed static-audit hash, Stage 0 driver
+  source hash, and live process ancestry. Negative gate tests passed
+  target-free; report SHA-256:
+  `cbaab9e0aa4b4ff4934257a9985beabb20a297f72e8619dfd425d4d864b2bbdc`.
+- CP02 contract validation was hardened for curve `resolution_u` and
+  `render_resolution_u`, curve/material animation data, actual
+  `Material.diffuse_color` versus declared sRGB metadata, collection and
+  view-layer visibility/exclusion, unsupported datablock stores, and full
+  canonical one-handle state-diff enforcement. Serializer and mask renderer
+  both share the same `validate_scene()` gate.
+- Static audit regenerated and passed at `2026-08-12T00:12:58Z` with zero
+  failures:
+  `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`.
+  The committed repair manifest is
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`.
 
 ## Storage Disposition
 
@@ -206,12 +252,13 @@ Updated: 2026-08-11T23:34:21Z
 ## Blockers
 
 - Target-tool execution is intentionally blocked pending parent independent
-  read-only review and explicit acknowledgement of this static PASS. `CAL02-A1`
-  and its focused-remediation budget remain unconsumed.
+  read-only review of this new `AUDIT_READY` checkpoint. The first post-review
+  target execution remains `CAL02-A1`; its focused-remediation budget remains
+  unconsumed.
 
 ## Next Action
 
-Parent reviewer should perform independent read-only review of the static PASS
-and hash binding. If acknowledged, the next scheduled successor may begin the
-first post-audit target execution as `CAL02-A1`. No target executable has been
-relaunched in this recovery turn.
+Parent independent read-only review of the repaired target-free static harness
+checkpoint. Do not launch Blender, Inkscape, `ictool`, or Icon Composer until
+the parent explicitly acknowledges the independent PASS and authorizes the first
+post-review `CAL02-A1` target execution.
