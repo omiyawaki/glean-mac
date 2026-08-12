@@ -293,10 +293,10 @@ func pidPath(_ pid: Int32) -> String? {
     return String(cString: buffer)
 }
 
-func fallbackPIDs(targets: [Target]) -> Set<Int32> {
+func fallbackPIDResolution(targets: [Target]) -> TargetPIDResolution {
     let capacity = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
     if capacity <= 0 {
-        return []
+        return TargetPIDResolution(pids: [], failures: ["proc_listpids target discovery failed before fallback scan"])
     }
     var raw = [pid_t](repeating: 0, count: Int(capacity) / MemoryLayout<pid_t>.stride)
     let rawByteCount = Int32(raw.count * MemoryLayout<pid_t>.stride)
@@ -304,7 +304,7 @@ func fallbackPIDs(targets: [Target]) -> Set<Int32> {
         proc_listpids(UInt32(PROC_ALL_PIDS), 0, ptr.baseAddress, rawByteCount)
     }
     if bytes <= 0 {
-        return []
+        return TargetPIDResolution(pids: [], failures: ["proc_listpids target discovery returned no PID bytes"])
     }
     let count = Int(bytes) / MemoryLayout<pid_t>.stride
     var result = Set<Int32>()
@@ -314,7 +314,11 @@ func fallbackPIDs(targets: [Target]) -> Set<Int32> {
             result.insert(pid)
         }
     }
-    return result
+    return TargetPIDResolution(pids: result, failures: [])
+}
+
+func fallbackPIDs(targets: [Target]) -> Set<Int32> {
+    fallbackPIDResolution(targets: targets).pids
 }
 
 func targetPIDs(targets: [Target]) -> Set<Int32> {
@@ -325,6 +329,11 @@ func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> T
     let resolution = runningApplicationPIDResolution(targets: targets)
     var pids = resolution.pids
     var failures = resolution.failures
+    if fixtureMode() == "proc_listpids_failure" && fixtureChildLive() {
+        let fallback = fallbackPIDResolution(targets: targets)
+        pids.formUnion(fallback.pids)
+        failures.append(contentsOf: fallback.failures)
+    }
     let rootsByBundle = Dictionary(uniqueKeysWithValues: targets.map { ($0.bundleID, canonicalContentsRoots($0)) })
     let windowPIDs = Set(
         infos.compactMap { info -> Int32? in
@@ -788,6 +797,35 @@ func makeCStringArray(_ values: [String]) -> ([UnsafeMutablePointer<CChar>?], [U
     return (array, allocated)
 }
 
+func scrubbedTargetEnvironment() -> [String] {
+    let env = ProcessInfo.processInfo.environment
+    let allowedKeys: Set<String> = [
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "LOGNAME",
+        "PATH",
+        "SHELL",
+        "SSH_AUTH_SOCK",
+        "TMPDIR",
+        "USER",
+        "__CF_USER_TEXT_ENCODING"
+    ]
+    var result: [String] = []
+    for key in allowedKeys.sorted() {
+        if let value = env[key], !key.hasPrefix("CAL02") {
+            result.append("\(key)=\(value)")
+        }
+    }
+    for (key, value) in env where key.hasPrefix("LC_") && !key.hasPrefix("CAL02") && key != "LC_ALL" {
+        result.append("\(key)=\(value)")
+    }
+    if !result.contains(where: { $0.hasPrefix("PATH=") }) {
+        result.append("PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin")
+    }
+    return Array(Set(result)).sorted()
+}
+
 func spawnTarget(_ command: [String]) throws -> SpawnedTarget {
     var stdoutPipe = [Int32](repeating: 0, count: 2)
     var stderrPipe = [Int32](repeating: 0, count: 2)
@@ -809,10 +847,16 @@ func spawnTarget(_ command: [String]) throws -> SpawnedTarget {
     posix_spawnattr_setpgroup(&attr, 0)
     var pid = pid_t()
     let (argv, allocated) = makeCStringArray(command)
+    let (envp, envAllocated) = makeCStringArray(scrubbedTargetEnvironment())
     let status = argv.withUnsafeBufferPointer { pointer -> Int32 in
-        posix_spawnp(&pid, pointer[0], &actions, &attr, UnsafeMutablePointer(mutating: pointer.baseAddress!), environ)
+        envp.withUnsafeBufferPointer { envPointer -> Int32 in
+            posix_spawnp(&pid, pointer[0], &actions, &attr, UnsafeMutablePointer(mutating: pointer.baseAddress!), UnsafeMutablePointer(mutating: envPointer.baseAddress!))
+        }
     }
     for ptr in allocated {
+        free(ptr)
+    }
+    for ptr in envAllocated {
         free(ptr)
     }
     posix_spawn_file_actions_destroy(&actions)
@@ -1011,8 +1055,177 @@ func collectProbeMessages(fd: Int32, buffer: inout Data, samples: inout [[String
     }
 }
 
-func supervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:]) -> [String: Any] {
+func pythonJSONEscapedString(_ value: String) -> String {
+    var out = "\""
+    for scalar in value.unicodeScalars {
+        switch scalar.value {
+        case 0x22:
+            out += "\\\""
+        case 0x5c:
+            out += "\\\\"
+        case 0x08:
+            out += "\\b"
+        case 0x0c:
+            out += "\\f"
+        case 0x0a:
+            out += "\\n"
+        case 0x0d:
+            out += "\\r"
+        case 0x09:
+            out += "\\t"
+        case 0x00...0x1f:
+            out += String(format: "\\u%04x", scalar.value)
+        default:
+            out.unicodeScalars.append(scalar)
+        }
+    }
+    out += "\""
+    return out
+}
+
+func pythonJSONArray(_ values: [String]) -> String {
+    "[" + values.map(pythonJSONEscapedString).joined(separator: ", ") + "]"
+}
+
+func sha256String(_ value: String) -> String {
+    let proc = Process()
+    let input = Pipe()
+    let output = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/shasum")
+    proc.arguments = ["-a", "256"]
+    proc.standardInput = input
+    proc.standardOutput = output
+    do {
+        try proc.run()
+        try input.fileHandleForWriting.write(contentsOf: Data(value.utf8))
+        try input.fileHandleForWriting.close()
+        proc.waitUntilExit()
+    } catch {
+        return ""
+    }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    let text = String(data: data, encoding: .utf8) ?? ""
+    return text.split(separator: " ").first.map(String.init) ?? ""
+}
+
+func firstLine(_ path: String) -> String {
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return "" }
+    return text.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).first.map(String.init) ?? ""
+}
+
+func runAuthorizationGate(targetContext: String) -> (Int32, String, String) {
+    let proc = Process()
+    let stdoutPipe = Pipe()
+    let stderrPipe = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+    proc.arguments = [
+        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py",
+        "--target",
+        targetContext,
+        "--consume-command"
+    ]
+    proc.environment = ProcessInfo.processInfo.environment
+    proc.standardOutput = stdoutPipe
+    proc.standardError = stderrPipe
+    do {
+        try proc.run()
+        proc.waitUntilExit()
+    } catch {
+        return (98, "", "authorization gate failed to run: \(error)")
+    }
+    let out = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    let err = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    return (proc.terminationStatus, out, err)
+}
+
+func validateProductionAuthorization(targets: [Target], command: [String]) -> [String] {
+    var failures: [String] = []
+    let env = ProcessInfo.processInfo.environment
+    let fixtureKeys = env.keys.filter {
+        $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") ||
+        $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST") ||
+        $0.hasPrefix(internalSelfTestActive) ||
+        $0.hasPrefix(internalSelfTestToken)
+    }.sorted()
+    if !fixtureKeys.isEmpty {
+        failures.append("production supervise rejects fixture variables: \(fixtureKeys.joined(separator: ","))")
+    }
+    guard targets.count == 1 else {
+        failures.append("compiled supervisor authorization requires exactly one target context")
+        return failures
+    }
+    let targetContext = targets[0].name
+    let requiredEnv = [
+        "CAL02_STAGE0_AUTH_FILE",
+        "CAL02_STAGE0_AUTH_TOKEN",
+        "CAL02_STAGE0_ATTEMPT_ID",
+        "CAL02_SENTINEL_LOG",
+        "CAL02_STAGE0_COMMAND_ID",
+        "CAL02_STAGE0_COMMAND_INDEX",
+        "CAL02_STAGE0_COMMAND_ARGV_SHA256",
+        "CAL02_STAGE0_SUPERVISED_ARGV_SHA256",
+        "CAL02_STAGE0_WRAPPER_PATH",
+        "CAL02_STAGE0_WRAPPER_SHA256",
+        "CAL02_SUPERVISOR_SOURCE"
+    ]
+    for key in requiredEnv where (env[key] ?? "").isEmpty {
+        failures.append("missing compiled supervisor authorization environment: \(key)")
+    }
+    let actualSupervisedHash = sha256String(pythonJSONArray(command))
+    if actualSupervisedHash.isEmpty {
+        failures.append("compiled supervisor could not hash supervised argv")
+    } else if let expected = env["CAL02_STAGE0_SUPERVISED_ARGV_SHA256"], !expected.isEmpty, expected != actualSupervisedHash {
+        failures.append("compiled supervisor supervised argv hash mismatch")
+    }
+    if let wrapperPath = env["CAL02_STAGE0_WRAPPER_PATH"], !wrapperPath.isEmpty {
+        let wrapperHash = shasum(wrapperPath)
+        if wrapperHash.isEmpty {
+            failures.append("compiled supervisor could not hash authorized wrapper path")
+        } else if env["CAL02_STAGE0_WRAPPER_SHA256"] != wrapperHash {
+            failures.append("compiled supervisor wrapper hash mismatch")
+        }
+    }
+    let reviewHashPath = "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256"
+    let reviewedBinaryHash = firstLine(reviewHashPath)
+    let currentBinaryHash = shasum(CommandLine.arguments[0])
+    if reviewedBinaryHash.isEmpty {
+        failures.append("compiled supervisor reviewed binary hash file missing or empty")
+    } else if currentBinaryHash != reviewedBinaryHash {
+        failures.append("compiled supervisor binary hash does not match reviewed static artifact")
+    }
+    if let sourcePath = env["CAL02_SUPERVISOR_SOURCE"], !sourcePath.isEmpty, shasum(sourcePath).isEmpty {
+        failures.append("compiled supervisor source hash unavailable")
+    }
+    if failures.isEmpty {
+        let gate = runAuthorizationGate(targetContext: targetContext)
+        if gate.0 != 0 {
+            failures.append("compiled supervisor authorization failed through static gate")
+            if !gate.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                failures.append(gate.1.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            if !gate.2.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                failures.append(gate.2.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+    }
+    return failures
+}
+
+func supervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:], requiresAuthorization: Bool = true) -> [String: Any] {
     let runID = "\(Int(Date().timeIntervalSince1970 * 1000))-\(getpid())"
+    if requiresAuthorization {
+        let authFailures = validateProductionAuthorization(targets: targets, command: command)
+        if !authFailures.isEmpty {
+            return [
+                "schema_version": schemaVersion,
+                "supervisor": supervisorName,
+                "run_id": runID,
+                "violations": ["compiled supervisor authorization failed"] + authFailures,
+                "exit_code": 98,
+                "target_invocations_started": false
+            ]
+        }
+    }
     let baseDir = reportDir ?? "\(URL(fileURLWithPath: logPath).deletingLastPathComponent().path)/focus-supervisor-runs"
     let runDir = "\(baseDir)/\(runID)"
     let reportPath = "\(runDir)/report.json"
@@ -1208,6 +1421,18 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "supervisor_source_sha256": supervisorSourcePath.isEmpty ? "" : shasum(supervisorSourcePath),
         "supervisor_binary_path": supervisorBinaryPath,
         "supervisor_binary_sha256": shasum(supervisorBinaryPath),
+        "authorization": [
+            "stage0_auth_file_sha256": runtimeEnv["CAL02_STAGE0_AUTH_FILE"].map { shasum($0) } ?? "",
+            "stage0_command_argv_sha256": runtimeEnv["CAL02_STAGE0_COMMAND_ARGV_SHA256"] ?? "",
+            "stage0_supervised_argv_sha256": runtimeEnv["CAL02_STAGE0_SUPERVISED_ARGV_SHA256"] ?? "",
+            "stage0_wrapper_path": runtimeEnv["CAL02_STAGE0_WRAPPER_PATH"] ?? "",
+            "stage0_wrapper_sha256": runtimeEnv["CAL02_STAGE0_WRAPPER_SHA256"] ?? ""
+        ],
+        "target_environment_policy": [
+            "mode": "scrubbed_allowlist",
+            "allowed_keys": scrubbedTargetEnvironment().map { String($0.split(separator: "=", maxSplits: 1).first ?? "") },
+            "excluded_prefixes": ["CAL02", "CAL02_SUPERVISOR"]
+        ],
         "outcome": outcome,
         "baseline_frontmost_identity": baseline as Any? ?? NSNull(),
         "baseline_is_target": identityIsTarget(baseline, targets: targets),
@@ -1293,11 +1518,14 @@ func selfTest(output: String) -> Int32 {
         }
         return env
     }
+    func selfSupervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:]) -> [String: Any] {
+        supervise(logPath: logPath, targets: targets, command: command, timeout: timeout, reportDir: reportDir, probeEnvironment: probeEnvironment, requiresAuthorization: false)
+    }
     let emptyTargets = [Target(name: "SelfTestNoTarget", bundleID: "invalid.selftest.no-target", processNames: ["no-such-process-\(getpid())"])]
-    let trueReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
-    let sleepReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "14.0"], timeout: 20.0, reportDir: "\(base)/reports")
-    let timeoutReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
-    let stallReport = supervise(
+    let trueReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
+    let sleepReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "14.0"], timeout: 20.0, reportDir: "\(base)/reports")
+    let timeoutReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
+    let stallReport = selfSupervise(
         logPath: log,
         targets: emptyTargets,
         command: ["/bin/sleep", "2"],
@@ -1306,27 +1534,31 @@ func selfTest(output: String) -> Int32 {
         probeEnvironment: fixtureEnv("", ["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY": "1"])
     )
     let targetFixture = [Target(name: "Blender", bundleID: "org.blenderfoundation.blender", processNames: ["Blender"])]
-    let targetBaselineReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_baseline"))
-    let targetActivationReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_activation"))
-    let targetWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_window_after_ready"))
-    let nilFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_frontmost"))
-    let malformedFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_frontmost"))
-    let nilCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_cgwindow"))
-    let malformedCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_cgwindow"))
-    let procIdentityFailureReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("proc_identity_failure"))
-    let sessionReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("session_resign"))
-    let sampleGapReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("sample_gap"))
-    let commandErrorReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "exit 7"], timeout: 5.0, reportDir: "\(base)/reports")
+    let targetBaselineReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_baseline"))
+    let targetActivationReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_activation"))
+    let targetWindowReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_window_after_ready"))
+    let nilFrontmostReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_frontmost"))
+    let malformedFrontmostReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_frontmost"))
+    let nilCGWindowReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_cgwindow"))
+    let malformedCGWindowReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_cgwindow"))
+    let procIdentityFailureReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("proc_identity_failure"))
+    let sessionReport = selfSupervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("session_resign"))
+    let sampleGapReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("sample_gap"))
+    let commandErrorReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "exit 7"], timeout: 5.0, reportDir: "\(base)/reports")
     setenv("CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL", "1", 1)
-    let reportWriteFailureReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
+    let reportWriteFailureReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
     unsetenv("CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL")
-    let childGrandchildReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "sleep 10 & sleep 10"], timeout: 0.20, reportDir: "\(base)/reports")
+    let grandchildPIDFile = "\(base)/grandchild.pid"
+    let childGrandchildReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "sleep 10 & echo $! > '\(grandchildPIDFile)'; sleep 10"], timeout: 0.20, reportDir: "\(base)/reports")
+    let grandchildPIDText = (try? String(contentsOfFile: grandchildPIDFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let grandchildPID = Int32(grandchildPIDText) ?? -1
+    let grandchildPIDNotAlive = grandchildPID > 0 && kill(grandchildPID, 0) != 0 && errno == ESRCH
     let unrelated = Process()
     unrelated.executableURL = URL(fileURLWithPath: "/bin/sleep")
     unrelated.arguments = ["3"]
     try? unrelated.run()
     let unrelatedPID = unrelated.processIdentifier
-    let unrelatedNegativeReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
+    let unrelatedNegativeReport = selfSupervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "2"], timeout: 0.20, reportDir: "\(base)/reports")
     let unrelatedStillAlive = kill(unrelatedPID, 0) == 0
     if unrelated.isRunning {
         unrelated.terminate()
@@ -1447,7 +1679,7 @@ func selfTest(output: String) -> Int32 {
         "end_to_end_sample_gap_fails_closed": ((sampleGapReport["violations"] as? [String]) ?? []).contains("max sample gap exceeded 250 ms") && (sampleGapReport["exit_code"] as? Int) != 0,
         "end_to_end_command_error_fails_closed": ((commandErrorReport["violations"] as? [String]) ?? []).contains("command exited 7") && (commandErrorReport["exit_code"] as? Int) != 0,
         "end_to_end_report_write_failure_fails_closed": ((reportWriteFailureReport["violations"] as? [String]) ?? []).contains { $0.contains("report/log write failed") } && (reportWriteFailureReport["exit_code"] as? Int) != 0,
-        "child_plus_grandchild_process_group_terminated": (childGrandchildReport["target_process_group_remaining"] as? Bool) == false && ((childGrandchildReport["termination_chronology"] as? [[String: Any]]) ?? []).contains { (($0["event"] as? String) == "kill_negative_pgid_zero_after_kill" || ($0["event"] as? String) == "kill_negative_pgid_zero_after_term") && (($0["group_has_members"] as? Bool) == false) },
+        "child_plus_grandchild_process_group_terminated": grandchildPIDNotAlive && (childGrandchildReport["target_process_group_remaining"] as? Bool) == false && ((childGrandchildReport["termination_chronology"] as? [[String: Any]]) ?? []).contains { (($0["event"] as? String) == "kill_negative_pgid_zero_after_kill" || ($0["event"] as? String) == "kill_negative_pgid_zero_after_term") && (($0["group_has_members"] as? Bool) == false) },
         "unrelated_pid_negative_test_survives_target_reaping": unrelatedStillAlive && (unrelatedNegativeReport["timeout_triggered"] as? Bool) == true,
         "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("probe heartbeat stall exceeded 500 ms") || ((stallReport["violations"] as? [String]) ?? []).contains("probe heartbeat stall exceeded 500 ms during one-second grace"),
         "report_schema": reportSchema,
@@ -1479,9 +1711,12 @@ func main() -> Int32 {
     signal(SIGPIPE, SIG_IGN)
     let args = Array(CommandLine.arguments.dropFirst())
     let testOnlyKeys = ProcessInfo.processInfo.environment.keys.filter {
-        $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") || $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST")
+        $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") ||
+        $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST") ||
+        $0.hasPrefix(internalSelfTestActive) ||
+        $0.hasPrefix(internalSelfTestToken)
     }.sorted()
-    if args.first != "--self-test" && !testOnlyKeys.isEmpty && !fixtureAllowed() {
+    if args.first != "--self-test" && args.first != "--probe" && !testOnlyKeys.isEmpty {
         let joinedTestOnlyKeys = testOnlyKeys.joined(separator: ",")
         fputs("production supervise rejects fixture variables: \(joinedTestOnlyKeys)\n", stderr)
         return 98
@@ -1530,6 +1765,9 @@ func main() -> Int32 {
     }
     if let capturedError = report["stderr"] as? String, !capturedError.isEmpty {
         FileHandle.standardError.write(Data(capturedError.utf8))
+    }
+    if (report["stderr"] as? String ?? "").isEmpty, let violations = report["violations"] as? [String], !violations.isEmpty {
+        FileHandle.standardError.write(Data((violations.joined(separator: "\n") + "\n").utf8))
     }
     if let code = report["exit_code"] as? Int32 {
         return code

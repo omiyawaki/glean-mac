@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from stage0_authorization import create_stage0_authorization
+from stage0_authorization import create_stage0_authorization, create_stage0_driver_launch_binding
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -245,6 +245,13 @@ def stage0_command_dag(paths: dict[str, Path]) -> list[dict[str, Any]]:
             row["supervised_argv"] = ["/Applications/Inkscape.app/Contents/MacOS/inkscape", *argv[1:]]
         elif argv and str(argv[0]).endswith("run_ictool_headless.sh"):
             row["supervised_argv"] = ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", *argv[1:]]
+        if "supervised_argv" in row:
+            wrapper = Path(str(argv[0])).resolve()
+            row["wrapper_path"] = str(wrapper)
+            row["wrapper_sha256"] = sha256(wrapper)
+            row["supervised_argv_sha256"] = hashlib.sha256(
+                json.dumps(row["supervised_argv"], sort_keys=True).encode("utf-8")
+            ).hexdigest()
     return rows
 
 
@@ -254,6 +261,10 @@ def run_stage0_command(row: dict[str, Any], base_env: dict[str, str]) -> dict:
     env["CAL02_STAGE0_COMMAND_ID"] = str(row["id"])
     env["CAL02_STAGE0_COMMAND_INDEX"] = str(row["index"])
     env["CAL02_STAGE0_COMMAND_ARGV_SHA256"] = hashlib.sha256(json.dumps(argv, sort_keys=True).encode("utf-8")).hexdigest()
+    if "supervised_argv" in row:
+        env["CAL02_STAGE0_SUPERVISED_ARGV_SHA256"] = hashlib.sha256(
+            json.dumps(row["supervised_argv"], sort_keys=True).encode("utf-8")
+        ).hexdigest()
     proc = subprocess.run(argv, text=True, capture_output=True, timeout=int(row.get("timeout", 180)), env=env)
     return {"id": row["id"], "target": row["target"], "argv": argv, "exit_code": proc.returncode, "stdout": proc.stdout.strip(), "stderr": proc.stderr.strip()}
 
@@ -868,12 +879,20 @@ def main() -> int:
         out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 1
 
+    driver_binding = create_stage0_driver_launch_binding(
+        static_gate["static_audit_sha256"],
+        ATTEMPT_ID,
+        paths["attempt_dir"],
+        paths["sentinel_log"],
+        command_dag,
+    )
     stage0_auth = create_stage0_authorization(
         static_gate["static_audit_sha256"],
         ATTEMPT_ID,
         paths["attempt_dir"],
         paths["sentinel_log"],
         command_dag,
+        driver_binding,
     )
     base_env = os.environ.copy()
     base_env.update(
@@ -895,6 +914,7 @@ def main() -> int:
             failures.append(f"Stage 0 command failed: {row['id']}")
             break
     target_invocations_started = bool(command_results)
+    command_by_id = {str(item["id"]): item for item in command_results}
 
     svgs = [SVG_DIR / name for name in EXPECTED_SVGS]
     svg_inventory = validate_svg_inventory()
@@ -918,15 +938,7 @@ def main() -> int:
     exports = []
     for size in [1024, 128, 32, 16]:
         out = EXPORT_DIR / f"cp02-review-{size}.png"
-        cmd = [
-            str(CAL / "scripts/run_inkscape_cli.sh"),
-            str(SVG_DIR / "cp02-review.svg"),
-            f"--export-width={size}",
-            f"--export-height={size}",
-            "--export-type=png",
-            f"--export-filename={out}",
-        ]
-        result = run(cmd, timeout=240)
+        result = command_by_id.get(f"inkscape_export_{size}", {"exit_code": 99, "stdout": "", "stderr": "missing DAG command result"})
         if result["exit_code"] != 0:
             failures.append(f"inkscape export {size} failed")
             size_report = None
@@ -938,21 +950,11 @@ def main() -> int:
         exports.append({"size": size, "path": str(out), "sha256": sha256(out) if out.exists() else None, "size_report": size_report, "command": result})
 
     supersample_out = EXPORT_DIR / f"cp02-review-{1024 * SUPERSAMPLE_SCALE}.png"
-    supersample_result = run(
-        [
-            str(CAL / "scripts/run_inkscape_cli.sh"),
-            str(SVG_DIR / "cp02-review.svg"),
-            f"--export-width={1024 * SUPERSAMPLE_SCALE}",
-            f"--export-height={1024 * SUPERSAMPLE_SCALE}",
-            "--export-type=png",
-            f"--export-filename={supersample_out}",
-        ],
-        timeout=360,
-    )
+    supersample_result = command_by_id.get(f"inkscape_export_{1024 * SUPERSAMPLE_SCALE}", {"exit_code": 99, "stdout": "", "stderr": "missing DAG command result"})
     if supersample_result["exit_code"] != 0:
         failures.append("inkscape supersample export failed")
 
-    query = run([str(CAL / "scripts/run_inkscape_cli.sh"), "--query-all", str(SVG_DIR / "cp02-review.svg")], timeout=120)
+    query = command_by_id.get("inkscape_query_all", {"exit_code": 99, "stdout": "", "stderr": "missing DAG command result"})
     query_report = validate_query(query)
     failures.extend(query_report["failures"])
 
@@ -970,26 +972,7 @@ def main() -> int:
         failures.append(f"frozen ArchivalPacket.icon missing at {icon}")
     for rendition in ["Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"]:
         out = ICON_RENDER_DIR / f"ArchivalPacket-{rendition}.png"
-        cmd = [
-            str(CAL / "scripts/run_ictool_headless.sh"),
-            str(icon),
-            "--export-image",
-            "--output-file",
-            str(out),
-            "--platform",
-            "macOS",
-            "--rendition",
-            rendition,
-            "--width",
-            "1024",
-            "--height",
-            "1024",
-            "--scale",
-            "1",
-            "--design-generation",
-            "27",
-        ]
-        result = run(cmd, timeout=240)
+        result = command_by_id.get(f"ictool_render_{rendition}", {"exit_code": 99, "stdout": "", "stderr": "missing DAG command result"})
         if result["exit_code"] != 0:
             failures.append(f"ictool render {rendition} failed")
         elif out.exists():
@@ -1011,6 +994,8 @@ def main() -> int:
             "path": stage0_auth["path"],
             "sha256": stage0_auth["sha256"],
             "token_recorded": False,
+            "driver_launch_binding_path": driver_binding["path"],
+            "driver_launch_binding_sha256": driver_binding["sha256"],
         },
         "attempt_id": ATTEMPT_ID,
         "attempt_dir": str(paths["attempt_dir"]),

@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T00:50:16Z
+Updated: 2026-08-12T01:17:42Z
 
 ## Lane
 
@@ -22,10 +22,12 @@ Updated: 2026-08-12T00:50:16Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free second-review repair at
-  `2026-08-12T00:50:16Z`
-- Active substep: awaiting parent independent read-only review of the third
-  static harness checkpoint.
+- Active work interval: completed third rejected static checkpoint repair at
+  `2026-08-12T01:17:42Z`
+- Active substep: waiting for parent independent read-only review of the fresh
+  target-free static PASS. Do not launch Blender, Inkscape, `ictool`, or Icon
+  Composer until the parent explicitly acknowledges an independent PASS and
+  authorizes `CAL02-A1`.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -279,6 +281,50 @@ Updated: 2026-08-12T00:50:16Z
   `467dd6b676b55ed16c5d8d919b6af9365a2d4e082d00647f58d3bdcdeacf0e04`.
   Repair manifest SHA-256:
   `3ef48d0c2211d2e4406e9caea4b34ccc35812d26bff3a02af9dc8d7aa380a851`.
+- Parent independently reviewed immutable commit `f9008ab` with
+  native-sentinel and CP02-contract reviewers; both returned FAIL. Preserve
+  `f9008ab` and its evidence as the third rejected static checkpoint.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- Third review repair requirements: remove duplicate Stage 0 target
+  invocations outside the declared DAG, make the compiled supervisor binary
+  independently reject unauthorized production supervision before spawn, make
+  fixture capabilities unavailable to ordinary production supervise mode,
+  replace spoofable mint checks with stronger launch binding and per-command
+  proof, scrub authorization/fixture variables from target environments,
+  compare every sentinel report to reviewed source/binary/DAG/argv hashes and
+  attempt paths, make target identity discovery fully fail-closed, strengthen
+  post-spawn termination and process-group evidence, and preserve all
+  previously correct CP02 gates.
+- Third-review target-free repair completed at `2026-08-12T01:17:42Z`. No
+  Blender, Inkscape, `ictool`, or Icon Composer process was launched.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- `verify_cp02_stage0.py` no longer duplicates Inkscape export/query or
+  `ArchivalPacket.icon` `ictool` render invocations after the declared DAG;
+  the post-DAG verifier reads and validates the exact DAG command results.
+- The compiled Swift supervisor now independently rejects production
+  supervision before spawning unless the live Stage 0 attempt authorizes the
+  exact command. It validates fixture-free production mode, reviewed binary
+  hash, wrapper path/hash, supervised argv hash, and consumes the
+  per-command authorization through the static gate. Direct binary invocation,
+  direct wrapper invocation, env-only authorization forgery, import/mint
+  forgery, standalone toolchain, and fixture-forgery negative tests all fail
+  before target launch.
+- Target processes are spawned with a scrubbed allowlisted environment that
+  excludes `CAL02` authorization, token, and fixture variables. Supervisor
+  reports record only non-secret hashes and identifiers.
+- Native Swift supervisor target-free self-test passed with binary SHA-256
+  `b62fee5dff02763e1fc1572ee8bf3acf245f8e03aef3904bd505f24bc3b517f6`.
+  Raw self-test JSON SHA-256:
+  `4487c31497d5a0bb15f132022c0d2cbdfa90304ed56df670125b32e996a4fc58`.
+  Raw self-test JSONL SHA-256:
+  `21f141ecaf5cf3a9857134e12de7b31a5d8aedf0e7c4ba20490c7596083b7f5a`.
+  Negative gate JSON SHA-256:
+  `8baab8e6868e0767914b99041120004818d629f0bb9859a097b3e8dbef34385e`.
+- Static pre-attempt audit regenerated and passed with zero failures. Artifact
+  SHA-256:
+  `1a011792b37c5fe879b9bae93424aa1c746f2e28633585b9a374ff3a4585c203`.
+  The PASS binds 19 operative script hashes, the compiled supervisor hash,
+  the raw self-test evidence hash, and the negative-gate evidence hash.
 
 ## Storage Disposition
 
@@ -286,20 +332,19 @@ Updated: 2026-08-12T00:50:16Z
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: parent independent read-only review of the third
-  target-free `AUDIT_READY` checkpoint and explicit acknowledgement before
+- Archive blocker: parent independent read-only review of the fresh target-free
+  `AUDIT_READY` checkpoint before
   `CAL02-A1`; do not archive this task or delete evidence.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked pending parent independent
-  read-only review of the third target-free `AUDIT_READY` checkpoint. The first
+- Target-tool execution is intentionally blocked until the parent acknowledges
+  an independent static PASS and explicitly authorizes `CAL02-A1`. The first
   post-review target execution remains `CAL02-A1`; its focused-remediation
   budget remains unconsumed.
 
 ## Next Action
 
-Parent independent read-only review of the repaired target-free static harness
-checkpoint. Do not launch Blender, Inkscape, `ictool`, or Icon Composer until
-the parent explicitly acknowledges the independent PASS and authorizes the first
-post-review `CAL02-A1` target execution.
+Commit and push the coherent target-free repair checkpoint, then stop at a
+fresh `AUDIT_READY` for parent independent read-only review. Do not launch
+Blender, Inkscape, `ictool`, or Icon Composer.

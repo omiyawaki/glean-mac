@@ -28,9 +28,7 @@ if [[ -z "${target_context}" ]]; then
   exit 64
 fi
 
-/usr/bin/python3 "${ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py" \
-  --target "${target_context}" \
-  --consume-command
+/usr/bin/python3 "${ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py" --target "${target_context}"
 
 if [[ ! -x "${BIN}" ]]; then
   echo "reviewed focus supervisor binary is missing: ${BIN}" >&2
