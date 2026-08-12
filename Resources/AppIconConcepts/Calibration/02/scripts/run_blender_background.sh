@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "direct Blender wrapper disabled: verify_cp02_stage0.py is the sole target-capable Stage 0 driver" >&2
+echo "direct Blender wrapper disabled: native cal02_stage0_launcher is the sole target-capable Stage 0 entrypoint" >&2
 exit 98

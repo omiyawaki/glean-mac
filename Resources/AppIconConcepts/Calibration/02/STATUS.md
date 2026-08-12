@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T02:19:38Z
+Updated: 2026-08-12T03:02:00Z
 
 ## Lane
 
@@ -22,12 +22,14 @@ Updated: 2026-08-12T02:19:38Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed and committed fourth rejected static
-  checkpoint repair at `2026-08-12T02:14:47Z`
+- Active work interval: completed target-free repair of the fifth rejected
+  static checkpoint. The successor commit is intentionally not embedded here
+  because that would be self-referential; bind it through Git history, the
+  review/content manifests, and the terminal handoff.
 - Active substep: waiting for parent independent read-only review of the fresh
-  target-free static PASS. Do not launch Blender, Inkscape, `ictool`, or Icon
-  Composer until the parent explicitly acknowledges an independent PASS and
-  authorizes `CAL02-A1`.
+  target-free native-launcher static PASS. Do not launch Blender, Inkscape,
+  `ictool`, or Icon Composer until the parent explicitly acknowledges an
+  independent PASS and authorizes `CAL02-A1`.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -369,6 +371,43 @@ Updated: 2026-08-12T02:19:38Z
   `.build/app-icon-calibration/02/logs/target-free-process-inventory.json`
   with status `passed`; no matching Blender, Inkscape, `ictool`, or Icon
   Composer target process rows were present after verification.
+- Parent consumed handoff
+  `th1:8dcf7b850f26652559a1ec83ddb35f09272e5c76bb61a70178d09b3c63f5c99d`
+  with action `fix` after both independent reviewers rejected immutable commit
+  `e81c445f866ad10786fa2cc634d258c405da3d81`. Preserve `e81c445` and all
+  earlier rejected checkpoints as immutable provenance. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- Fifth-review target-free repair replaces the rejected Python/Swift
+  capability architecture with one reviewed native production launcher:
+  `.build/app-icon-calibration/02/bin/cal02_stage0_launcher`. The production
+  binary accepts only `--attempt-id` and `--output-root`, owns the fixed
+  `CAL02-A1` DAG internally, rejects fixture/authorization environment
+  variables, and exposes no arbitrary target argv, probe mode, public
+  authorization mint path, or caller-authored command rows.
+- Test fixtures are compile-separated into
+  `.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest`; the
+  production build refuses fixture variables and contains no production
+  fixture entrypoint. Direct Blender/Inkscape/`ictool` wrappers are denial
+  guards only, and `verify_cp02_stage0.py` / `verify_toolchain.py` are pure
+  validators of future native-launcher reports.
+- Native launcher source SHA-256:
+  `4fac613c67d8b5c886b3d06a9ded8c3987f82a6421eba499eef4d5763042ae80`.
+  Production binary SHA-256:
+  `627f55906c0e518bdb5c5bb18f481a8cd2324834a01b0926e3918d1adf9b6d04`.
+  Test binary SHA-256:
+  `5ac3b57f9545a730d2d37b63d9a901e057eb204546b007a506bfe0b038fa9d9d`.
+  Frozen normalized DAG SHA-256:
+  `69d161f444e3f0396a44c6949eb576febdded3fac18b38873345f34f63254ded`.
+- Target-free native self-test passed with JSON SHA-256
+  `04a4b3078b3b41e2b03d75679e770e6861211280861f0117ed5a2333ed8b369e`.
+  Static negative-test report passed with JSON SHA-256
+  `9d72509aa0cc8320e15db4f5c1da4f6cd1018230ccf7f8166beede9a90679cc4`.
+  Target-free process inventory passed with JSON SHA-256
+  `51b94fe112438b7323a2e5362734a229169c08b286ac8c8171f1be352efcea7c`.
+- Static audit and final review/content manifests are regenerated after this
+  status entry so the native launcher can bind the current script, binary,
+  frozen-proof, self-test, negative-test, process-inventory, workflow, and
+  status hashes without relying on stale `e81c445` evidence.
 
 ## Storage Disposition
 
@@ -389,7 +428,7 @@ Updated: 2026-08-12T02:19:38Z
 
 ## Next Action
 
-Parent independent read-only review of the pushed fourth-review target-free
-`AUDIT_READY` checkpoint. Do not launch Blender, Inkscape, `ictool`, or Icon
-Composer until the parent acknowledges an independent PASS and explicitly
-authorizes `CAL02-A1`.
+Parent independent read-only review of the pushed fifth-review target-free
+native-launcher `AUDIT_READY` checkpoint. Do not launch Blender, Inkscape,
+`ictool`, or Icon Composer until the parent acknowledges an independent PASS
+and explicitly authorizes `CAL02-A1`.

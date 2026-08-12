@@ -32,7 +32,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-11
+last_updated: 2026-08-12
 ---
 
 # Persistent Glean app-icon design workflow
@@ -853,6 +853,61 @@ Every future icon-design session must:
   `ictool`, or Icon Composer process was launched in this repair turn, and
   protected shipping icon/application/palette/packaging/apple-app-tools paths
   remain untouched.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-12 — Fifth Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Immutable commit
+  `e81c445f866ad10786fa2cc634d258c405da3d81`, its target-free
+  `AUDIT_READY` handoff
+  `th1:8dcf7b850f26652559a1ec83ddb35f09272e5c76bb61a70178d09b3c63f5c99d`,
+  and two independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `e81c445` is preserved as
+  the fifth reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The reviewers rejected the mixed Python/Swift JSON
+  capability model, mutable authorization files/environment values,
+  production-reachable probe/fixture bypasses, nested target-capable toolchain
+  execution, and evidence that was not strongly bound to one immutable native
+  launch graph.
+- **Next action:** Collapse production execution into one native launcher that
+  owns the exact fixed `CAL02-A1` DAG, run only target-free compile/self-test,
+  negative fixtures, process inventory, and static audit, then return
+  `AUDIT_READY` for both reviewers.
+
+### 2026-08-12 — Fifth Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Native Stage 0 launcher
+  `Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift`,
+  production binary `.build/app-icon-calibration/02/bin/cal02_stage0_launcher`,
+  compile-separated self-test binary
+  `.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest`, pure
+  post-run validators, denial wrappers, static audit, and target-free process
+  inventory.
+- **Decision:** Record `AUDIT_READY` for parent independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The production target-capable path is now exactly one native
+  binary that accepts only attempt ID and output root, recomputes the reviewed
+  fixed DAG internally, performs non-target toolchain metadata validation
+  before any future target version/help row, supervises every future child
+  directly, and writes attempt-scoped reports. Python modules can validate
+  future native evidence but cannot mint or consume target authority.
+- **Evidence:** Production launcher SHA-256
+  `627f55906c0e518bdb5c5bb18f481a8cd2324834a01b0926e3918d1adf9b6d04`;
+  self-test launcher SHA-256
+  `5ac3b57f9545a730d2d37b63d9a901e057eb204546b007a506bfe0b038fa9d9d`;
+  normalized DAG SHA-256
+  `69d161f444e3f0396a44c6949eb576febdded3fac18b38873345f34f63254ded`.
+  Native self-test, static negative tests, and target-free process inventory
+  passed without launching Blender, Inkscape, `ictool`, or Icon Composer.
+- **Retained traits:** All prior rejected checkpoints remain preserved,
+  protected shipping icon/application/palette/packaging/apple-app-tools paths
+  remain untouched, and the first parent-approved target execution remains
+  `CAL02-A1`.
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.

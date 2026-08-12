@@ -1,10 +1,55 @@
 {
-  "schema_version": 1,
+  "artifact_sha256": {
+    "native_content_manifest": "ad48a7d8a87cfe524b7c65872cec23ffae8fea7a92e73445caa0ffc437c00381",
+    "native_selftest_json": "04a4b3078b3b41e2b03d75679e770e6861211280861f0117ed5a2333ed8b369e",
+    "process_inventory_json": "51b94fe112438b7323a2e5362734a229169c08b286ac8c8171f1be352efcea7c",
+    "static_audit": "d349abbe9d12e0226b0492584eea737f1d66840ddf08244504fa936258c96287",
+    "static_negative_json": "9d72509aa0cc8320e15db4f5c1da4f6cd1018230ccf7f8166beede9a90679cc4",
+    "static_repair_manifest": "1d1c4232e3b008e31f9629bbe7fc7caa0a71a26b14e53830f27c81b3585a7e54"
+  },
   "attempt_id": "CAL02-A1",
-  "status": "pre_attempt_hardening",
+  "cal02_a1_status": "unconsumed",
+  "generated_at": "2026-08-12T03:04:12Z",
   "hash_algorithm": "sha256",
-  "tracked_artifacts": [],
-  "untracked_evidence": [],
-  "verification_runs": [],
-  "protected_path_diff_checks": []
+  "protected_path_diff_checks": [
+    {
+      "diff_names": [],
+      "paths": [
+        "Resources/AppIcon.icon",
+        "Sources",
+        "Package.swift",
+        "build-app.sh",
+        "APPLE_APP_MAP.md",
+        "AppleAppBlueprint.yaml"
+      ],
+      "status": "passed"
+    }
+  ],
+  "reviewed_checkpoint_repaired": "e81c445f866ad10786fa2cc634d258c405da3d81",
+  "schema_version": 1,
+  "status": "AUDIT_READY",
+  "tracked_artifacts": [
+    "Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json",
+    "Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
+    "Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
+    "Resources/AppIconConcepts/Calibration/02/STATUS.md",
+    "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"
+  ],
+  "untracked_evidence": [
+    ".build/app-icon-calibration/02/logs/native-launcher-selftest.json",
+    ".build/app-icon-calibration/02/logs/static-gate-negative.json",
+    ".build/app-icon-calibration/02/logs/target-free-process-inventory.json",
+    ".build/app-icon-calibration/02/logs/stage0-launcher-compile.txt"
+  ],
+  "verification_runs": [
+    "swiftc production/test compile: passed",
+    "python py_compile scripts: passed",
+    "native launcher self-test: passed target-free",
+    "static negative tests: passed target-free",
+    "target-free process inventory: passed with zero target process rows",
+    "static audit: passed with zero failures",
+    "static gate readback: passed, authority_granted=false",
+    "git diff --check: passed",
+    "json validation: passed"
+  ]
 }

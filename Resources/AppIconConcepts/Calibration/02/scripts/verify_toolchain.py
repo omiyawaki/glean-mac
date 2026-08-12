@@ -6,15 +6,11 @@ from __future__ import annotations
 import hashlib
 import argparse
 import json
-import os
 import platform
 import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-
-from stage0_authorization import validate_pure_toolchain_context
-
 
 ROOT = Path(__file__).resolve().parents[5]
 CAL = ROOT / "Resources/AppIconConcepts/Calibration/02"
@@ -53,11 +49,7 @@ def utc_now() -> str:
 
 def run(argv: list[str], timeout: int = 120) -> dict:
     started = utc_now()
-    env = os.environ.copy()
-    for key in list(env):
-        if key.startswith("CAL02_STAGE0_AUTH") or key.startswith("CAL02_STAGE0_COMMAND") or key.startswith("CAL02_STAGE0_SUPERVISED") or key.startswith("CAL02_STAGE0_WRAPPER"):
-            env.pop(key, None)
-    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=env)
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout)
     return {
         "argv": argv,
         "started_at": started,
@@ -132,6 +124,55 @@ def require_cask_exact(result: dict, label: str, expected_version: str, expected
     require(expected_sha256 in json.dumps(cask, sort_keys=True), f"{label} cask exact metadata missing sha256", failures)
 
 
+def fail_before_target(reason: str, path: Path | None = None) -> int:
+    payload = {
+        "schema_version": 1,
+        "generated_at": utc_now(),
+        "validation_status": "failed",
+        "validation_failures": [reason],
+        "target_invocations_started": False,
+        "toolchain_verifier_mode": "pure-validator-of-native-launcher-results",
+        "target_results_path": str(path) if path else None,
+    }
+    auth_failure_path = ROOT / ".build/app-icon-calibration/02/logs/verify-toolchain-unauthorized.json"
+    auth_failure_path.parent.mkdir(parents=True, exist_ok=True)
+    auth_failure_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 98
+
+
+def validate_target_results_inventory(target_results: dict, path: Path) -> list[str]:
+    failures: list[str] = []
+    expected = [
+        "toolchain_blender_version",
+        "toolchain_inkscape_version",
+        "toolchain_ictool_version",
+        "toolchain_ictool_help",
+    ]
+    if target_results.get("producer") not in (None, "cal02-native-stage0-launcher"):
+        failures.append(f"unexpected target-results producer: {target_results.get('producer')!r}")
+    if not target_results.get("dag_hash"):
+        failures.append("target-results missing native launcher DAG hash")
+    if str(path).startswith(str(ROOT / ".build/app-icon-calibration/02/attempts")) is False:
+        failures.append("target-results path is not under a fresh native attempt directory")
+    rows = target_results.get("results") or target_results.get("reports") or []
+    by_id = {row.get("id") or row.get("command_id"): row for row in rows}
+    observed = [key for key in expected if key in by_id]
+    if observed != expected:
+        failures.append(f"target-results missing exact toolchain command inventory: {observed!r}")
+    for command_id in expected:
+        row = by_id.get(command_id, {})
+        if row.get("outcome") not in (None, "passed"):
+            failures.append(f"{command_id} report did not pass")
+        if row.get("exit_code", row.get("child_exit_code", 0)) != 0:
+            failures.append(f"{command_id} exit code was not zero")
+        if row.get("argv") is not None and not isinstance(row.get("argv"), list):
+            failures.append(f"{command_id} argv is not a list")
+        if row.get("report_path") and not str(row["report_path"]).startswith(str(path.parent.parent)):
+            failures.append(f"{command_id} report path is outside attempt directory")
+    return failures
+
+
 def app_signature(app_path: Path) -> dict:
     verify = run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app_path)], timeout=120)
     display = run(["/usr/bin/codesign", "-dv", "--verbose=4", str(app_path)], timeout=120)
@@ -159,22 +200,12 @@ def main() -> int:
     parser.add_argument("--target-results", required=True)
     args = parser.parse_args()
     target_results_path = Path(args.target_results)
-    auth_failures = validate_pure_toolchain_context(target_results_path)
-    if auth_failures:
-        payload = {
-            "schema_version": 1,
-            "generated_at": utc_now(),
-            "validation_status": "failed",
-            "validation_failures": auth_failures,
-            "target_invocations_started": False,
-            "toolchain_verifier_mode": "pure-validator",
-        }
-        auth_failure_path = ROOT / ".build/app-icon-calibration/02/logs/verify-toolchain-unauthorized.json"
-        auth_failure_path.parent.mkdir(parents=True, exist_ok=True)
-        auth_failure_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 98
+    if not target_results_path.exists():
+        return fail_before_target("verify_toolchain target-results JSON is missing; pure validator cannot launch targets", target_results_path)
     target_results = json.loads(target_results_path.read_text(encoding="utf-8"))
+    inventory_failures = validate_target_results_inventory(target_results, target_results_path)
+    if inventory_failures:
+        return fail_before_target("; ".join(inventory_failures), target_results_path)
     collected = {row["id"]: row for row in target_results.get("results", [])}
 
     blender_app = Path("/Applications/Blender.app")
