@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import hashlib
 import re
+import ast
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,6 +46,16 @@ def sha256(path: Path) -> str | None:
 def require(condition: bool, message: str, failures: list[str]) -> None:
     if not condition:
         failures.append(message)
+
+
+def literal_assignment_tuple(source: str, name: str) -> tuple[str, ...]:
+    module = ast.parse(source)
+    for node in module.body:
+        if isinstance(node, ast.Assign):
+            if any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+                value = ast.literal_eval(node.value)
+                return tuple(value)
+    return ()
 
 
 def main() -> int:
@@ -96,6 +107,9 @@ def main() -> int:
     require("fail-fast supervisor violation during target lifetime" in supervisor, "Swift supervisor does not fail-fast terminate on sampled violations", failures)
     require("termination_chronology" in supervisor and "target_pgid" in supervisor and "post_exit_grace_seconds_measured" in supervisor, "Swift supervisor production report lacks termination/PID/grace schema", failures)
     require("Pipe()" in supervisor and "standardInput = stdinPipe" in supervisor and "emitPipeMessage" in supervisor, "Swift supervisor/probe contract is not pipe-based", failures)
+    require('"CHILD_LIVE"' in supervisor, "Swift supervisor lacks child-live pipe handshake before post-spawn fixtures", failures)
+    require("production supervise rejects fixture variables" in supervisor, "Swift supervisor production main does not reject fixture variables", failures)
+    require("fixtureAllowed()" in supervisor and "CAL02_SUPERVISOR_INTERNAL_SELFTEST_TOKEN" in supervisor, "Swift supervisor fixture channel is not restricted to internal self-test mode", failures)
     require("fcntl(STDIN_FILENO, F_SETFL" in supervisor, "Swift probe stdin pipe is not nonblocking", failures)
     require("signal(SIGPIPE, SIG_IGN)" in supervisor, "Swift supervisor does not make broken pipe nonfatal", failures)
     require("missing initial heartbeat" in supervisor, "Swift supervisor does not fail on missing initial heartbeat", failures)
@@ -157,15 +171,40 @@ def main() -> int:
     require("/usr/bin/swiftc" in files["compile_focus_supervisor_preflight.sh"], "compile preflight does not compile the Swift supervisor", failures)
     require("CAL02_TARGET_ENTRYPOINT" not in joined, "forgeable CAL02_TARGET_ENTRYPOINT authorization remains in operative scripts", failures)
     require("create_stage0_authorization" in files["verify_cp02_stage0.py"], "Stage 0 driver does not mint per-run authorization", failures)
+    require("stage0_command_dag" in files["verify_cp02_stage0.py"], "Stage 0 driver lacks executable fresh-artifact command DAG", failures)
+    require("create_fresh_attempt_paths" in files["verify_cp02_stage0.py"] and "os.O_CREAT | os.O_EXCL | os.O_WRONLY" in files["verify_cp02_stage0.py"], "Stage 0 driver does not allocate fresh O_EXCL attempt/log paths", failures)
+    require("EXCLUDED_PREFLIGHT_ARTIFACTS" in files["verify_cp02_stage0.py"], "Stage 0 driver does not reject excluded preflight artifacts", failures)
+    for required_id in (
+        "create_cp02_blend",
+        "audit_cp02_reopen_before_edit",
+        "edit_cp02_one_handle",
+        "edit_cp02_unrelated_3d",
+        "serialize_cp02_det_pass_1",
+        "render_cp02_blender_mask",
+        "inkscape_query_all",
+    ):
+        require(required_id in files["verify_cp02_stage0.py"], f"Stage 0 DAG missing required command id {required_id}", failures)
+    require("ictool_render_{rendition}" in files["verify_cp02_stage0.py"] and "TintedDark" in files["verify_cp02_stage0.py"], "Stage 0 DAG missing required ictool rendition command family", failures)
     require("CAL02_STAGE0_AUTH_FILE" in files["verify_cp02_stage0.py"] and "CAL02_STAGE0_AUTH_TOKEN" in files["verify_cp02_stage0.py"], "Stage 0 driver does not pass per-run authorization to children", failures)
+    require("attempt_dir" in files["stage0_authorization.py"] and "sentinel_log" in files["stage0_authorization.py"], "Stage 0 authorization does not bind attempt directory and sentinel log", failures)
+    require("_caller_is_live_stage0_driver" in files["stage0_authorization.py"], "Stage 0 authorization minting is not restricted to the live driver", failures)
+    require("stage0_driver_start_identity" in files["stage0_authorization.py"], "Stage 0 authorization does not bind driver process start identity", failures)
+    require("command_dag_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind command DAG hash", failures)
+    require("Stage 0 command id already consumed" in files["stage0_authorization.py"], "Stage 0 authorization does not consume command IDs one time", failures)
     require("verify_toolchain.py" in files["verify_cp02_stage0.py"], "Stage 0 driver does not invoke toolchain verification under its process context", failures)
     require('validate_stage0_authorization("verify_toolchain")' in files["verify_toolchain.py"], "toolchain verifier does not require Stage 0 authorization", failures)
-    require("validate_stage0_authorization(args.target)" in files["check_static_gate.py"], "wrapper static gate does not validate Stage 0 authorization", failures)
+    require("stage0_command_index" in files["verify_toolchain.py"], "toolchain verifier does not run nested target rows under driver-issued command IDs", failures)
+    require("validate_stage0_authorization(args.target, consume_command=args.consume_command)" in files["check_static_gate.py"], "wrapper static gate does not validate and consume Stage 0 command authorization", failures)
+    require("--consume-command" in files["run_focus_supervisor.sh"], "runtime supervisor wrapper does not consume command authorization", failures)
     require("ancestry_contains" in files["stage0_authorization.py"], "Stage 0 authorization does not validate live process ancestry", failures)
     require("token_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind a random per-run token", failures)
     require("static_audit_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind the reviewed static PASS hash", failures)
     require("direct_blender_wrapper_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover direct Blender wrapper", failures)
     require("standalone_verify_toolchain_fails_before_targets" in files["test_static_gate_negative.py"], "negative tests do not cover standalone verify_toolchain", failures)
+    require("direct_supervisor_wrapper_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover direct supervisor wrapper", failures)
+    require("import_and_mint_forgery_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover import-and-mint authorization forgery", failures)
+    require("env_only_authorization_forgery_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover env-only authorization forgery", failures)
+    require("production_rejects_fixture_variables" in files["test_static_gate_negative.py"], "negative tests do not cover production fixture-variable rejection", failures)
     require("run_inkscape_cli.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route Inkscape version", failures)
     require("run_ictool_headless.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route ictool version/help", failures)
     require("return 0 if not failures else 1" in files["verify_toolchain.py"], "toolchain verifier does not fail nonzero on validation drift", failures)
@@ -184,6 +223,8 @@ def main() -> int:
     require("SUPERSAMPLE_SCALE = 4" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks supersampled parity procedure", failures)
     require("ALPHA_THRESHOLD = 128" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks declared alpha threshold", failures)
     require("validate_sentinel_log" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks sentinel policy assertion", failures)
+    require("stage0_command_id" in files["verify_cp02_stage0.py"] and "sentinel command id/order mismatch" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject stale/replayed/mixed sentinel command records", failures)
+    require("sentinel row" in files["verify_cp02_stage0.py"] and "argv mismatch" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not replay-check supervised argv", failures)
     require("target frontmost sample count" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject target frontmost samples", failures)
     require("target activation rows present" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject target activation rows", failures)
     require("focus transition timeline" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not require focus-transition timeline", failures)
@@ -212,6 +253,18 @@ def main() -> int:
     require("mat.animation_data" in files["cp02_contract.py"], "contract lacks Material animation/drivers checks", failures)
     require("Material.diffuse_color" in files["cp02_contract.py"], "contract lacks actual material diffuse-color check against sRGB metadata", failures)
     require("cache_files" in files["cp02_contract.py"] and "grease_pencils" in files["cp02_contract.py"] and "volumes" in files["cp02_contract.py"], "contract lacks broad unsupported datablock store checks", failures)
+    expected_forbidden_stores = (
+        "actions", "armatures", "brushes", "cache_files", "cameras", "fonts",
+        "grease_pencils", "grease_pencils_v3", "hair_curves", "images",
+        "lattices", "libraries", "lights", "lightprobes", "linestyles",
+        "masks", "metaballs", "movieclips", "node_groups", "paint_curves",
+        "palettes", "particles", "pointclouds", "shape_keys", "sounds",
+        "speakers", "texts", "textures", "volumes", "worlds",
+    )
+    contract_stores = literal_assignment_tuple(files["cp02_contract.py"], "FORBIDDEN_BPY_DATA_STORES")
+    creator_stores = literal_assignment_tuple(files["create_cp02_blend.py"], "FORBIDDEN_BPY_DATA_STORES")
+    require(contract_stores == expected_forbidden_stores, f"contract forbidden bpy.data store tuple mismatch: {contract_stores}", failures)
+    require(creator_stores == expected_forbidden_stores, f"creator reset forbidden bpy.data store tuple mismatch: {creator_stores}", failures)
     require("validate_scene()" in files["serialize_cp02_svg.py"], "SVG serializer does not share CP02 validation", failures)
     require("validate_scene()" in files["render_cp02_blend_mask.py"], "mask renderer does not share CP02 validation", failures)
     require("cal02_named_handle_edit" not in files["edit_cp02_blend.py"], "handle edit script still mutates metadata, not only one handle", failures)
@@ -268,6 +321,10 @@ def main() -> int:
             "direct_blender_wrapper_fails_before_target",
             "direct_inkscape_wrapper_fails_before_target",
             "direct_ictool_wrapper_fails_before_target",
+            "direct_supervisor_wrapper_fails_before_target",
+            "env_only_authorization_forgery_fails_before_target",
+            "import_and_mint_forgery_fails_before_target",
+            "production_rejects_fixture_variables",
             "standalone_verify_toolchain_fails_before_targets",
         ):
             require(static_gate_negative.get("checks", {}).get(name, {}).get("failed_before_target") is True, f"static gate negative test missing/passing false: {name}", failures)

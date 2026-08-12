@@ -17,6 +17,38 @@ from mathutils import Vector
 
 ROOT_COLLECTIONS = ("REFERENCE_3D", "CAMERAS_AND_LANDMARKS", "ICON_VECTOR")
 CONTROL_LABEL = "CP02 - CONTROL PATH, NOT ARTWORK"
+FORBIDDEN_BPY_DATA_STORES = (
+    "actions",
+    "armatures",
+    "brushes",
+    "cache_files",
+    "cameras",
+    "fonts",
+    "grease_pencils",
+    "grease_pencils_v3",
+    "hair_curves",
+    "images",
+    "lattices",
+    "libraries",
+    "lights",
+    "lightprobes",
+    "linestyles",
+    "masks",
+    "metaballs",
+    "movieclips",
+    "node_groups",
+    "paint_curves",
+    "palettes",
+    "particles",
+    "pointclouds",
+    "shape_keys",
+    "sounds",
+    "speakers",
+    "texts",
+    "textures",
+    "volumes",
+    "worlds",
+)
 
 
 def reset_scene() -> None:
@@ -27,27 +59,15 @@ def reset_scene() -> None:
         bpy.context.scene.collection.children.unlink(child)
     for collection in list(bpy.data.collections):
         bpy.data.collections.remove(collection)
-    for store_name in (
-        "meshes",
-        "curves",
-        "materials",
-        "cameras",
-        "lights",
-        "images",
-        "texts",
-        "fonts",
-        "worlds",
-        "actions",
-        "masks",
-        "movieclips",
-        "node_groups",
-        "linestyles",
-    ):
+    for store_name in ("meshes", "curves", "materials", *FORBIDDEN_BPY_DATA_STORES):
         store = getattr(bpy.data, store_name, None)
         if store is None:
             continue
         for datablock in list(store):
-            store.remove(datablock)
+            try:
+                store.remove(datablock)
+            except TypeError:
+                store.remove(datablock, do_unlink=True)
     for scene_block in list(bpy.data.scenes):
         if scene_block != scene:
             bpy.data.scenes.remove(scene_block)

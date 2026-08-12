@@ -680,3 +680,63 @@ Every future icon-design session must:
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-12 — Second Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Pushed commit `d32fc00`, its target-free
+  `AUDIT_READY` handoff, and independent native-sentinel plus CP02-contract
+  reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `d32fc00` is preserved as the
+  second reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The review found remaining bypass and evidence-contract gaps:
+  Stage 0 still needs one sole executable target-capable driver for the fresh
+  `CAL02-A1` DAG, non-mintable live-driver authorization, inaccessible direct
+  supervisor/wrapper/toolchain target paths, production fixture rejection,
+  post-spawn fail-fast fixtures, attempt-scoped exact sentinel evidence,
+  fail-closed target identity discovery, and exhaustive Blender unsupported
+  datablock reset/validation.
+- **Rejected traits:** Allowing any target executable to start outside
+  `verify_cp02_stage0.py`, trusting forgeable environment strings, accepting
+  reused preflight artifacts or sentinel logs, leaving fixture injection
+  reachable from production supervision, or treating incomplete Blender store
+  reset lists as sufficient.
+- **Retained traits:** The approved non-target foreground transition policy,
+  exact target bundle/path matching, reviewed-binary no-rebuild policy, strict
+  three-root/CDT/even-odd/topology/material/visibility/animation contract,
+  full-canonical one-handle diff, exact SVG/query/parity/toolchain/
+  `ArchivalPacket.icon` rules, protected-path cleanliness, and unchanged
+  shipping icon remain authoritative.
+- **Next action:** Repair the remaining review findings in one strictly
+  target-free harness pass, run only target-free compile/self-tests/negative
+  fixtures/static audit, commit and push, then stop at a new `AUDIT_READY` for
+  independent review.
+
+### 2026-08-12 — Third Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Repaired `verify_cp02_stage0.py` command DAG,
+  non-mintable Stage 0 authorization, runtime supervisor gate, native Swift
+  supervisor, direct-wrapper/toolchain/supervisor/forgery negative fixtures,
+  exhaustive Blender forbidden-store reset/validation, static audit
+  `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`,
+  and repair manifest
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`.
+- **Decision:** Record `AUDIT_READY` for another independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The repaired harness now has one sole target-capable Stage 0
+  driver that creates fresh attempt-scoped outputs and sentinel logs after
+  static approval, mints authorization only from the live reviewed driver,
+  binds command IDs one time to the declared DAG, rejects direct/forged target
+  paths before launch, keeps fixture injection out of production supervision,
+  records post-spawn fail-fast/process-group evidence, and validates exhaustive
+  unsupported Blender `bpy.data` stores through parsed static audit checks.
+- **Retained traits:** `493c3f0` and `d32fc00` remain preserved as rejected
+  static checkpoints. The approved non-target foreground transition policy,
+  exact target matching, reviewed-binary no-rebuild policy, CP02 vector
+  contract, frozen `ArchivalPacket.icon` plan, protected-path cleanliness, and
+  unchanged shipping icon remain authoritative.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.

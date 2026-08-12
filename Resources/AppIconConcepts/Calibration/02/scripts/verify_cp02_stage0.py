@@ -8,6 +8,7 @@ import json
 import math
 import os
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +29,13 @@ UNRELATED_EDIT_DIR = BUILD / "unrelated-3d-edit/svg"
 SENTINEL_LOG = Path(os.environ.get("CAL02_SENTINEL_LOG", ROOT / ".build/app-icon-calibration/02/logs/focus-sentinel.jsonl"))
 STATIC_AUDIT = CAL / "control-path/STATIC_PRE_ATTEMPT_AUDIT.json"
 SUPERVISOR_BIN = ROOT / ".build/app-icon-calibration/02/bin/focus_supervisor"
+ATTEMPT_ID = "CAL02-A1"
+ATTEMPT_ROOT = ROOT / ".build/app-icon-calibration/02/attempts"
+EXCLUDED_PREFLIGHT_ARTIFACTS = [
+    CAL / "control-path/cp02-control.blend",
+    CAL / "control-path/svg",
+    ROOT / ".build/app-icon-calibration/02/control-path",
+]
 SUPERSAMPLE_SCALE = 4
 ALPHA_THRESHOLD = 128
 ALLOWED_TAGS = {"{http://www.w3.org/2000/svg}svg", "{http://www.w3.org/2000/svg}g", "{http://www.w3.org/2000/svg}path"}
@@ -106,6 +114,160 @@ def run(argv: list[str], timeout: int = 180) -> dict:
     env = os.environ.copy()
     proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=env)
     return {"argv": argv, "exit_code": proc.returncode, "stdout": proc.stdout.strip(), "stderr": proc.stderr.strip()}
+
+
+def create_o_excl_file(path: Path, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode)
+    os.close(fd)
+
+
+def create_fresh_attempt_paths() -> dict[str, Path]:
+    stamp = utc_now().replace(":", "").replace("-", "")
+    attempt_dir = ATTEMPT_ROOT / f"{ATTEMPT_ID}-{stamp}-{os.getpid()}"
+    attempt_dir.mkdir(parents=True, exist_ok=False)
+    sentinel_log = attempt_dir / "logs/focus-sentinel.jsonl"
+    create_o_excl_file(sentinel_log)
+    paths = {
+        "attempt_dir": attempt_dir,
+        "sentinel_log": sentinel_log,
+        "blend_first": attempt_dir / "blender/cp02-control.blend",
+        "blend_second": attempt_dir / "blender/cp02-control-edited.blend",
+        "blend_unrelated": attempt_dir / "unrelated-3d-edit/cp02-control-unrelated.blend",
+        "audit_dir": attempt_dir / "audits",
+        "svg_dir": attempt_dir / "svg",
+        "determinism_dir": attempt_dir / "determinism",
+        "unrelated_svg_dir": attempt_dir / "unrelated-3d-edit/svg",
+        "export_dir": attempt_dir / "inkscape-exports",
+        "icon_render_dir": attempt_dir / "ictool-renders",
+        "mask_dir": attempt_dir / "mask",
+        "report": CAL / "control-path/STAGE0_BACKGROUND_REPORT.json",
+    }
+    for key, value in paths.items():
+        if key not in {"sentinel_log", "report"}:
+            value.mkdir(parents=True, exist_ok=True) if value.suffix == "" else value.parent.mkdir(parents=True, exist_ok=True)
+    return paths
+
+
+def set_attempt_globals(paths: dict[str, Path]) -> None:
+    global BUILD, SVG_DIR, AUDIT_DIR, EXPORT_DIR, ICON_RENDER_DIR, DETERMINISM_DIR, UNRELATED_EDIT_DIR, SENTINEL_LOG
+    BUILD = paths["attempt_dir"]
+    SVG_DIR = paths["svg_dir"]
+    AUDIT_DIR = paths["audit_dir"]
+    EXPORT_DIR = paths["export_dir"]
+    ICON_RENDER_DIR = paths["icon_render_dir"]
+    DETERMINISM_DIR = paths["determinism_dir"]
+    UNRELATED_EDIT_DIR = paths["unrelated_svg_dir"]
+    SENTINEL_LOG = paths["sentinel_log"]
+
+
+def blender_cmd(script: str, args: list[str]) -> list[str]:
+    return [str(CAL / "scripts/run_blender_background.sh"), "--python", str(CAL / f"scripts/{script}"), "--", *args]
+
+
+def stage0_command_dag(paths: dict[str, Path]) -> list[dict[str, Any]]:
+    icon = ROOT / "Resources/AppIconConcepts/ArchivalPacket.icon"
+    review_svg = paths["svg_dir"] / "cp02-review.svg"
+    supersample = 1024 * SUPERSAMPLE_SCALE
+    rows: list[dict[str, Any]] = [
+        {"id": "toolchain_verify_driver", "target": "verify_toolchain", "argv": ["/usr/bin/python3", str(CAL / "scripts/verify_toolchain.py")], "timeout": 1800},
+        {"id": "toolchain_blender_version", "target": "Blender", "argv": [str(CAL / "scripts/run_blender_background.sh"), "--version"], "timeout": 180},
+        {"id": "toolchain_inkscape_version", "target": "Inkscape", "argv": [str(CAL / "scripts/run_inkscape_cli.sh"), "--version"], "timeout": 120},
+        {"id": "toolchain_ictool_version", "target": "Icon Composer", "argv": [str(CAL / "scripts/run_ictool_headless.sh"), "--version"], "timeout": 120},
+        {"id": "toolchain_ictool_help", "target": "Icon Composer", "argv": [str(CAL / "scripts/run_ictool_headless.sh"), "--help"], "timeout": 120},
+        {"id": "create_cp02_blend", "target": "Blender", "argv": blender_cmd("create_cp02_blend.py", ["--output", str(paths["blend_first"])]), "timeout": 600},
+        {"id": "audit_cp02_first", "target": "Blender", "argv": blender_cmd("audit_cp02_blend.py", ["--input", str(paths["blend_first"]), "--output", str(paths["audit_dir"] / "cp02-audit-first.json")]), "timeout": 300},
+        {"id": "audit_cp02_reopen_before_edit", "target": "Blender", "argv": blender_cmd("audit_cp02_blend.py", ["--input", str(paths["blend_first"]), "--output", str(paths["audit_dir"] / "cp02-audit-reopen-before-edit.json")]), "timeout": 300},
+        {"id": "edit_cp02_one_handle", "target": "Blender", "argv": blender_cmd("edit_cp02_blend.py", ["--input", str(paths["blend_first"]), "--output", str(paths["blend_second"])]), "timeout": 300},
+        {"id": "audit_cp02_second", "target": "Blender", "argv": blender_cmd("audit_cp02_blend.py", ["--input", str(paths["blend_second"]), "--output", str(paths["audit_dir"] / "cp02-audit-second.json")]), "timeout": 300},
+        {"id": "audit_cp02_reopen_after_edit", "target": "Blender", "argv": blender_cmd("audit_cp02_blend.py", ["--input", str(paths["blend_second"]), "--output", str(paths["audit_dir"] / "cp02-audit-reopen-after-edit.json")]), "timeout": 300},
+        {"id": "edit_cp02_unrelated_3d", "target": "Blender", "argv": blender_cmd("edit_unrelated_probe.py", ["--input", str(paths["blend_second"]), "--output", str(paths["blend_unrelated"])]), "timeout": 300},
+        {"id": "audit_cp02_after_unrelated_3d", "target": "Blender", "argv": blender_cmd("audit_cp02_blend.py", ["--input", str(paths["blend_unrelated"]), "--output", str(paths["attempt_dir"] / "unrelated-3d-edit/audit-after-unrelated-3d.json")]), "timeout": 300},
+        {"id": "serialize_cp02_primary", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_second"]), "--output-dir", str(paths["svg_dir"])]), "timeout": 300},
+        {"id": "serialize_cp02_det_pass_1", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_second"]), "--output-dir", str(paths["determinism_dir"] / "svg-pass-1")]), "timeout": 300},
+        {"id": "serialize_cp02_det_pass_2", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_second"]), "--output-dir", str(paths["determinism_dir"] / "svg-pass-2")]), "timeout": 300},
+        {"id": "serialize_cp02_reopen_det_pass_1", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_second"]), "--output-dir", str(paths["determinism_dir"] / "reopened-svg-pass-1")]), "timeout": 300},
+        {"id": "serialize_cp02_reopen_det_pass_2", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_second"]), "--output-dir", str(paths["determinism_dir"] / "reopened-svg-pass-2")]), "timeout": 300},
+        {"id": "serialize_cp02_unrelated_3d", "target": "Blender", "argv": blender_cmd("serialize_cp02_svg.py", ["--input", str(paths["blend_unrelated"]), "--output-dir", str(paths["unrelated_svg_dir"])]), "timeout": 300},
+        {"id": "render_cp02_blender_mask", "target": "Blender", "argv": blender_cmd("render_cp02_blend_mask.py", ["--input", str(paths["blend_second"]), "--output", str(paths["mask_dir"] / f"blender-mask-{supersample}.png"), "--resolution", str(supersample)]), "timeout": 900},
+    ]
+    for size in [1024, 128, 32, 16, supersample]:
+        rows.append({
+            "id": f"inkscape_export_{size}",
+            "target": "Inkscape",
+            "argv": [str(CAL / "scripts/run_inkscape_cli.sh"), str(review_svg), f"--export-width={size}", f"--export-height={size}", "--export-type=png", f"--export-filename={paths['export_dir'] / f'cp02-review-{size}.png'}"],
+            "timeout": 360 if size == supersample else 240,
+        })
+    rows.append({"id": "inkscape_query_all", "target": "Inkscape", "argv": [str(CAL / "scripts/run_inkscape_cli.sh"), "--query-all", str(review_svg)], "timeout": 120})
+    for rendition in ["Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"]:
+        rows.append({
+            "id": f"ictool_render_{rendition}",
+            "target": "Icon Composer",
+            "argv": [
+                str(CAL / "scripts/run_ictool_headless.sh"),
+                str(icon),
+                "--export-image",
+                "--output-file",
+                str(paths["icon_render_dir"] / f"ArchivalPacket-{rendition}.png"),
+                "--platform",
+                "macOS",
+                "--rendition",
+                rendition,
+                "--width",
+                "1024",
+                "--height",
+                "1024",
+                "--scale",
+                "1",
+                "--design-generation",
+                "27",
+            ],
+            "timeout": 240,
+        })
+    for index, row in enumerate(rows):
+        row["index"] = index
+        argv = list(row.get("argv", []))
+        if argv and str(argv[0]).endswith("run_blender_background.sh"):
+            row["supervised_argv"] = [
+                "/usr/bin/nice",
+                "-n",
+                "10",
+                "/Applications/Blender.app/Contents/MacOS/Blender",
+                "--background",
+                "--disable-autoexec",
+                "--python-exit-code",
+                "1",
+                "--threads",
+                "2",
+                *argv[1:],
+            ]
+        elif argv and str(argv[0]).endswith("run_inkscape_cli.sh"):
+            row["supervised_argv"] = ["/Applications/Inkscape.app/Contents/MacOS/inkscape", *argv[1:]]
+        elif argv and str(argv[0]).endswith("run_ictool_headless.sh"):
+            row["supervised_argv"] = ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", *argv[1:]]
+    return rows
+
+
+def run_stage0_command(row: dict[str, Any], base_env: dict[str, str]) -> dict:
+    argv = [str(item) for item in row["argv"]]
+    env = base_env.copy()
+    env["CAL02_STAGE0_COMMAND_ID"] = str(row["id"])
+    env["CAL02_STAGE0_COMMAND_INDEX"] = str(row["index"])
+    env["CAL02_STAGE0_COMMAND_ARGV_SHA256"] = hashlib.sha256(json.dumps(argv, sort_keys=True).encode("utf-8")).hexdigest()
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=int(row.get("timeout", 180)), env=env)
+    return {"id": row["id"], "target": row["target"], "argv": argv, "exit_code": proc.returncode, "stdout": proc.stdout.strip(), "stderr": proc.stderr.strip()}
+
+
+def reject_excluded_preflight_outputs(paths: dict[str, Path]) -> list[str]:
+    failures: list[str] = []
+    attempt_root = paths["attempt_dir"].resolve()
+    for excluded in EXCLUDED_PREFLIGHT_ARTIFACTS:
+        try:
+            if attempt_root == excluded.resolve() or excluded.resolve() in attempt_root.parents:
+                failures.append(f"attempt directory reuses excluded preflight artifact root: {excluded}")
+        except FileNotFoundError:
+            continue
+    return failures
 
 
 def read_json(path: Path) -> Any:
@@ -519,12 +681,13 @@ def validate_determinism() -> dict:
     return {"status": "passed" if not failures else "failed", "failures": failures, "hashes": hashes}
 
 
-def validate_sentinel_log(path: Path) -> dict:
+def validate_sentinel_log(path: Path, command_dag: list[dict[str, Any]] | None = None, attempt_id: str = ATTEMPT_ID) -> dict:
     failures = []
     records = []
     seen_targets: dict[str, int] = {name: 0 for name in EXPECTED_SENTINEL_TARGETS}
     if not path.exists():
         return {"status": "failed", "failures": [f"missing sentinel log {path}"], "records_checked": 0}
+    expected_target_rows = [row for row in (command_dag or []) if row.get("target") in EXPECTED_SENTINEL_TARGETS]
     for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
@@ -532,6 +695,8 @@ def validate_sentinel_log(path: Path) -> dict:
         records.append(record)
         if record.get("schema_version") != 1:
             failures.append(f"sentinel record {line_no} schema_version mismatch: {record.get('schema_version')!r}")
+        if record.get("stage0_attempt_id") != attempt_id:
+            failures.append(f"sentinel record {line_no} attempt id mismatch: {record.get('stage0_attempt_id')!r}")
         if record.get("supervisor") != "swift-nsworkspace-cgwindow-supervisor":
             failures.append(f"sentinel record {line_no} supervisor mismatch: {record.get('supervisor')!r}")
         if record.get("exit_code") != 0:
@@ -639,6 +804,22 @@ def validate_sentinel_log(path: Path) -> dict:
     missing_coverage = {name: count for name, count in seen_targets.items() if count <= 0}
     if missing_coverage:
         failures.append(f"sentinel log missing expected command coverage: {missing_coverage}")
+    if expected_target_rows:
+        expected_ids = [row["id"] for row in expected_target_rows]
+        observed_ids = [record.get("stage0_command_id") for record in records]
+        if observed_ids != expected_ids:
+            failures.append(f"sentinel command id/order mismatch: observed={observed_ids} expected={expected_ids}")
+        expected_indices = [row["index"] for row in expected_target_rows]
+        observed_indices = [record.get("stage0_command_index") for record in records]
+        if observed_indices != expected_indices:
+            failures.append(f"sentinel command index/order mismatch: observed={observed_indices} expected={expected_indices}")
+        for record, row in zip(records, expected_target_rows):
+            if record.get("stage0_attempt_id") != attempt_id:
+                failures.append(f"sentinel row {record.get('run_id')} has mixed attempt id")
+            command = record.get("command")
+            expected_command = row.get("supervised_argv", row.get("argv"))
+            if command != expected_command:
+                failures.append(f"sentinel row {record.get('stage0_command_id')} argv mismatch")
     return {
         "status": "passed" if not failures else "failed",
         "failures": failures,
@@ -649,8 +830,6 @@ def validate_sentinel_log(path: Path) -> dict:
 
 
 def main() -> int:
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    ICON_RENDER_DIR.mkdir(parents=True, exist_ok=True)
     failures = []
 
     static_gate = validate_static_audit_gate()
@@ -669,30 +848,53 @@ def main() -> int:
         out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 1
 
-    stage0_auth = create_stage0_authorization(static_gate["static_audit_sha256"], "CAL02-A1")
-    os.environ["CAL02_STAGE0_AUTH_FILE"] = stage0_auth["path"]
-    os.environ["CAL02_STAGE0_AUTH_TOKEN"] = stage0_auth["token"]
-    toolchain_result = run(["/usr/bin/python3", str(CAL / "scripts/verify_toolchain.py")], timeout=1800)
-    if toolchain_result["exit_code"] != 0:
-        failures.append("Stage 0 driver-issued toolchain verification failed before CP02 target generation")
+    paths = create_fresh_attempt_paths()
+    set_attempt_globals(paths)
+    failures.extend(reject_excluded_preflight_outputs(paths))
+    command_dag = stage0_command_dag(paths)
+    if failures:
         report = {
             "schema_version": 1,
             "generated_at": utc_now(),
             "status": "failed",
             "failures": failures,
             "static_audit_gate": static_gate,
-            "stage0_authorization": {
-                "path": stage0_auth["path"],
-                "sha256": stage0_auth["sha256"],
-                "token_recorded": False,
-            },
-            "toolchain_verification": toolchain_result,
-            "target_invocations_started": True,
+            "attempt_id": ATTEMPT_ID,
+            "attempt_dir": str(paths["attempt_dir"]),
+            "target_invocations_started": False,
         }
         out_report = CAL / "control-path/STAGE0_BACKGROUND_REPORT.json"
         out_report.parent.mkdir(parents=True, exist_ok=True)
         out_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 1
+
+    stage0_auth = create_stage0_authorization(
+        static_gate["static_audit_sha256"],
+        ATTEMPT_ID,
+        paths["attempt_dir"],
+        paths["sentinel_log"],
+        command_dag,
+    )
+    base_env = os.environ.copy()
+    base_env.update(
+        {
+            "CAL02_STAGE0_AUTH_FILE": stage0_auth["path"],
+            "CAL02_STAGE0_AUTH_TOKEN": stage0_auth["token"],
+            "CAL02_STAGE0_ATTEMPT_ID": ATTEMPT_ID,
+            "CAL02_SENTINEL_LOG": str(paths["sentinel_log"]),
+        }
+    )
+
+    command_results: list[dict[str, Any]] = []
+    for row in command_dag:
+        if row["id"].startswith("toolchain_") and row["id"] != "toolchain_verify_driver":
+            continue
+        result = run_stage0_command(row, base_env)
+        command_results.append(result)
+        if result["exit_code"] != 0:
+            failures.append(f"Stage 0 command failed: {row['id']}")
+            break
+    target_invocations_started = bool(command_results)
 
     svgs = [SVG_DIR / name for name in EXPECTED_SVGS]
     svg_inventory = validate_svg_inventory()
@@ -754,7 +956,7 @@ def main() -> int:
     query_report = validate_query(query)
     failures.extend(query_report["failures"])
 
-    blender_mask = BUILD / f"blender-mask-{1024 * SUPERSAMPLE_SCALE}.png"
+    blender_mask = paths["mask_dir"] / f"blender-mask-{1024 * SUPERSAMPLE_SCALE}.png"
     if not blender_mask.exists() or not supersample_out.exists():
         parity = {"status": "failed", "failure": "missing supersampled Blender or Inkscape parity input"}
     else:
@@ -796,7 +998,7 @@ def main() -> int:
                 failures.append(f"ictool render {rendition} produced {width}x{height}")
         icon_renders.append({"rendition": rendition, "path": str(out), "sha256": sha256(out) if out.exists() else None, "command": result})
 
-    sentinel_report = validate_sentinel_log(SENTINEL_LOG)
+    sentinel_report = validate_sentinel_log(SENTINEL_LOG, command_dag, ATTEMPT_ID)
     failures.extend(sentinel_report["failures"])
 
     report = {
@@ -810,7 +1012,11 @@ def main() -> int:
             "sha256": stage0_auth["sha256"],
             "token_recorded": False,
         },
-        "toolchain_verification": toolchain_result,
+        "attempt_id": ATTEMPT_ID,
+        "attempt_dir": str(paths["attempt_dir"]),
+        "target_invocations_started": target_invocations_started,
+        "command_dag": command_dag,
+        "command_results": command_results,
         "svg_inventory": svg_inventory,
         "svg_reports": svg_reports,
         "handle_delta": handle_delta,

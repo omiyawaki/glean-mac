@@ -88,6 +88,38 @@ MATERIAL_PROPS = {
     "cal02_srgb_fill_hex",
     "cal02_authoritative_color_space",
 }
+FORBIDDEN_BPY_DATA_STORES = (
+    "actions",
+    "armatures",
+    "brushes",
+    "cache_files",
+    "cameras",
+    "fonts",
+    "grease_pencils",
+    "grease_pencils_v3",
+    "hair_curves",
+    "images",
+    "lattices",
+    "libraries",
+    "lights",
+    "lightprobes",
+    "linestyles",
+    "masks",
+    "metaballs",
+    "movieclips",
+    "node_groups",
+    "paint_curves",
+    "palettes",
+    "particles",
+    "pointclouds",
+    "shape_keys",
+    "sounds",
+    "speakers",
+    "texts",
+    "textures",
+    "volumes",
+    "worlds",
+)
 
 
 def _round(value: float) -> float:
@@ -289,29 +321,10 @@ def _validate_datablocks(failures: list[str]) -> None:
     scene_names = list(bpy.data.scenes.keys())
     if scene_names != [bpy.context.scene.name]:
         failures.append(f"scene datablocks must be exactly the active scene; observed {scene_names}")
-    blocked_stores = [
-        ("images", bpy.data.images),
-        ("texts", bpy.data.texts),
-        ("fonts", bpy.data.fonts),
-        ("cameras", bpy.data.cameras),
-        ("lights", bpy.data.lights),
-        ("worlds", bpy.data.worlds),
-        ("actions", bpy.data.actions),
-        ("masks", bpy.data.masks),
-        ("movieclips", bpy.data.movieclips),
-        ("node_groups", bpy.data.node_groups),
-        ("linestyles", getattr(bpy.data, "linestyles", [])),
-        ("armatures", getattr(bpy.data, "armatures", [])),
-        ("brushes", getattr(bpy.data, "brushes", [])),
-        ("cache_files", getattr(bpy.data, "cache_files", [])),
-        ("grease_pencils", getattr(bpy.data, "grease_pencils", getattr(bpy.data, "grease_pencils_v3", []))),
-        ("lattices", getattr(bpy.data, "lattices", [])),
-        ("metaballs", getattr(bpy.data, "metaballs", [])),
-        ("particles", getattr(bpy.data, "particles", [])),
-        ("speakers", getattr(bpy.data, "speakers", [])),
-        ("volumes", getattr(bpy.data, "volumes", [])),
-    ]
-    for name, store in blocked_stores:
+    for name in FORBIDDEN_BPY_DATA_STORES:
+        store = getattr(bpy.data, name, None)
+        if store is None:
+            continue
         if len(store):
             failures.append(f"{name} datablocks are forbidden: {list(store.keys())}")
 

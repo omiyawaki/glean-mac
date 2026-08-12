@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Per-run target authorization for CP02 Stage 0.
+"""Non-mintable per-attempt target authorization for CP02 Stage 0.
 
-Only verify_cp02_stage0.py may mint an authorization. Target wrappers validate
-that token against the current Stage 0 process ancestry before any target
-executable can start.
+`verify_cp02_stage0.py` is the only target-capable driver. This module lets
+that live driver create one private authorization for one fresh attempt, then
+lets target wrappers validate a single command from the driver's declared DAG
+before any Blender, Inkscape, or ictool process can be supervised.
 """
 
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 import secrets
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -32,6 +36,22 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def git_head() -> str:
+    return subprocess.check_output(["/usr/bin/git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+
+
+def process_start_identity(pid: int) -> str:
+    proc = subprocess.run(
+        ["/bin/ps", "-o", "pid=,ppid=,lstart=,command=", "-p", str(pid)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError(f"could not read process start identity for pid {pid}")
+    return " ".join(proc.stdout.split())
 
 
 def parent_pid(pid: int) -> int | None:
@@ -63,46 +83,93 @@ def ancestry_contains(expected_pid: int, start_pid: int | None = None) -> bool:
     return False
 
 
-def create_stage0_authorization(static_audit_sha256: str, run_id: str) -> dict[str, str]:
+def _caller_is_live_stage0_driver() -> tuple[bool, list[str]]:
+    failures: list[str] = []
+    argv0 = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
+    if argv0 != STAGE0_DRIVER:
+        failures.append(f"authorization mint caller argv0 is not Stage 0 driver: {argv0}")
+    stack_files = {Path(frame.filename).resolve() for frame in inspect.stack()}
+    if STAGE0_DRIVER not in stack_files:
+        failures.append("authorization mint call stack does not include verify_cp02_stage0.py")
+    try:
+        identity = process_start_identity(os.getpid())
+    except RuntimeError as exc:
+        failures.append(str(exc))
+        identity = ""
+    if STAGE0_DRIVER.name not in identity:
+        failures.append(f"authorization mint process command is not the Stage 0 driver: {identity!r}")
+    return (not failures, failures)
+
+
+def _dag_by_id(command_dag: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
+    for index, row in enumerate(command_dag):
+        command_id = row.get("id")
+        if not isinstance(command_id, str) or not command_id:
+            raise ValueError(f"command DAG row {index} missing id")
+        if command_id in result:
+            raise ValueError(f"duplicate command DAG id {command_id}")
+        target = row.get("target")
+        if target not in ALLOWED_CONTEXTS:
+            raise ValueError(f"command DAG row {command_id} has invalid target {target!r}")
+        normalized = dict(row)
+        normalized["index"] = index
+        result[command_id] = normalized
+    return result
+
+
+def create_stage0_authorization(
+    static_audit_sha256: str,
+    attempt_id: str,
+    attempt_dir: Path,
+    sentinel_log: Path,
+    command_dag: list[dict[str, Any]],
+) -> dict[str, str]:
+    ok, caller_failures = _caller_is_live_stage0_driver()
+    if not ok:
+        raise RuntimeError("Stage 0 authorization can only be minted by the live reviewed driver: " + "; ".join(caller_failures))
+    dag_by_id = _dag_by_id(command_dag)
     token = secrets.token_urlsafe(48)
     AUTH_DIR.mkdir(parents=True, exist_ok=True)
-    path = AUTH_DIR / f"{run_id}-{os.getpid()}-{int(time.time())}.json"
-    payload = {
-        "schema_version": 1,
+    path = AUTH_DIR / f"{attempt_id}-{os.getpid()}-{int(time.time())}.json"
+    now = time.time()
+    payload: dict[str, Any] = {
+        "schema_version": 2,
         "authorization_kind": "cp02-stage0-target-run",
-        "created_at_epoch": time.time(),
-        "expires_at_epoch": time.time() + 6 * 60 * 60,
-        "run_id": run_id,
+        "created_at_epoch": now,
+        "expires_at_epoch": now + 6 * 60 * 60,
+        "attempt_id": attempt_id,
+        "attempt_dir": str(attempt_dir),
+        "sentinel_log": str(sentinel_log),
+        "git_head": git_head(),
         "stage0_driver_pid": os.getpid(),
+        "stage0_driver_start_identity": process_start_identity(os.getpid()),
         "stage0_driver_path": str(STAGE0_DRIVER),
         "stage0_driver_sha256": sha256(STAGE0_DRIVER),
         "static_audit_path": str(STATIC_AUDIT),
         "static_audit_sha256": static_audit_sha256,
         "token_sha256": hashlib.sha256(token.encode("utf-8")).hexdigest(),
         "allowed_contexts": sorted(ALLOWED_CONTEXTS),
+        "command_dag": command_dag,
+        "command_dag_sha256": hashlib.sha256(json.dumps(command_dag, sort_keys=True).encode("utf-8")).hexdigest(),
+        "command_ids": sorted(dag_by_id),
     }
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
-    return {
-        "path": str(path),
-        "token": token,
-        "sha256": sha256(path),
-    }
+    return {"path": str(path), "token": token, "sha256": sha256(path)}
 
 
-def validate_stage0_authorization(context: str) -> list[str]:
+def _load_authorization() -> tuple[dict[str, Any] | None, list[str]]:
     failures: list[str] = []
-    if context not in ALLOWED_CONTEXTS:
-        failures.append(f"target context is not authorized by Stage 0: {context!r}")
     auth_path = os.environ.get("CAL02_STAGE0_AUTH_FILE")
     token = os.environ.get("CAL02_STAGE0_AUTH_TOKEN")
     if not auth_path or not token:
-        return failures + ["missing Stage 0 target authorization environment"]
+        return None, ["missing Stage 0 target authorization environment"]
     path = Path(auth_path)
     if not path.exists():
-        return failures + [f"Stage 0 authorization file is missing: {path}"]
+        return None, [f"Stage 0 authorization file is missing: {path}"]
     st = path.stat()
     if st.st_uid != os.getuid():
         failures.append("Stage 0 authorization owner mismatch")
@@ -111,20 +178,41 @@ def validate_stage0_authorization(context: str) -> list[str]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        return failures + [f"Stage 0 authorization JSON invalid: {exc}"]
-    if payload.get("authorization_kind") != "cp02-stage0-target-run":
-        failures.append("Stage 0 authorization kind mismatch")
+        return None, failures + [f"Stage 0 authorization JSON invalid: {exc}"]
     if hashlib.sha256(token.encode("utf-8")).hexdigest() != payload.get("token_sha256"):
         failures.append("Stage 0 authorization token mismatch")
+    return payload, failures
+
+
+def validate_stage0_authorization(context: str, *, consume_command: bool = False) -> list[str]:
+    failures: list[str] = []
+    if context not in ALLOWED_CONTEXTS:
+        failures.append(f"target context is not authorized by Stage 0: {context!r}")
+    payload, load_failures = _load_authorization()
+    failures.extend(load_failures)
+    if payload is None:
+        return failures
+    if payload.get("authorization_kind") != "cp02-stage0-target-run":
+        failures.append("Stage 0 authorization kind mismatch")
+    if int(payload.get("schema_version", 0)) != 2:
+        failures.append("Stage 0 authorization schema_version mismatch")
     if time.time() > float(payload.get("expires_at_epoch", 0)):
         failures.append("Stage 0 authorization expired")
     if payload.get("stage0_driver_path") != str(STAGE0_DRIVER):
         failures.append("Stage 0 authorization driver path mismatch")
     if payload.get("stage0_driver_sha256") != sha256(STAGE0_DRIVER):
         failures.append("Stage 0 authorization driver hash mismatch")
+    if payload.get("git_head") != git_head():
+        failures.append("Stage 0 authorization git head mismatch")
     driver_pid = payload.get("stage0_driver_pid")
     if not isinstance(driver_pid, int) or not ancestry_contains(driver_pid):
         failures.append("current process is not descended from the authorized Stage 0 driver PID")
+    else:
+        try:
+            if payload.get("stage0_driver_start_identity") != process_start_identity(driver_pid):
+                failures.append("Stage 0 driver PID start identity mismatch")
+        except RuntimeError as exc:
+            failures.append(str(exc))
     if payload.get("static_audit_path") != str(STATIC_AUDIT):
         failures.append("Stage 0 authorization static audit path mismatch")
     if not STATIC_AUDIT.exists():
@@ -140,4 +228,39 @@ def validate_stage0_authorization(context: str) -> list[str]:
             failures.append(f"static audit JSON invalid during authorization validation: {exc}")
     if context not in set(payload.get("allowed_contexts", [])):
         failures.append(f"context {context!r} not present in authorization allowed_contexts")
+    attempt_id = os.environ.get("CAL02_STAGE0_ATTEMPT_ID")
+    if attempt_id != payload.get("attempt_id"):
+        failures.append("Stage 0 attempt id mismatch")
+    attempt_dir = Path(str(payload.get("attempt_dir", "")))
+    sentinel_log = Path(str(payload.get("sentinel_log", "")))
+    if os.environ.get("CAL02_SENTINEL_LOG") != str(sentinel_log):
+        failures.append("Stage 0 sentinel log path mismatch")
+    if not attempt_dir.exists():
+        failures.append(f"Stage 0 attempt directory missing: {attempt_dir}")
+    if consume_command:
+        command_id = os.environ.get("CAL02_STAGE0_COMMAND_ID")
+        if not command_id:
+            failures.append("missing Stage 0 command id for target invocation")
+        dag_by_id = {row.get("id"): row for row in payload.get("command_dag", []) if isinstance(row, dict)}
+        row = dag_by_id.get(command_id)
+        if row is None:
+            failures.append(f"Stage 0 command id not present in DAG: {command_id!r}")
+        else:
+            if row.get("target") != context:
+                failures.append(f"Stage 0 command target mismatch: {row.get('target')!r} != {context!r}")
+            argv_json = os.environ.get("CAL02_STAGE0_COMMAND_ARGV_SHA256", "")
+            expected_argv = row.get("argv", [])
+            expected_sha = hashlib.sha256(json.dumps(expected_argv, sort_keys=True).encode("utf-8")).hexdigest()
+            if argv_json and argv_json != expected_sha:
+                failures.append(f"Stage 0 command argv hash mismatch for {command_id}")
+            used_dir = attempt_dir / ".command-use"
+            used_dir.mkdir(parents=True, exist_ok=True)
+            used_marker = used_dir / f"{command_id}.used"
+            if not failures:
+                try:
+                    fd = os.open(used_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                        handle.write(json.dumps({"used_at_epoch": time.time(), "pid": os.getpid(), "context": context}, sort_keys=True) + "\n")
+                except FileExistsError:
+                    failures.append(f"Stage 0 command id already consumed: {command_id}")
     return failures

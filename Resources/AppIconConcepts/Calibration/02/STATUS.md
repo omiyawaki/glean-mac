@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T00:13:45Z
+Updated: 2026-08-12T00:50:16Z
 
 ## Lane
 
-- Dispatch: `td1:718018f5f707f7c47d1d79e01436b46ec499c913c377a2f93b6e443bfb2aa6e4`
-- Contract SHA-256: `a07c5216bd437d929996fa3fe846169206359cfda1199d6f7f4200a93568a045`
+- Dispatch: `td1:ddfb10f94bd62642570d1e15df51fc500177ec9b4c8b2307561602823295eaa2`
+- Contract SHA-256: `092b26c5bf72400f60edf149385e212161be8db4e7dd60127d55d1760ed4b0a2`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -22,8 +22,9 @@ Updated: 2026-08-12T00:13:45Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free repair at `2026-08-12T00:13:45Z`
-- Active substep: awaiting parent independent read-only review of the repaired
+- Active work interval: completed target-free second-review repair at
+  `2026-08-12T00:50:16Z`
+- Active substep: awaiting parent independent read-only review of the third
   static harness checkpoint.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
@@ -238,6 +239,46 @@ Updated: 2026-08-12T00:13:45Z
   `Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json`.
   The committed repair manifest is
   `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`.
+- Parent independently reviewed pushed commit `d32fc00` with native-sentinel
+  and CP02-contract reviewers; both returned FAIL. Preserve `d32fc00` and its
+  evidence as the second rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- Second review repair dispatch
+  `td1:ddfb10f94bd62642570d1e15df51fc500177ec9b4c8b2307561602823295eaa2`
+  requires one more target-free harness repair. The repair must make
+  `verify_cp02_stage0.py` the sole target-capable driver for a fresh
+  attempt-scoped `CAL02-A1` DAG, make Stage 0 authorization non-mintable
+  outside the live reviewed driver, remove production fixture reach, prove
+  direct wrappers/standalone toolchain/direct supervisor/forged authorization
+  fail before targets, harden post-spawn fail-fast and process-group evidence,
+  bind attempt-scoped sentinel logs, make target identity fail-closed, and
+  complete exhaustive Blender unsupported-store reset/validation.
+- Target-free second-review repair completed at `2026-08-12T00:50:16Z`. No
+  Blender, Inkscape, `ictool`, or Icon Composer process was launched.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- `verify_cp02_stage0.py` now allocates fresh attempt-scoped outputs and is the
+  sole target-capable driver for the complete `CAL02-A1` command DAG:
+  toolchain verification, CP02 blend create/audit/reopen/edit/audit,
+  unrelated-3D isolation, deterministic serialization, vector-only mask,
+  Inkscape query/export, alpha parity, and frozen `ArchivalPacket.icon`
+  headless `ictool` renditions.
+- Stage 0 authorization is now non-mintable outside the live reviewed driver
+  process and binds the attempt id, attempt directory, O_EXCL sentinel log,
+  git head, driver PID/start identity, static audit hash, command DAG hash, and
+  one-time command IDs. Direct wrapper, direct supervisor wrapper, standalone
+  toolchain, env-only forgery, import-and-mint forgery, and production fixture
+  variable negative fixtures passed target-free.
+- Native Swift supervisor target-free self-test passed with binary SHA-256
+  `e14f3b5f4fb37f74fb4c2309c0b9097791340e7db52f5e2352a0bc25b82bdc87`.
+  Raw self-test JSON SHA-256:
+  `18ccf0e9174753c8cba0579fb999af872645f0e21cfd3358bf2ab3f756d51be8`.
+  Negative gate JSON SHA-256:
+  `cf3577c00f5484764a460211211b5187378e4d080fa31b4ebd588ea418526fa3`.
+- Static pre-attempt audit regenerated and passed with zero failures. Artifact
+  SHA-256:
+  `467dd6b676b55ed16c5d8d919b6af9365a2d4e082d00647f58d3bdcdeacf0e04`.
+  Repair manifest SHA-256:
+  `3ef48d0c2211d2e4406e9caea4b34ccc35812d26bff3a02af9dc8d7aa380a851`.
 
 ## Storage Disposition
 
@@ -245,16 +286,16 @@ Updated: 2026-08-12T00:13:45Z
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: parent independent read-only review of the target-free
-  `AUDIT_READY` checkpoint and explicit acknowledgement before `CAL02-A1`;
-  do not archive this task or delete evidence.
+- Archive blocker: parent independent read-only review of the third
+  target-free `AUDIT_READY` checkpoint and explicit acknowledgement before
+  `CAL02-A1`; do not archive this task or delete evidence.
 
 ## Blockers
 
 - Target-tool execution is intentionally blocked pending parent independent
-  read-only review of this new `AUDIT_READY` checkpoint. The first post-review
-  target execution remains `CAL02-A1`; its focused-remediation budget remains
-  unconsumed.
+  read-only review of the third target-free `AUDIT_READY` checkpoint. The first
+  post-review target execution remains `CAL02-A1`; its focused-remediation
+  budget remains unconsumed.
 
 ## Next Action
 

@@ -50,9 +50,30 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def run(argv: list[str], timeout: int = 120) -> dict:
+def stage0_command_index(command_id: str) -> int:
+    auth_file = os.environ.get("CAL02_STAGE0_AUTH_FILE", "")
+    if not auth_file:
+        return -1
+    try:
+        payload = json.loads(Path(auth_file).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return -1
+    for row in payload.get("command_dag", []):
+        if row.get("id") == command_id:
+            return int(row.get("index", -1))
+    return -1
+
+
+def run(argv: list[str], timeout: int = 120, command_id: str | None = None, target: str | None = None) -> dict:
     started = utc_now()
-    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=os.environ.copy())
+    env = os.environ.copy()
+    if command_id is not None:
+        env["CAL02_STAGE0_COMMAND_ID"] = command_id
+        env["CAL02_STAGE0_COMMAND_INDEX"] = str(stage0_command_index(command_id))
+        env["CAL02_STAGE0_COMMAND_ARGV_SHA256"] = hashlib.sha256(json.dumps(argv, sort_keys=True).encode("utf-8")).hexdigest()
+    if target is not None:
+        env["CAL02_STAGE0_COMMAND_TARGET"] = target
+    proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=env)
     return {
         "argv": argv,
         "started_at": started,
@@ -182,9 +203,11 @@ def main() -> int:
             str(CAL / "scripts/run_blender_background.sh"),
             "--version",
         ],
+        command_id="toolchain_blender_version",
+        target="Blender",
         timeout=180,
     )
-    inkscape_version = run([str(CAL / "scripts/run_inkscape_cli.sh"), "--version"], timeout=120)
+    inkscape_version = run([str(CAL / "scripts/run_inkscape_cli.sh"), "--version"], command_id="toolchain_inkscape_version", target="Inkscape", timeout=120)
     icon_short_version = plist(icon_info, "CFBundleShortVersionString")
     icon_build = plist(icon_info, "CFBundleVersion")
     icon_bundle_id = plist(icon_info, "CFBundleIdentifier")
@@ -194,8 +217,8 @@ def main() -> int:
     inkscape_signature = app_signature(inkscape_app)
     icon_signature = app_signature(icon_app)
     ictool_signature = code_signature(ictool)
-    ictool_version = run([str(CAL / "scripts/run_ictool_headless.sh"), "--version"], timeout=120)
-    ictool_help = run([str(CAL / "scripts/run_ictool_headless.sh"), "--help"], timeout=120)
+    ictool_version = run([str(CAL / "scripts/run_ictool_headless.sh"), "--version"], command_id="toolchain_ictool_version", target="Icon Composer", timeout=120)
+    ictool_help = run([str(CAL / "scripts/run_ictool_headless.sh"), "--help"], command_id="toolchain_ictool_help", target="Icon Composer", timeout=120)
     blender_file = run(["/usr/bin/file", str(blender)], timeout=30)
     inkscape_file = run(["/usr/bin/file", str(inkscape)], timeout=30)
     icon_file = run(["/usr/bin/file", str(icon_exec)], timeout=30)

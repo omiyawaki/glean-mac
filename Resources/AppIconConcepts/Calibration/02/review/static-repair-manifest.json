@@ -1,48 +1,60 @@
 {
+  "authorization_policy": "non-mintable outside live reviewed driver; binds attempt id, attempt dir, sentinel log, git head, driver pid/start identity, static audit hash, command DAG, and one-time command ids",
   "branch": "codex/icon-calibration-round-2",
   "cal02_a1_status": "unconsumed",
   "cleanup_storage_disposition": {
+    "attempt_outputs_location": ".build/app-icon-calibration/02/attempts/",
     "bulky_logs_location": ".build/app-icon-calibration/02/logs/",
     "preserve_until_parent_review": true,
     "safe_to_cleanup_now": false,
     "tracked_manifest": "Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json"
   },
-  "current_precommit_head": "493c3f028963acbc759d0ad800a5f7721c0e37ef",
+  "current_precommit_head": "d32fc00",
+  "current_precommit_head_full": "d32fc006d3b458dcf1219cc222b583dc65e1a9a8",
   "evidence_sha256": {
-    "reviewed_supervisor_hash_file": "16b563adb9d6f5d76c56f9bc9191a783e0986cce3792acd07ce18e33d5f6898c",
-    "static_audit": "936985d64499e375d675ef074766cea7aeba36c3a8e015d2f8eda671e1e7600f",
-    "static_gate_negative_json": "cbaab9e0aa4b4ff4934257a9985beabb20a297f72e8619dfd425d4d864b2bbdc",
-    "supervisor_binary": "82bce4467fd28107d14985a0eec9d97d5c0fba08d6826d86207b7a6c7f6600d4",
-    "supervisor_compile_transcript": "2a7e629da1fdbc3e8638ca179beadcb65ae14a139d2cd1cfb2702a548361179f",
-    "supervisor_selftest_json": "e167bea6effb693f0a644466196aa99c1f3bac68999cf966ee44364afb63b83a",
-    "supervisor_selftest_jsonl": "f513a6a1c854eb3e4b2edd64330cd2b7d98b925b03fbfbfb21b7e196e042e3de",
-    "supervisor_source": "4702b38a93cdb5098aff41920ace6216313608a1d4a2424a690961027287a0a9"
+    "reviewed_supervisor_hash_file": "7eaff3d5149a1baeb6603dcadedc1017641278a1b1083b583eeba8dd3868c1fd",
+    "static_audit": "467dd6b676b55ed16c5d8d919b6af9365a2d4e082d00647f58d3bdcdeacf0e04",
+    "static_gate_negative_json": "cf3577c00f5484764a460211211b5187378e4d080fa31b4ebd588ea418526fa3",
+    "supervisor_binary": "e14f3b5f4fb37f74fb4c2309c0b9097791340e7db52f5e2352a0bc25b82bdc87",
+    "supervisor_compile_transcript": "2327b5987660429af99eec2fe9fc6282e4992e6cde50d58a3799c6d524c76f1d",
+    "supervisor_selftest_json": "18ccf0e9174753c8cba0579fb999af872645f0e21cfd3358bf2ab3f756d51be8",
+    "supervisor_selftest_jsonl": "cdbbb2acd8c80d70feb3a0858adf17eead332ddd69913364fe393fa454d3e9b8",
+    "supervisor_source": "6fc7a77332a10244415a424795ca92368e5771d6d345ad05998c41c78fd9182f"
   },
-  "generated_at": "2026-08-12T00:13:29Z",
+  "generated_at": "2026-08-12T00:49:50Z",
+  "native_supervisor_selftest": {
+    "jsonl_sha256": "cdbbb2acd8c80d70feb3a0858adf17eead332ddd69913364fe393fa454d3e9b8",
+    "log": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-selftest-73679/selftest.jsonl",
+    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-selftest.json",
+    "sha256": "18ccf0e9174753c8cba0579fb999af872645f0e21cfd3358bf2ab3f756d51be8",
+    "status": "passed"
+  },
   "negative_gate_tests": {
     "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/static-gate-negative.json",
-    "sha256": "cbaab9e0aa4b4ff4934257a9985beabb20a297f72e8619dfd425d4d864b2bbdc",
+    "sha256": "cf3577c00f5484764a460211211b5187378e4d080fa31b4ebd588ea418526fa3",
     "status": "passed",
     "target_invocations_started": false
   },
-  "reviewed_checkpoint_repaired": "493c3f0",
+  "reviewed_checkpoint_repaired": "d32fc00",
   "schema_version": 1,
+  "stage0_driver_policy": "sole target-capable driver; creates fresh attempt-scoped CAL02-A1 DAG only after static PASS",
   "stage0_target_entrypoint": "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py",
-  "standalone_verify_toolchain_policy": "must fail before targets unless descended from a hash-bound Stage 0 authorization",
+  "standalone_verify_toolchain_policy": "must fail before targets unless descended from the hash-bound Stage 0 driver authorization",
   "static_audit": {
     "path": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
-    "sha256": "936985d64499e375d675ef074766cea7aeba36c3a8e015d2f8eda671e1e7600f",
+    "sha256": "467dd6b676b55ed16c5d8d919b6af9365a2d4e082d00647f58d3bdcdeacf0e04",
     "status": "passed"
   },
   "status": "AUDIT_READY",
   "supervisor_source_to_binary": {
     "binary": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/focus_supervisor",
-    "binary_sha256": "82bce4467fd28107d14985a0eec9d97d5c0fba08d6826d86207b7a6c7f6600d4",
+    "binary_sha256": "e14f3b5f4fb37f74fb4c2309c0b9097791340e7db52f5e2352a0bc25b82bdc87",
     "compile_transcript": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/focus-supervisor-compile.txt",
+    "compile_transcript_sha256": "2327b5987660429af99eec2fe9fc6282e4992e6cde50d58a3799c6d524c76f1d",
     "review_hash_file": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256",
-    "review_hash_file_sha256": "16b563adb9d6f5d76c56f9bc9191a783e0986cce3792acd07ce18e33d5f6898c",
+    "review_hash_file_sha256": "7eaff3d5149a1baeb6603dcadedc1017641278a1b1083b583eeba8dd3868c1fd",
     "source": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.swift",
-    "source_sha256": "4702b38a93cdb5098aff41920ace6216313608a1d4a2424a690961027287a0a9"
+    "source_sha256": "6fc7a77332a10244415a424795ca92368e5771d6d345ad05998c41c78fd9182f"
   },
   "target_launches_in_repair_turn": 0
 }

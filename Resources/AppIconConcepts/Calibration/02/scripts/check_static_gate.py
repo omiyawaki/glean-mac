@@ -42,10 +42,11 @@ def script_hashes() -> dict[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
+    parser.add_argument("--consume-command", action="store_true")
     args = parser.parse_args()
 
     failures: list[str] = []
-    failures.extend(validate_stage0_authorization(args.target))
+    failures.extend(validate_stage0_authorization(args.target, consume_command=args.consume_command))
     if not STATIC_AUDIT.exists():
         failures.append(f"missing static PASS artifact: {STATIC_AUDIT}")
         audit: dict = {}

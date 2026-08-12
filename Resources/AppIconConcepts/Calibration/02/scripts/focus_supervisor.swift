@@ -11,6 +11,8 @@ let heartbeatLimitSeconds = 0.500
 let maxSampleGapSeconds = 0.250
 let initialHeartbeatLimitSeconds = 0.500
 let pollIntervalSeconds = Double(pollIntervalUsec) / 1_000_000.0
+let internalSelfTestActive = "CAL02_SUPERVISOR_INTERNAL_SELFTEST_ACTIVE"
+let internalSelfTestToken = "CAL02_SUPERVISOR_INTERNAL_SELFTEST_TOKEN"
 
 struct Target {
     let name: String
@@ -68,8 +70,18 @@ func dictTarget(_ target: Target) -> [String: Any] {
     ["name": target.name, "bundle_id": target.bundleID, "process_names": target.processNames]
 }
 
+func fixtureAllowed() -> Bool {
+    let env = ProcessInfo.processInfo.environment
+    return env[internalSelfTestActive] == "1" && !(env[internalSelfTestToken] ?? "").isEmpty
+}
+
 func fixtureMode() -> String {
-    ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE"] ?? ""
+    guard fixtureAllowed() else { return "" }
+    return ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE"] ?? ""
+}
+
+func fixtureChildLive() -> Bool {
+    fixtureAllowed() && ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_CHILD_LIVE"] == "1"
 }
 
 func fixtureTargetIdentity() -> [String: Any] {
@@ -92,9 +104,9 @@ func fixtureNonTargetIdentity(_ name: String = "Finder") -> [String: Any] {
 
 func frontmostIdentity() -> [String: Any]? {
     switch fixtureMode() {
-    case "nil_frontmost":
+    case "nil_frontmost" where fixtureChildLive():
         return nil
-    case "malformed_frontmost":
+    case "malformed_frontmost" where fixtureChildLive():
         return ["pid": "not-an-int", "bundle_id": 17, "localized_name": NSNull(), "path": ""]
     case "target_baseline":
         return fixtureTargetIdentity()
@@ -336,7 +348,7 @@ func targetPIDsFromWindowInfos(_ infos: [[String: Any]], targets: [Target]) -> T
             pids.insert(pid)
         }
     }
-    if fixtureMode() == "proc_identity_failure" {
+    if fixtureMode() == "proc_identity_failure" && fixtureChildLive() {
         failures.append("proc_pidpath target owner resolution failed for injected target-discovery fixture")
     }
     _ = windowPIDs
@@ -380,10 +392,10 @@ func targetRowsFromWindowInfos(_ infos: [[String: Any]], targetPIDs: Set<Int32>)
 }
 
 func windowRows(targets: [Target]) -> ([[String: Any]], [[String: Any]], [String], Set<Int32>) {
-    if fixtureMode() == "nil_cgwindow" {
+    if fixtureMode() == "nil_cgwindow" && fixtureChildLive() {
         return ([], [], ["CGWindowListCopyWindowInfo returned nil"], [])
     }
-    if fixtureMode() == "malformed_cgwindow" {
+    if fixtureMode() == "malformed_cgwindow" && fixtureChildLive() {
         return (
             [[
                 "window_number": -1,
@@ -514,7 +526,7 @@ func writeAll(fd: Int32, data: Data) throws {
 }
 
 func writeAtomicJSON(_ object: Any, to path: String) throws {
-    if ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL"] == "1" && path.hasSuffix("/report.json") {
+    if fixtureAllowed() && ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL"] == "1" && path.hasSuffix("/report.json") {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO), userInfo: [NSLocalizedDescriptionKey: "injected report-write failure"])
     }
     let url = URL(fileURLWithPath: path)
@@ -568,11 +580,6 @@ func readAvailableLines(fd: Int32, buffer: inout Data) -> [[String: Any]] {
         break
     }
     return messages
-}
-
-func stdinStopRequested(buffer: inout Data) -> Bool {
-    let messages = readAvailableLines(fd: STDIN_FILENO, buffer: &buffer)
-    return messages.contains { ($0["kind"] as? String) == "STOP" }
 }
 
 func emitProbeFailure(_ runDir: String, _ message: String, first: [String: Any]? = nil, second: [String: Any]? = nil) -> Int32 {
@@ -659,22 +666,36 @@ func runProbe(args: [String]) -> Int32 {
     } catch {
         return emitProbeFailure(runDir, "READY reporting failed: \(error)")
     }
-    if ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY"] == "1" {
-        sleep(5)
-        return 99
-    }
     var stdinBuffer = Data()
     var nextSampleDeadline = monotonicSeconds()
+    var lastSampleMonotonic = cleanBaselineSample["monotonic_seconds"] as? Double
     var injectedActivation = false
     var injectedSession = false
     var injectedGap = false
+    var childLive = false
+    var stopRequested = false
     while true {
         RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001))
-        if stdinStopRequested(buffer: &stdinBuffer) {
+        for message in readAvailableLines(fd: STDIN_FILENO, buffer: &stdinBuffer) {
+            let kind = message["kind"] as? String ?? ""
+            if kind == "STOP" {
+                stopRequested = true
+                break
+            }
+            if kind == "CHILD_LIVE" {
+                childLive = true
+                setenv("CAL02_SUPERVISOR_FIXTURE_CHILD_LIVE", "1", 1)
+            }
+        }
+        if stopRequested {
             break
         }
+        if fixtureAllowed() && ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY"] == "1" && childLive {
+            sleep(5)
+            return 99
+        }
         switch fixtureMode() {
-        case "target_activation" where !injectedActivation:
+        case "target_activation" where childLive && !injectedActivation:
             activationEvents.append([
                 "observed_at": wallStamp(),
                 "pid": Int(getpid()),
@@ -683,20 +704,26 @@ func runProbe(args: [String]) -> Int32 {
                 "path": "/Applications/Blender.app/Contents/MacOS/Blender"
             ])
             injectedActivation = true
-        case "session_resign" where !injectedSession:
+        case "session_resign" where childLive && !injectedSession:
             sessionEvents.append(["observed_at": wallStamp(), "name": "InjectedSessionResign"])
             injectedSession = true
-        case "target_window_after_ready":
+        case "target_window_after_ready" where childLive:
             setenv("CAL02_SUPERVISOR_FIXTURE_WINDOW_READY", "1", 1)
-        case "sample_gap" where !injectedGap && samples.count > 1:
+        case "sample_gap" where childLive && !injectedGap && samples.count > 1:
             usleep(350_000)
             injectedGap = true
-        case "non_target_switch_after_ready":
+        case "non_target_switch_after_ready" where childLive:
             setenv("CAL02_SUPERVISOR_FIXTURE_SWITCHED", "1", 1)
         default:
             break
         }
-        let item = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
+        var item = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
+        if let current = item["monotonic_seconds"] as? Double, let previous = lastSampleMonotonic, current - previous > maxSampleGapSeconds {
+            var itemViolations = (item["violations"] as? [String]) ?? []
+            itemViolations.append("max sample gap exceeded 250 ms")
+            item["violations"] = itemViolations
+        }
+        lastSampleMonotonic = item["monotonic_seconds"] as? Double
         samples.append(item)
         let heartbeat: [String: Any] = [
             "kind": "HEARTBEAT",
@@ -834,8 +861,12 @@ func waitForPID(_ pid: pid_t, noHang: Bool) -> (Bool, Int32) {
 }
 
 func writeStopPipe(_ pipe: Pipe?) {
+    writeControlPipe(pipe, ["kind": "STOP"])
+}
+
+func writeControlPipe(_ pipe: Pipe?, _ object: [String: Any]) {
     guard let pipe else { return }
-    let message = try? JSONSerialization.data(withJSONObject: ["kind": "STOP"], options: [.sortedKeys]) + Data("\n".utf8)
+    let message = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) + Data("\n".utf8)
     if let message {
         try? pipe.fileHandleForWriting.write(contentsOf: message)
     }
@@ -1042,6 +1073,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     var commandExit: Int32? = nil
     var timeoutTriggered = false
     var terminationChronology: [[String: Any]] = []
+    var targetProcessGroupRemaining: Bool? = nil
     var measuredGrace = 0.0
     let targetStartedAt = wallStamp()
     if violations.isEmpty {
@@ -1049,6 +1081,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
             let spawned = try spawnTarget(command)
             targetPID = spawned.pid
             targetPGID = spawned.pgid
+            writeControlPipe(probeStdin, ["kind": "CHILD_LIVE", "pid": Int(spawned.pid), "pgid": Int(spawned.pgid), "observed_at": wallStamp()])
             let deadline = monotonicSeconds() + timeout
             while true {
                 collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
@@ -1058,6 +1091,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                     violations.append("fail-fast supervisor violation during target lifetime")
                     let termination = terminateProcessGroup(spawned, reason: "sampled supervisor violation", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
+                    targetProcessGroupRemaining = termination.groupRemaining
                     if commandExit == nil {
                         commandExit = termination.childExitCode
                     }
@@ -1073,6 +1107,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                     violations.append("target command timeout")
                     let termination = terminateProcessGroup(spawned, reason: "target command timeout", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
+                    targetProcessGroupRemaining = termination.groupRemaining
                     commandExit = termination.childExitCode
                     break
                 }
@@ -1081,6 +1116,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                     terminateProbe(probe, violations: &violations)
                     let termination = terminateProcessGroup(spawned, reason: "probe heartbeat stall", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
+                    targetProcessGroupRemaining = termination.groupRemaining
                     commandExit = termination.childExitCode
                     break
                 }
@@ -1150,11 +1186,18 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     let targetActivationTimeline = targetActivationEvents(activationTimeline, targets: targets)
     let supervisorSourcePath = ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SOURCE"] ?? ""
     let supervisorBinaryPath = CommandLine.arguments[0]
+    let runtimeEnv = ProcessInfo.processInfo.environment
+    let parsedStage0CommandIndex = Int(runtimeEnv["CAL02_STAGE0_COMMAND_INDEX"] ?? "")
+    let stage0CommandIndexValue: Any = parsedStage0CommandIndex.map { $0 as Any } ?? NSNull()
+    let targetProcessGroupRemainingValue: Any = targetProcessGroupRemaining.map { $0 as Any } ?? NSNull()
     let outcome = uniqueViolations.isEmpty ? "passed" : "failed"
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "supervisor": supervisorName,
         "run_id": runID,
+        "stage0_attempt_id": runtimeEnv["CAL02_STAGE0_ATTEMPT_ID"] ?? "",
+        "stage0_command_id": runtimeEnv["CAL02_STAGE0_COMMAND_ID"] ?? "",
+        "stage0_command_index": stage0CommandIndexValue,
         "started_at": targetStartedAt,
         "finished_at": wallStamp(),
         "command": command,
@@ -1188,6 +1231,7 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
             "post_exit_grace_seconds_measured": measuredGrace
         ],
         "termination_chronology": terminationChronology,
+        "target_process_group_remaining": targetProcessGroupRemainingValue,
         "timeout_triggered": timeoutTriggered,
         "command_exit_code": commandExit == nil ? NSNull() : Int(commandExit!),
         "probe_final_received": probeFinal != nil,
@@ -1231,6 +1275,24 @@ func shasum(_ path: String) -> String {
 func selfTest(output: String) -> Int32 {
     let base = "\(URL(fileURLWithPath: output).deletingLastPathComponent().path)/focus-supervisor-selftest-\(getpid())"
     let log = "\(base)/selftest.jsonl"
+    let selfTestToken = UUID().uuidString
+    setenv(internalSelfTestActive, "1", 1)
+    setenv(internalSelfTestToken, selfTestToken, 1)
+    defer {
+        unsetenv(internalSelfTestActive)
+        unsetenv(internalSelfTestToken)
+    }
+    func fixtureEnv(_ mode: String, _ extra: [String: String] = [:]) -> [String: String] {
+        var env = [
+            internalSelfTestActive: "1",
+            internalSelfTestToken: selfTestToken,
+            "CAL02_SUPERVISOR_FIXTURE": mode
+        ]
+        for (key, value) in extra {
+            env[key] = value
+        }
+        return env
+    }
     let emptyTargets = [Target(name: "SelfTestNoTarget", bundleID: "invalid.selftest.no-target", processNames: ["no-such-process-\(getpid())"])]
     let trueReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
     let sleepReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "14.0"], timeout: 20.0, reportDir: "\(base)/reports")
@@ -1238,22 +1300,22 @@ func selfTest(output: String) -> Int32 {
     let stallReport = supervise(
         logPath: log,
         targets: emptyTargets,
-        command: ["/usr/bin/true"],
+        command: ["/bin/sleep", "2"],
         timeout: 5.0,
         reportDir: "\(base)/reports",
-        probeEnvironment: ["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY": "1"]
+        probeEnvironment: fixtureEnv("", ["CAL02_SUPERVISOR_SELFTEST_STALL_AFTER_READY": "1"])
     )
     let targetFixture = [Target(name: "Blender", bundleID: "org.blenderfoundation.blender", processNames: ["Blender"])]
-    let targetBaselineReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_baseline"])
-    let targetActivationReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_activation"])
-    let targetWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "target_window_after_ready"])
-    let nilFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "nil_frontmost"])
-    let malformedFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "malformed_frontmost"])
-    let nilCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "nil_cgwindow"])
-    let malformedCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "malformed_cgwindow"])
-    let procIdentityFailureReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "proc_identity_failure"])
-    let sessionReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "session_resign"])
-    let sampleGapReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: ["CAL02_SUPERVISOR_FIXTURE": "sample_gap"])
+    let targetBaselineReport = supervise(logPath: log, targets: targetFixture, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_baseline"))
+    let targetActivationReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_activation"))
+    let targetWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("target_window_after_ready"))
+    let nilFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_frontmost"))
+    let malformedFrontmostReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_frontmost"))
+    let nilCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("nil_cgwindow"))
+    let malformedCGWindowReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("malformed_cgwindow"))
+    let procIdentityFailureReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("proc_identity_failure"))
+    let sessionReport = supervise(logPath: log, targets: targetFixture, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("session_resign"))
+    let sampleGapReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sleep", "1"], timeout: 5.0, reportDir: "\(base)/reports", probeEnvironment: fixtureEnv("sample_gap"))
     let commandErrorReport = supervise(logPath: log, targets: emptyTargets, command: ["/bin/sh", "-c", "exit 7"], timeout: 5.0, reportDir: "\(base)/reports")
     setenv("CAL02_SUPERVISOR_FIXTURE_REPORT_WRITE_FAIL", "1", 1)
     let reportWriteFailureReport = supervise(logPath: log, targets: emptyTargets, command: ["/usr/bin/true"], timeout: 5.0, reportDir: "\(base)/reports")
@@ -1385,9 +1447,9 @@ func selfTest(output: String) -> Int32 {
         "end_to_end_sample_gap_fails_closed": ((sampleGapReport["violations"] as? [String]) ?? []).contains("max sample gap exceeded 250 ms") && (sampleGapReport["exit_code"] as? Int) != 0,
         "end_to_end_command_error_fails_closed": ((commandErrorReport["violations"] as? [String]) ?? []).contains("command exited 7") && (commandErrorReport["exit_code"] as? Int) != 0,
         "end_to_end_report_write_failure_fails_closed": ((reportWriteFailureReport["violations"] as? [String]) ?? []).contains { $0.contains("report/log write failed") } && (reportWriteFailureReport["exit_code"] as? Int) != 0,
-        "child_plus_grandchild_process_group_terminated": ((childGrandchildReport["termination_chronology"] as? [[String: Any]]) ?? []).contains { ($0["event"] as? String) == "kill_negative_pgid_zero_after_kill" || ($0["event"] as? String) == "kill_negative_pgid_zero_after_term" },
+        "child_plus_grandchild_process_group_terminated": (childGrandchildReport["target_process_group_remaining"] as? Bool) == false && ((childGrandchildReport["termination_chronology"] as? [[String: Any]]) ?? []).contains { (($0["event"] as? String) == "kill_negative_pgid_zero_after_kill" || ($0["event"] as? String) == "kill_negative_pgid_zero_after_term") && (($0["group_has_members"] as? Bool) == false) },
         "unrelated_pid_negative_test_survives_target_reaping": unrelatedStillAlive && (unrelatedNegativeReport["timeout_triggered"] as? Bool) == true,
-        "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat after READY") || ((stallReport["violations"] as? [String]) ?? []).contains("missing initial heartbeat"),
+        "probe_stall_fails_closed": ((stallReport["violations"] as? [String]) ?? []).contains("probe heartbeat stall exceeded 500 ms") || ((stallReport["violations"] as? [String]) ?? []).contains("probe heartbeat stall exceeded 500 ms during one-second grace"),
         "report_schema": reportSchema,
         "unique_per_command_logs": logHasUniqueRunReports(log),
         "binary_hash_present": !binaryHash.isEmpty
@@ -1416,6 +1478,14 @@ func selfTest(output: String) -> Int32 {
 func main() -> Int32 {
     signal(SIGPIPE, SIG_IGN)
     let args = Array(CommandLine.arguments.dropFirst())
+    let testOnlyKeys = ProcessInfo.processInfo.environment.keys.filter {
+        $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") || $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST")
+    }.sorted()
+    if args.first != "--self-test" && !testOnlyKeys.isEmpty && !fixtureAllowed() {
+        let joinedTestOnlyKeys = testOnlyKeys.joined(separator: ",")
+        fputs("production supervise rejects fixture variables: \(joinedTestOnlyKeys)\n", stderr)
+        return 98
+    }
     if args.first == "--probe" {
         return runProbe(args: Array(args.dropFirst()))
     }
