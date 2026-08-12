@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "artifact": "Resources/AppIconConcepts/ArchivalPacket.icon",
+  "policy": "frozen proof package; Stage 0 must validate inventory before any ictool invocation",
+  "git_head_when_bound": "495c8af4534ce28199366ca50068a697db821105",
+  "inventory_sha256": "3863945270ed805c6cca791735b3f75ae216e4e9a852a6cef45116880d8f56fd",
+  "files": [
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/01-rear-wrap.svg",
+      "sha256": "142264e316d66e36a1a7df68538d14a77526d11eac8b3c0ceb55520bbd0c6451",
+      "git_blob": "656d2679e93a0c04a921548521bbfe33e952683f"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/02-rear-cover.svg",
+      "sha256": "d45c351bcb823d41cb97619b154e1d401df8c25aedc345045866922ca84af6a1",
+      "git_blob": "350f2683eef20073addb60011550ca26b513ca14"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/03-paper-block.svg",
+      "sha256": "076f804f1d0a5826501056956722f8121acbb3ce1717fbc65df098d27d8a0f02",
+      "git_blob": "f868ba59999c3c34119e80cacee34da3c20a3213"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/04-page-strata.svg",
+      "sha256": "b5a918fd069b255430e73c4559e4fbb00057c31e8ac60663391ee6eb0a25e342",
+      "git_blob": "271d6c19a1543227a51482534031876796f67f52"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/05-top-leaf.svg",
+      "sha256": "1ffa2baa47bf75caabed28d1711dc5451c169fa570d2efaf451230668a0f9b04",
+      "git_blob": "c79afc85b85adf8a4a2970abfcd872ecc4a5fee7"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/06-front-cover.svg",
+      "sha256": "5fe6b39f148f012b6f70fde15841aedc2fac4426d6ea66458f1e10f649b1a593",
+      "git_blob": "67ba020f412d99416781b0481b4349a66e9c036f"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/Assets/07-front-wrap.svg",
+      "sha256": "14c652fd6c2e56e4acf8ef67341fdf40c9f7355bdf72e4893284c0c2175d587e",
+      "git_blob": "40bfd9a5eb653332317f2de59b766caf893323d2"
+    },
+    {
+      "path": "Resources/AppIconConcepts/ArchivalPacket.icon/icon.json",
+      "sha256": "fd3989f3608a58a8d9e73df9e822a5d4c2ecbb1c48c05f43ddc7942c8076e3e2",
+      "git_blob": "408a28f2a04d6a3fb7b9ead6f9282fed1bb2d4b1"
+    }
+  ]
+}

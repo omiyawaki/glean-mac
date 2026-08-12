@@ -10,9 +10,20 @@ let graceUsec: useconds_t = 1_000_000
 let heartbeatLimitSeconds = 0.500
 let maxSampleGapSeconds = 0.250
 let initialHeartbeatLimitSeconds = 0.500
+let darwinFIONREAD = UInt(1_074_030_207)
 let pollIntervalSeconds = Double(pollIntervalUsec) / 1_000_000.0
 let internalSelfTestActive = "CAL02_SUPERVISOR_INTERNAL_SELFTEST_ACTIVE"
 let internalSelfTestToken = "CAL02_SUPERVISOR_INTERNAL_SELFTEST_TOKEN"
+let repoRoot = "/Users/miyawaki/tools/glean-mac"
+let supervisorSourcePath = "\(repoRoot)/Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.swift"
+let staticAuditPath = "\(repoRoot)/Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json"
+let supervisorReviewHashPath = "\(repoRoot)/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256"
+
+struct ProductionAuthorization {
+    let payload: [String: Any]
+    let command: [String: Any]
+    let payloadSHA256: String
+}
 
 struct Target {
     let name: String
@@ -529,6 +540,9 @@ func writeAll(fd: Int32, data: Data) throws {
             if written < 0 {
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "write failed"])
             }
+            if written == 0 {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(EPIPE), userInfo: [NSLocalizedDescriptionKey: "zero-byte pipe write"])
+            }
             sent += written
         }
     }
@@ -571,7 +585,11 @@ func readAvailableLines(fd: Int32, buffer: inout Data) -> [[String: Any]] {
     var messages: [[String: Any]] = []
     var tmp = [UInt8](repeating: 0, count: 8192)
     while true {
-        let n = Darwin.read(fd, &tmp, tmp.count)
+        var available: Int32 = 0
+        if ioctl(fd, darwinFIONREAD, &available) != 0 || available <= 0 {
+            break
+        }
+        let n = Darwin.read(fd, &tmp, min(tmp.count, Int(available)))
         if n > 0 {
             buffer.append(tmp, count: n)
             while let newline = buffer.firstIndex(of: 10) {
@@ -610,6 +628,42 @@ func emitProbeFailure(_ runDir: String, _ message: String, first: [String: Any]?
     return 97
 }
 
+func validateProbeAuthorization(stdinBuffer: inout Data) -> String? {
+    let deadline = monotonicSeconds() + initialHeartbeatLimitSeconds
+    var payload: [String: Any]? = nil
+    while monotonicSeconds() < deadline && payload == nil {
+        for message in readAvailableLines(fd: STDIN_FILENO, buffer: &stdinBuffer) {
+            if stringValue(message, "kind") == "PROBE_AUTH" {
+                payload = message
+                break
+            }
+        }
+        if payload == nil {
+            usleep(25_000)
+        }
+    }
+    guard let payload else {
+        return "probe mode requires inherited private stdin pipe capability"
+    }
+    if stringValue(payload, "probe_kind") != "internal-supervisor-probe" {
+        return "probe authorization kind mismatch"
+    }
+    if intValue(payload, "supervisor_pid") != Int(getppid()) {
+        return "probe authorization parent lineage mismatch"
+    }
+    if let expires = doubleValue(payload, "expires_at_epoch") {
+        if Date().timeIntervalSince1970 > expires {
+            return "probe authorization expired"
+        }
+    } else {
+        return "probe authorization expiry missing"
+    }
+    if stringValue(payload, "supervisor_binary_sha256") != shasum(CommandLine.arguments[0]) {
+        return "probe authorization binary hash mismatch"
+    }
+    return nil
+}
+
 func runProbe(args: [String]) -> Int32 {
     _ = fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL, 0) | O_NONBLOCK)
     var runDir: String?
@@ -631,6 +685,11 @@ func runProbe(args: [String]) -> Int32 {
         index += 1
     }
     guard let runDir else { usage() }
+    var stdinBuffer = Data()
+    if let failure = validateProbeAuthorization(stdinBuffer: &stdinBuffer) {
+        fputs("\(failure)\n", stderr)
+        return 98
+    }
     let targets = parseTargets(targetValues)
     var activationEvents: [[String: Any]] = []
     var sessionEvents: [[String: Any]] = []
@@ -675,13 +734,14 @@ func runProbe(args: [String]) -> Int32 {
     } catch {
         return emitProbeFailure(runDir, "READY reporting failed: \(error)")
     }
-    var stdinBuffer = Data()
     var nextSampleDeadline = monotonicSeconds()
     var lastSampleMonotonic = cleanBaselineSample["monotonic_seconds"] as? Double
     var injectedActivation = false
     var injectedSession = false
     var injectedGap = false
     var childLive = false
+    var childPID: Int? = nil
+    var childPGID: Int? = nil
     var stopRequested = false
     while true {
         RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.001))
@@ -693,6 +753,11 @@ func runProbe(args: [String]) -> Int32 {
             }
             if kind == "CHILD_LIVE" {
                 childLive = true
+                childPID = intValue(message, "pid")
+                childPGID = intValue(message, "pgid")
+                if childPID == nil || childPGID == nil {
+                    sessionEvents.append(["observed_at": wallStamp(), "name": "MalformedChildLive"])
+                }
                 setenv("CAL02_SUPERVISOR_FIXTURE_CHILD_LIVE", "1", 1)
             }
         }
@@ -727,6 +792,11 @@ func runProbe(args: [String]) -> Int32 {
             break
         }
         var item = sample(targets: targets, baseline: baseline, activationEvents: activationEvents, sessionEvents: sessionEvents)
+        item["child_live"] = [
+            "observed": childLive,
+            "pid": childPID as Any? ?? NSNull(),
+            "pgid": childPGID as Any? ?? NSNull()
+        ]
         if let current = item["monotonic_seconds"] as? Double, let previous = lastSampleMonotonic, current - previous > maxSampleGapSeconds {
             var itemViolations = (item["violations"] as? [String]) ?? []
             itemViolations.append("max sample gap exceeded 250 ms")
@@ -734,12 +804,15 @@ func runProbe(args: [String]) -> Int32 {
         }
         lastSampleMonotonic = item["monotonic_seconds"] as? Double
         samples.append(item)
+        var heartbeatSample = item
+        heartbeatSample["window_rows"] = []
+        heartbeatSample["window_rows_omitted_from_pipe"] = true
         let heartbeat: [String: Any] = [
             "kind": "HEARTBEAT",
             "schema_version": schemaVersion,
             "heartbeat_at": wallStamp(),
             "monotonic_seconds": item["monotonic_seconds"] ?? monotonicSeconds(),
-            "sample": item
+            "sample": heartbeatSample
         ]
         do {
             try emitPipeMessage(heartbeat)
@@ -916,6 +989,11 @@ func writeControlPipe(_ pipe: Pipe?, _ object: [String: Any]) {
     }
 }
 
+func writeControlPipeThrowing(_ pipe: Pipe, _ object: [String: Any]) throws {
+    let message = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) + Data("\n".utf8)
+    try writeAll(fd: pipe.fileHandleForWriting.fileDescriptor, data: message)
+}
+
 func terminateProbe(_ probe: Process, violations: inout [String]) {
     if !probe.isRunning {
         return
@@ -1016,10 +1094,89 @@ func terminateProcessGroup(_ spawned: SpawnedTarget, reason: String, violations:
     return TerminationResult(chronology: chronology, childExitCode: childExit, groupRemaining: remaining)
 }
 
+func processInventory(rootPID: pid_t, pgid: pid_t) -> [String: Any] {
+    let proc = Process()
+    let out = Pipe()
+    let err = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/bin/ps")
+    proc.arguments = ["-axo", "pid=,ppid=,pgid=,comm="]
+    proc.standardOutput = out
+    proc.standardError = err
+    do {
+        try proc.run()
+    } catch {
+        return [
+            "status": "failed",
+            "failures": ["process inventory ps launch failed: \(error)"],
+            "root_pid": Int(rootPID),
+            "pgid": Int(pgid),
+            "descendant_pids": []
+        ]
+    }
+    let stdoutData = out.fileHandleForReading.readDataToEndOfFile()
+    let stderrData = err.fileHandleForReading.readDataToEndOfFile()
+    proc.waitUntilExit()
+    let stderrText = String(data: stderrData, encoding: .utf8) ?? ""
+    guard proc.terminationStatus == 0 else {
+        return [
+            "status": "failed",
+            "failures": ["process inventory ps failed: \(stderrText)"],
+            "root_pid": Int(rootPID),
+            "pgid": Int(pgid),
+            "descendant_pids": []
+        ]
+    }
+    let text = String(data: stdoutData, encoding: .utf8) ?? ""
+    var rows: [[String: Any]] = []
+    var childrenByParent: [Int: [Int]] = [:]
+    var failures: [String] = []
+    for line in text.split(separator: "\n") {
+        let parts = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+        if parts.count < 4 { continue }
+        guard let pid = Int(parts[0]), let ppid = Int(parts[1]), let rowPGID = Int(parts[2]) else {
+            failures.append("process inventory malformed ps row: \(line)")
+            continue
+        }
+        let command = String(parts[3])
+        rows.append(["pid": pid, "ppid": ppid, "pgid": rowPGID, "command": command])
+        childrenByParent[ppid, default: []].append(pid)
+    }
+    var descendants = Set<Int>()
+    var queue = [Int(rootPID)]
+    while let next = queue.popLast() {
+        for child in childrenByParent[next] ?? [] where !descendants.contains(child) {
+            descendants.insert(child)
+            queue.append(child)
+        }
+    }
+    let groupRows = rows.filter { ($0["pgid"] as? Int) == Int(pgid) }
+    if rootPID > 0 && !rows.contains(where: { ($0["pid"] as? Int) == Int(rootPID) }) {
+        failures.append("child PID missing from process inventory")
+    }
+    let status = failures.isEmpty ? "passed" : "failed"
+    return [
+        "status": status,
+        "failures": failures,
+        "root_pid": Int(rootPID),
+        "pgid": Int(pgid),
+        "descendant_pids": descendants.sorted(),
+        "group_pids": groupRows.compactMap { $0["pid"] as? Int }.sorted(),
+        "group_rows": groupRows
+    ]
+}
+
 func startProbe(runDir: String, targets: [Target], environment: [String: String]) throws -> (Process, Pipe, Pipe, Pipe, Int32) {
     let stdoutPipe = Pipe()
     let stderrPipe = Pipe()
     let stdinPipe = Pipe()
+    let probePayload: [String: Any] = [
+        "schema_version": schemaVersion,
+        "kind": "PROBE_AUTH",
+        "probe_kind": "internal-supervisor-probe",
+        "supervisor_pid": Int(getpid()),
+        "supervisor_binary_sha256": shasum(CommandLine.arguments[0]),
+        "expires_at_epoch": Date().timeIntervalSince1970 + 30.0
+    ]
     let probe = Process()
     probe.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
     probe.arguments = ["--probe", "--run-dir", runDir] + targets.flatMap { ["--target", "\($0.name):\($0.bundleID):\($0.processNames.joined(separator: ","))"] }
@@ -1031,7 +1188,12 @@ func startProbe(runDir: String, targets: [Target], environment: [String: String]
     probe.standardOutput = stdoutPipe
     probe.standardError = stderrPipe
     probe.standardInput = stdinPipe
-    try probe.run()
+    do {
+        try probe.run()
+    } catch {
+        throw error
+    }
+    try writeControlPipeThrowing(stdinPipe, probePayload)
     let fd = stdoutPipe.fileHandleForReading.fileDescriptor
     _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK)
     return (probe, stdinPipe, stdoutPipe, stderrPipe, fd)
@@ -1084,7 +1246,7 @@ func pythonJSONEscapedString(_ value: String) -> String {
 }
 
 func pythonJSONArray(_ values: [String]) -> String {
-    "[" + values.map(pythonJSONEscapedString).joined(separator: ", ") + "]"
+    "[" + values.map(pythonJSONEscapedString).joined(separator: ",") + "]"
 }
 
 func sha256String(_ value: String) -> String {
@@ -1113,37 +1275,104 @@ func firstLine(_ path: String) -> String {
     return text.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).first.map(String.init) ?? ""
 }
 
-func runAuthorizationGate(targetContext: String) -> (Int32, String, String) {
+func readAllFromFD(_ fd: Int32) -> Data? {
+    var output = Data()
+    var buffer = [UInt8](repeating: 0, count: 8192)
+    while true {
+        let n = Darwin.read(fd, &buffer, buffer.count)
+        if n > 0 {
+            output.append(buffer, count: n)
+            continue
+        }
+        if n == 0 {
+            break
+        }
+        if errno == EINTR {
+            continue
+        }
+        return nil
+    }
+    return output
+}
+
+func readJSONObjectFromFD(_ fd: Int32) -> [String: Any]? {
+    guard let data = readAllFromFD(fd), !data.isEmpty else {
+        return nil
+    }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+}
+
+func processStartIdentity(_ pid: Int32) -> String {
     let proc = Process()
     let stdoutPipe = Pipe()
     let stderrPipe = Pipe()
-    proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-    proc.arguments = [
-        "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py",
-        "--target",
-        targetContext,
-        "--consume-command"
-    ]
-    proc.environment = ProcessInfo.processInfo.environment
+    proc.executableURL = URL(fileURLWithPath: "/bin/ps")
+    proc.arguments = ["-o", "pid=,ppid=,lstart=,command=", "-p", "\(pid)"]
     proc.standardOutput = stdoutPipe
     proc.standardError = stderrPipe
     do {
         try proc.run()
         proc.waitUntilExit()
     } catch {
-        return (98, "", "authorization gate failed to run: \(error)")
+        return ""
     }
-    let out = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    let err = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    return (proc.terminationStatus, out, err)
+    _ = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+    guard proc.terminationStatus == 0 else { return "" }
+    let text = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    return text.split(whereSeparator: { $0 == "\n" || $0 == "\t" || $0 == " " }).joined(separator: " ")
 }
 
-func validateProductionAuthorization(targets: [Target], command: [String]) -> [String] {
+func gitHead() -> String {
+    let proc = Process()
+    let pipe = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    proc.arguments = ["-C", repoRoot, "rev-parse", "HEAD"]
+    proc.standardOutput = pipe
+    do {
+        try proc.run()
+        proc.waitUntilExit()
+    } catch {
+        return ""
+    }
+    let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    return text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func jsonSHA256(_ value: Any) -> String {
+    guard JSONSerialization.isValidJSONObject(value),
+          let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
+          let text = String(data: data, encoding: .utf8) else {
+        return ""
+    }
+    return sha256String(text)
+}
+
+func stringValue(_ dict: [String: Any], _ key: String) -> String {
+    return dict[key] as? String ?? ""
+}
+
+func intValue(_ dict: [String: Any], _ key: String) -> Int? {
+    if let int = dict[key] as? Int { return int }
+    if let number = dict[key] as? NSNumber { return number.intValue }
+    return nil
+}
+
+func doubleValue(_ dict: [String: Any], _ key: String) -> Double? {
+    if let value = dict[key] as? Double { return value }
+    if let number = dict[key] as? NSNumber { return number.doubleValue }
+    return nil
+}
+
+func validateProductionAuthorization(targets: [Target], command: [String], logPath: String, authFD: Int32?) -> (ProductionAuthorization?, [String]) {
     var failures: [String] = []
     let env = ProcessInfo.processInfo.environment
     let fixtureKeys = env.keys.filter {
         $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") ||
         $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST") ||
+        $0.hasPrefix("CAL02_STAGE0_AUTH") ||
+        $0.hasPrefix("CAL02_STAGE0_COMMAND") ||
+        $0.hasPrefix("CAL02_STAGE0_SUPERVISED") ||
+        $0.hasPrefix("CAL02_STAGE0_WRAPPER") ||
         $0.hasPrefix(internalSelfTestActive) ||
         $0.hasPrefix(internalSelfTestToken)
     }.sorted()
@@ -1152,69 +1381,112 @@ func validateProductionAuthorization(targets: [Target], command: [String]) -> [S
     }
     guard targets.count == 1 else {
         failures.append("compiled supervisor authorization requires exactly one target context")
-        return failures
+        return (nil, failures)
     }
-    let targetContext = targets[0].name
-    let requiredEnv = [
-        "CAL02_STAGE0_AUTH_FILE",
-        "CAL02_STAGE0_AUTH_TOKEN",
-        "CAL02_STAGE0_ATTEMPT_ID",
-        "CAL02_SENTINEL_LOG",
-        "CAL02_STAGE0_COMMAND_ID",
-        "CAL02_STAGE0_COMMAND_INDEX",
-        "CAL02_STAGE0_COMMAND_ARGV_SHA256",
-        "CAL02_STAGE0_SUPERVISED_ARGV_SHA256",
-        "CAL02_STAGE0_WRAPPER_PATH",
-        "CAL02_STAGE0_WRAPPER_SHA256",
-        "CAL02_SUPERVISOR_SOURCE"
-    ]
-    for key in requiredEnv where (env[key] ?? "").isEmpty {
-        failures.append("missing compiled supervisor authorization environment: \(key)")
+    guard let authFD else {
+        failures.append("missing inherited Stage 0 authorization FD")
+        return (nil, failures)
     }
+    guard let payload = readJSONObjectFromFD(authFD) else {
+        failures.append("inherited Stage 0 authorization FD did not contain one JSON object")
+        return (nil, failures)
+    }
+    if intValue(payload, "schema_version") != 3 {
+        failures.append("Stage 0 inherited authorization schema mismatch")
+    }
+    if stringValue(payload, "authorization_kind") != "cp02-stage0-inherited-fd-command" {
+        failures.append("Stage 0 inherited authorization kind mismatch")
+    }
+    if let expires = doubleValue(payload, "expires_at_epoch"), Date().timeIntervalSince1970 > expires {
+        failures.append("Stage 0 inherited authorization expired")
+    } else if doubleValue(payload, "expires_at_epoch") == nil {
+        failures.append("Stage 0 inherited authorization missing expiry")
+    }
+    let commandPayload = payload["command"] as? [String: Any] ?? [:]
+    let target = targets[0]
+    if stringValue(commandPayload, "target") != target.name {
+        failures.append("Stage 0 inherited authorization target mismatch")
+    }
+    if stringValue(payload, "sentinel_log") != logPath {
+        failures.append("Stage 0 inherited authorization log path mismatch")
+    }
+    let attemptDir = stringValue(payload, "attempt_dir")
+    if attemptDir.isEmpty || !logPath.hasPrefix(attemptDir + "/") {
+        failures.append("Stage 0 inherited authorization log path is outside attempt directory")
+    }
+    let expectedSupervisedHash = stringValue(commandPayload, "supervised_argv_sha256")
     let actualSupervisedHash = sha256String(pythonJSONArray(command))
-    if actualSupervisedHash.isEmpty {
-        failures.append("compiled supervisor could not hash supervised argv")
-    } else if let expected = env["CAL02_STAGE0_SUPERVISED_ARGV_SHA256"], !expected.isEmpty, expected != actualSupervisedHash {
+    if actualSupervisedHash.isEmpty || expectedSupervisedHash != actualSupervisedHash {
         failures.append("compiled supervisor supervised argv hash mismatch")
     }
-    if let wrapperPath = env["CAL02_STAGE0_WRAPPER_PATH"], !wrapperPath.isEmpty {
-        let wrapperHash = shasum(wrapperPath)
-        if wrapperHash.isEmpty {
-            failures.append("compiled supervisor could not hash authorized wrapper path")
-        } else if env["CAL02_STAGE0_WRAPPER_SHA256"] != wrapperHash {
-            failures.append("compiled supervisor wrapper hash mismatch")
-        }
+    let supervisedArgv = commandPayload["supervised_argv"] as? [String] ?? []
+    if supervisedArgv != command {
+        failures.append("compiled supervisor supervised argv payload mismatch")
     }
-    let reviewHashPath = "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256"
-    let reviewedBinaryHash = firstLine(reviewHashPath)
+    let dag = payload["command_dag"] as? [[String: Any]] ?? []
+    if dag.isEmpty {
+        failures.append("Stage 0 inherited authorization missing command DAG")
+    } else if jsonSHA256(dag) != stringValue(payload, "command_dag_sha256") {
+        failures.append("Stage 0 inherited authorization DAG hash mismatch")
+    }
+    let currentPayloadHash = jsonSHA256(payload.filter { $0.key != "payload_sha256" })
+    if currentPayloadHash != stringValue(payload, "payload_sha256") {
+        failures.append("Stage 0 inherited authorization payload hash mismatch")
+    }
+    if stringValue(payload, "git_head") != gitHead() {
+        failures.append("Stage 0 inherited authorization git head mismatch")
+    }
+    if stringValue(payload, "stage0_driver_path") != "\(repoRoot)/Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py" {
+        failures.append("Stage 0 inherited authorization driver path mismatch")
+    }
+    if stringValue(payload, "stage0_driver_sha256") != shasum(stringValue(payload, "stage0_driver_path")) {
+        failures.append("Stage 0 inherited authorization driver hash mismatch")
+    }
+    let driverPID = intValue(payload, "stage0_driver_pid") ?? -1
+    if driverPID != Int(getppid()) {
+        failures.append("compiled supervisor parent PID is not the authorized live Stage 0 driver")
+    }
+    let driverIdentity = processStartIdentity(Int32(driverPID))
+    if driverIdentity.isEmpty || driverIdentity != stringValue(payload, "stage0_driver_start_identity") {
+        failures.append("Stage 0 inherited authorization driver start identity mismatch")
+    }
+    if stringValue(payload, "static_audit_path") != staticAuditPath {
+        failures.append("Stage 0 inherited authorization static audit path mismatch")
+    } else if stringValue(payload, "static_audit_sha256") != shasum(staticAuditPath) {
+        failures.append("Stage 0 inherited authorization static audit hash mismatch")
+    }
+    if stringValue(payload, "supervisor_source_path") != supervisorSourcePath {
+        failures.append("compiled supervisor source path mismatch")
+    } else if stringValue(payload, "supervisor_source_sha256") != shasum(supervisorSourcePath) {
+        failures.append("compiled supervisor source hash mismatch")
+    }
+    let reviewedBinaryHash = firstLine(supervisorReviewHashPath)
     let currentBinaryHash = shasum(CommandLine.arguments[0])
     if reviewedBinaryHash.isEmpty {
         failures.append("compiled supervisor reviewed binary hash file missing or empty")
-    } else if currentBinaryHash != reviewedBinaryHash {
+    } else if currentBinaryHash != reviewedBinaryHash || currentBinaryHash != stringValue(payload, "supervisor_binary_sha256") {
         failures.append("compiled supervisor binary hash does not match reviewed static artifact")
     }
-    if let sourcePath = env["CAL02_SUPERVISOR_SOURCE"], !sourcePath.isEmpty, shasum(sourcePath).isEmpty {
-        failures.append("compiled supervisor source hash unavailable")
+    let minProof = payload["minimum_per_command_proof"] as? [String: Any] ?? [:]
+    if stringValue(minProof, "command_id") != stringValue(commandPayload, "id") ||
+        intValue(minProof, "command_index") != intValue(commandPayload, "index") ||
+        stringValue(minProof, "target") != target.name ||
+        stringValue(minProof, "supervised_argv_sha256") != expectedSupervisedHash {
+        failures.append("Stage 0 inherited authorization minimum per-command proof mismatch")
     }
     if failures.isEmpty {
-        let gate = runAuthorizationGate(targetContext: targetContext)
-        if gate.0 != 0 {
-            failures.append("compiled supervisor authorization failed through static gate")
-            if !gate.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                failures.append(gate.1.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-            if !gate.2.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                failures.append(gate.2.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-        }
+        return (ProductionAuthorization(payload: payload, command: commandPayload, payloadSHA256: stringValue(payload, "payload_sha256")), [])
     }
-    return failures
+    return (nil, failures)
 }
 
-func supervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:], requiresAuthorization: Bool = true) -> [String: Any] {
+func supervise(logPath: String, targets: [Target], command: [String], timeout: Double, reportDir: String?, probeEnvironment: [String: String] = [:], requiresAuthorization: Bool = true, authFD: Int32? = nil) -> [String: Any] {
     let runID = "\(Int(Date().timeIntervalSince1970 * 1000))-\(getpid())"
+    var productionAuthorization: ProductionAuthorization? = nil
     if requiresAuthorization {
-        let authFailures = validateProductionAuthorization(targets: targets, command: command)
+        let authResult = validateProductionAuthorization(targets: targets, command: command, logPath: logPath, authFD: authFD)
+        productionAuthorization = authResult.0
+        let authFailures = authResult.1
         if !authFailures.isEmpty {
             return [
                 "schema_version": schemaVersion,
@@ -1259,14 +1531,10 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         if ready != nil && readyObservedAt == nil {
             readyObservedAt = monotonicSeconds()
         }
-        if ready != nil && lastHeartbeat != nil {
+        if ready != nil {
             break
         }
-        if let readyObservedAt, lastHeartbeat == nil, monotonicSeconds() - readyObservedAt > initialHeartbeatLimitSeconds {
-            violations.append("missing initial heartbeat after READY")
-            terminateProbe(probe, violations: &violations)
-            break
-        }
+        _ = readyObservedAt
         if !probe.isRunning && ready == nil {
             violations.append("probe exited before READY")
             break
@@ -1275,8 +1543,6 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     }
     if ready == nil {
         violations.append("probe READY timeout")
-    } else if lastHeartbeat == nil {
-        violations.append("missing initial heartbeat")
     }
 
     var capturedStdout = ""
@@ -1287,6 +1553,12 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     var timeoutTriggered = false
     var terminationChronology: [[String: Any]] = []
     var targetProcessGroupRemaining: Bool? = nil
+    var childLiveEvidence: [String: Any] = [:]
+    var childProcessInventory: [String: Any] = [:]
+    var finalGroupAbsence: [String: Any] = [:]
+    var firstViolationMonotonic: Double? = nil
+    var violationToGroupAbsenceSeconds: Double? = nil
+    var childLiveMonotonic: Double? = nil
     var measuredGrace = 0.0
     let targetStartedAt = wallStamp()
     if violations.isEmpty {
@@ -1294,20 +1566,55 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
             let spawned = try spawnTarget(command)
             targetPID = spawned.pid
             targetPGID = spawned.pgid
-            writeControlPipe(probeStdin, ["kind": "CHILD_LIVE", "pid": Int(spawned.pid), "pgid": Int(spawned.pgid), "observed_at": wallStamp()])
+            childProcessInventory = processInventory(rootPID: spawned.pid, pgid: spawned.pgid)
+            if childProcessInventory["status"] as? String != "passed" {
+                violations.append(contentsOf: (childProcessInventory["failures"] as? [String]) ?? ["child process inventory failed"])
+            }
+            childLiveEvidence = [
+                "kind": "CHILD_LIVE",
+                "pid": Int(spawned.pid),
+                "pgid": Int(spawned.pgid),
+                "descendant_pids": childProcessInventory["descendant_pids"] ?? [],
+                "process_inventory_status": childProcessInventory["status"] ?? "failed",
+                "observed_at": wallStamp()
+            ]
+            writeControlPipe(probeStdin, childLiveEvidence)
+            childLiveMonotonic = monotonicSeconds()
             let deadline = monotonicSeconds() + timeout
             while true {
                 collectProbeMessages(fd: probeStdoutFD, buffer: &probeBuffer, samples: &samples, violations: &violations, lastHeartbeat: &lastHeartbeat, ready: &ready, probeFinal: &probeFinal)
                 capturedStdout += drain(spawned.stdoutFD)
                 capturedStderr += drain(spawned.stderrFD)
                 if !violations.isEmpty {
+                    firstViolationMonotonic = firstViolationMonotonic ?? monotonicSeconds()
                     violations.append("fail-fast supervisor violation during target lifetime")
                     let termination = terminateProcessGroup(spawned, reason: "sampled supervisor violation", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
                     targetProcessGroupRemaining = termination.groupRemaining
+                    if let firstViolationMonotonic,
+                       let groupEmpty = termination.chronology.first(where: { ($0["group_has_members"] as? Bool) == false })?["monotonic_seconds"] as? Double {
+                        violationToGroupAbsenceSeconds = groupEmpty - firstViolationMonotonic
+                        if violationToGroupAbsenceSeconds! > 3.0 {
+                            violations.append("violation-to-full-group-absence exceeded 3 seconds")
+                        }
+                    }
                     if commandExit == nil {
                         commandExit = termination.childExitCode
                     }
+                    break
+                }
+                if lastHeartbeat == nil, let childLiveMonotonic, monotonicSeconds() - childLiveMonotonic > initialHeartbeatLimitSeconds {
+                    firstViolationMonotonic = firstViolationMonotonic ?? monotonicSeconds()
+                    violations.append("missing initial heartbeat")
+                    terminateProbe(probe, violations: &violations)
+                    let termination = terminateProcessGroup(spawned, reason: "missing initial heartbeat", violations: &violations)
+                    terminationChronology.append(contentsOf: termination.chronology)
+                    targetProcessGroupRemaining = termination.groupRemaining
+                    if let firstViolationMonotonic,
+                       let groupEmpty = termination.chronology.first(where: { ($0["group_has_members"] as? Bool) == false })?["monotonic_seconds"] as? Double {
+                        violationToGroupAbsenceSeconds = groupEmpty - firstViolationMonotonic
+                    }
+                    commandExit = termination.childExitCode
                     break
                 }
                 let waited = waitForPID(spawned.pid, noHang: true)
@@ -1317,19 +1624,32 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
                 }
                 if monotonicSeconds() > deadline {
                     timeoutTriggered = true
+                    firstViolationMonotonic = firstViolationMonotonic ?? monotonicSeconds()
                     violations.append("target command timeout")
                     let termination = terminateProcessGroup(spawned, reason: "target command timeout", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
                     targetProcessGroupRemaining = termination.groupRemaining
+                    if let firstViolationMonotonic,
+                       let groupEmpty = termination.chronology.first(where: { ($0["group_has_members"] as? Bool) == false })?["monotonic_seconds"] as? Double {
+                        violationToGroupAbsenceSeconds = groupEmpty - firstViolationMonotonic
+                    }
                     commandExit = termination.childExitCode
                     break
                 }
                 if let heartbeat = lastHeartbeat, monotonicSeconds() - heartbeat > heartbeatLimitSeconds {
+                    firstViolationMonotonic = firstViolationMonotonic ?? monotonicSeconds()
                     violations.append("probe heartbeat stall exceeded 500 ms")
                     terminateProbe(probe, violations: &violations)
                     let termination = terminateProcessGroup(spawned, reason: "probe heartbeat stall", violations: &violations)
                     terminationChronology.append(contentsOf: termination.chronology)
                     targetProcessGroupRemaining = termination.groupRemaining
+                    if let firstViolationMonotonic,
+                       let groupEmpty = termination.chronology.first(where: { ($0["group_has_members"] as? Bool) == false })?["monotonic_seconds"] as? Double {
+                        violationToGroupAbsenceSeconds = groupEmpty - firstViolationMonotonic
+                        if violationToGroupAbsenceSeconds! > 3.0 {
+                            violations.append("violation-to-full-group-absence exceeded 3 seconds")
+                        }
+                    }
                     commandExit = termination.childExitCode
                     break
                 }
@@ -1352,6 +1672,11 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
             capturedStderr += drain(spawned.stderrFD)
             close(spawned.stdoutFD)
             close(spawned.stderrFD)
+            finalGroupAbsence = [
+                "pgid": Int(spawned.pgid),
+                "group_has_members": processGroupHasMembers(spawned.pgid),
+                "observed_at": wallStamp()
+            ]
             if commandExit != 0 {
                 violations.append("command exited \(commandExit ?? -9999)")
             }
@@ -1397,19 +1722,21 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
     let baseline = ready?["baseline"] as? [String: Any]
     let activationTimeline = (samples.last?["activation_events"] as? [[String: Any]]) ?? []
     let targetActivationTimeline = targetActivationEvents(activationTimeline, targets: targets)
-    let supervisorSourcePath = ProcessInfo.processInfo.environment["CAL02_SUPERVISOR_SOURCE"] ?? ""
+    let authorizedCommand = productionAuthorization?.command ?? [:]
+    let authorizedPayload = productionAuthorization?.payload ?? [:]
+    let supervisorSourcePath = stringValue(authorizedPayload, "supervisor_source_path")
     let supervisorBinaryPath = CommandLine.arguments[0]
-    let runtimeEnv = ProcessInfo.processInfo.environment
-    let parsedStage0CommandIndex = Int(runtimeEnv["CAL02_STAGE0_COMMAND_INDEX"] ?? "")
-    let stage0CommandIndexValue: Any = parsedStage0CommandIndex.map { $0 as Any } ?? NSNull()
+    let stage0AttemptID = stringValue(authorizedPayload, "attempt_id")
+    let stage0CommandID = stringValue(authorizedCommand, "id")
+    let stage0CommandIndexValue: Any = intValue(authorizedCommand, "index").map { $0 as Any } ?? NSNull()
     let targetProcessGroupRemainingValue: Any = targetProcessGroupRemaining.map { $0 as Any } ?? NSNull()
     let outcome = uniqueViolations.isEmpty ? "passed" : "failed"
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "supervisor": supervisorName,
         "run_id": runID,
-        "stage0_attempt_id": runtimeEnv["CAL02_STAGE0_ATTEMPT_ID"] ?? "",
-        "stage0_command_id": runtimeEnv["CAL02_STAGE0_COMMAND_ID"] ?? "",
+        "stage0_attempt_id": stage0AttemptID,
+        "stage0_command_id": stage0CommandID,
         "stage0_command_index": stage0CommandIndexValue,
         "started_at": targetStartedAt,
         "finished_at": wallStamp(),
@@ -1417,16 +1744,23 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         "targets": targets.map(dictTarget),
         "target_pid": Int(targetPID),
         "target_pgid": Int(targetPGID),
+        "child_live": childLiveEvidence,
+        "child_process_inventory": childProcessInventory,
         "supervisor_source_path": supervisorSourcePath,
         "supervisor_source_sha256": supervisorSourcePath.isEmpty ? "" : shasum(supervisorSourcePath),
         "supervisor_binary_path": supervisorBinaryPath,
         "supervisor_binary_sha256": shasum(supervisorBinaryPath),
         "authorization": [
-            "stage0_auth_file_sha256": runtimeEnv["CAL02_STAGE0_AUTH_FILE"].map { shasum($0) } ?? "",
-            "stage0_command_argv_sha256": runtimeEnv["CAL02_STAGE0_COMMAND_ARGV_SHA256"] ?? "",
-            "stage0_supervised_argv_sha256": runtimeEnv["CAL02_STAGE0_SUPERVISED_ARGV_SHA256"] ?? "",
-            "stage0_wrapper_path": runtimeEnv["CAL02_STAGE0_WRAPPER_PATH"] ?? "",
-            "stage0_wrapper_sha256": runtimeEnv["CAL02_STAGE0_WRAPPER_SHA256"] ?? ""
+            "authority_channel": productionAuthorization == nil ? "self-test-no-production-authority" : "inherited-fd-json-pipe",
+            "mutable_file_is_authority": false,
+            "secret_material_recorded": false,
+            "capability_payload_sha256": productionAuthorization?.payloadSHA256 ?? "",
+            "static_audit_sha256": stringValue(authorizedPayload, "static_audit_sha256"),
+            "command_dag_sha256": stringValue(authorizedPayload, "command_dag_sha256"),
+            "stage0_command_argv_sha256": stringValue(authorizedCommand, "argv_sha256"),
+            "stage0_supervised_argv_sha256": stringValue(authorizedCommand, "supervised_argv_sha256"),
+            "wrapper_path": NSNull(),
+            "wrapper_sha256": NSNull()
         ],
         "target_environment_policy": [
             "mode": "scrubbed_allowlist",
@@ -1457,6 +1791,10 @@ func supervise(logPath: String, targets: [Target], command: [String], timeout: D
         ],
         "termination_chronology": terminationChronology,
         "target_process_group_remaining": targetProcessGroupRemainingValue,
+        "final_group_absence": finalGroupAbsence,
+        "first_violation_monotonic_seconds": firstViolationMonotonic == nil ? NSNull() : firstViolationMonotonic!,
+        "violation_to_full_group_absence_seconds": violationToGroupAbsenceSeconds == nil ? NSNull() : violationToGroupAbsenceSeconds!,
+        "max_violation_to_full_group_absence_seconds": 3.0,
         "timeout_triggered": timeoutTriggered,
         "command_exit_code": commandExit == nil ? NSNull() : Int(commandExit!),
         "probe_final_received": probeFinal != nil,
@@ -1713,6 +2051,10 @@ func main() -> Int32 {
     let testOnlyKeys = ProcessInfo.processInfo.environment.keys.filter {
         $0.hasPrefix("CAL02_SUPERVISOR_FIXTURE") ||
         $0.hasPrefix("CAL02_SUPERVISOR_SELFTEST") ||
+        $0.hasPrefix("CAL02_STAGE0_AUTH") ||
+        $0.hasPrefix("CAL02_STAGE0_COMMAND") ||
+        $0.hasPrefix("CAL02_STAGE0_SUPERVISED") ||
+        $0.hasPrefix("CAL02_STAGE0_WRAPPER") ||
         $0.hasPrefix(internalSelfTestActive) ||
         $0.hasPrefix(internalSelfTestToken)
     }.sorted()
@@ -1732,9 +2074,14 @@ func main() -> Int32 {
     var targetValues: [String] = []
     var timeout = 3600.0
     var command: [String] = []
+    var authFD: Int32? = nil
     var index = 0
     while index < args.count {
         switch args[index] {
+        case "--auth-fd":
+            index += 1
+            if index >= args.count || Int32(args[index]) == nil { usage() }
+            authFD = Int32(args[index])
         case "--log":
             index += 1
             if index >= args.count { usage() }
@@ -1759,7 +2106,7 @@ func main() -> Int32 {
     guard let logPath, !targetValues.isEmpty, !command.isEmpty else {
         usage()
     }
-    let report = supervise(logPath: logPath, targets: parseTargets(targetValues), command: command, timeout: timeout, reportDir: nil)
+    let report = supervise(logPath: logPath, targets: parseTargets(targetValues), command: command, timeout: timeout, reportDir: nil, authFD: authFD)
     if let capturedOutput = report["stdout"] as? String, !capturedOutput.isEmpty {
         FileHandle.standardOutput.write(Data(capturedOutput.utf8))
     }

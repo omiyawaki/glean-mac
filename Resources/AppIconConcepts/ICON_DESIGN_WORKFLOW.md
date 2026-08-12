@@ -803,3 +803,56 @@ Every future icon-design session must:
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-12 — Fourth Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Immutable commit
+  `495c8af4534ce28199366ca50068a697db821105`, its target-free
+  `AUDIT_READY` handoff, and two independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `495c8af` is preserved as
+  the fourth reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The review found one remaining authorization/evidence design
+  gap: nested toolchain target execution, file/env/importer authority, direct
+  compiled-supervisor and probe bypasses, insufficient exact attempt evidence,
+  incomplete relevant process identity and termination evidence, incomplete SVG
+  exactness, and missing frozen `ArchivalPacket.icon` prelaunch binding had to
+  be repaired as one target-free design.
+- **Next action:** Repair strictly target-free, launch zero target tools, and
+  return a new `AUDIT_READY` checkpoint for independent review.
+
+### 2026-08-12 — Fourth Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Flattened Stage 0 target DAG, pure
+  `verify_toolchain.py` validator, inherited-FD per-command capability path,
+  compiled Swift supervisor `--auth-fd` consumer, private probe pipe
+  authorization, exact sentinel evidence validator, SVG semantic negative
+  fixtures, frozen `ArchivalPacket.icon` manifest, static audit, and
+  target-free process inventory.
+- **Decision:** Record `AUDIT_READY` for parent independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The only production target route is now
+  `verify_cp02_stage0.py -> focus_supervisor --auth-fd <fd> -> target`;
+  mutable files, copied environment values, direct wrappers, direct binary
+  invocation, direct probe mode, standalone toolchain verification, and forged
+  importer/process-text paths fail before target spawn. Toolchain target
+  probes are first-class supervised DAG rows and are not re-launched by the
+  toolchain validator.
+- **Evidence:** Native supervisor self-test passed target-free with binary
+  SHA-256
+  `4914b9a9cbe3487aeb634bab1880be9091cec464d81e3e2a093b0ab2c1dd74bf`.
+  Static audit passed; the final SHA-256 is bound in
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
+  and the terminal handoff payload to avoid a circular STATUS/audit hash.
+  Negative-gate report passed with SHA-256
+  `cf3767dda2224edf11866a7cbfd610bcf16c30c359c7372a098b465e889420d2`.
+- **Retained traits:** `493c3f0`, `d32fc00`, `f9008ab`, and `495c8af`
+  remain preserved as rejected static checkpoints. No Blender, Inkscape,
+  `ictool`, or Icon Composer process was launched in this repair turn, and
+  protected shipping icon/application/palette/packaging/apple-app-tools paths
+  remain untouched.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.

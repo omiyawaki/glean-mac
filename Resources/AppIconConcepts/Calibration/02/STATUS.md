@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T01:17:42Z
+Updated: 2026-08-12T02:19:38Z
 
 ## Lane
 
-- Dispatch: `td1:ddfb10f94bd62642570d1e15df51fc500177ec9b4c8b2307561602823295eaa2`
-- Contract SHA-256: `092b26c5bf72400f60edf149385e212161be8db4e7dd60127d55d1760ed4b0a2`
+- Dispatch: `td1:1978bc252c3448477d7da266b8e2ecf66fef9f13cc6d61798bb05605fb3a8c60`
+- Contract SHA-256: `1d3f7c8781b558acc6e5fe093563df98153dd154e0ce791a01c551d91d6058fd`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -22,8 +22,8 @@ Updated: 2026-08-12T01:17:42Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed third rejected static checkpoint repair at
-  `2026-08-12T01:17:42Z`
+- Active work interval: completed and committed fourth rejected static
+  checkpoint repair at `2026-08-12T02:14:47Z`
 - Active substep: waiting for parent independent read-only review of the fresh
   target-free static PASS. Do not launch Blender, Inkscape, `ictool`, or Icon
   Composer until the parent explicitly acknowledges an independent PASS and
@@ -325,6 +325,50 @@ Updated: 2026-08-12T01:17:42Z
   `1a011792b37c5fe879b9bae93424aa1c746f2e28633585b9a374ff3a4585c203`.
   The PASS binds 19 operative script hashes, the compiled supervisor hash,
   the raw self-test evidence hash, and the negative-gate evidence hash.
+- Parent independently reviewed immutable commit
+  `495c8af4534ce28199366ca50068a697db821105`; two read-only reviewers
+  returned `REVIEW_NEEDS_FIX`. Preserve `495c8af` and all prior rejected
+  checkpoints as immutable history. `CAL02-A1` and its focused-remediation
+  budget remain unconsumed.
+- Fourth-review target-free repair completed at `2026-08-12T02:08:42Z`. No
+  Blender, Inkscape, `ictool`, or Icon Composer process was launched, and no
+  `CAL02-A1` attempt directory was created by this repair turn.
+- Toolchain execution is now flattened. `verify_cp02_stage0.py` owns the exact
+  target DAG, including Blender/Inkscape/`ictool` version/help rows;
+  `verify_toolchain.py` is a pure validator of already collected supervised
+  target outputs plus non-target plist/signature/cask/hash evidence.
+- Target authority is no longer a mutable JSON file, environment token, or
+  importer-mintable path. The sole production route is
+  `verify_cp02_stage0.py -> focus_supervisor --auth-fd <fd> -> target`, with a
+  one-shot per-command inherited-FD JSON capability consumed by the compiled
+  supervisor before spawn. Direct wrappers are disabled tripwires.
+- The probe fixture channel is closed to production. Direct `--probe` requires
+  a private stdin-pipe `PROBE_AUTH` message from the supervisor, and ordinary
+  production supervision rejects all fixture and old `CAL02_STAGE0_AUTH*` /
+  `CAL02_STAGE0_COMMAND*` variables before spawn.
+- Native supervisor self-test passed target-free with binary SHA-256
+  `4914b9a9cbe3487aeb634bab1880be9091cec464d81e3e2a093b0ab2c1dd74bf`.
+  Raw self-test JSON SHA-256:
+  `86e9e36548fc5d006e040f2e268ff9a3e86898aa97adf485150d773f1ad1e9db`.
+  Negative gate JSON SHA-256:
+  `cf3767dda2224edf11866a7cbfd610bcf16c30c359c7372a098b465e889420d2`.
+- Static pre-attempt audit regenerated and passed with zero failures. The
+  final static-audit SHA-256 is bound in
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
+  and in the terminal handoff payload to avoid a circular STATUS/audit hash.
+  The PASS binds the inherited-FD authorization graph, the pure toolchain
+  validator, exact SVG semantic checks, the frozen
+  `ArchivalPacket.icon` manifest, current operative script hashes, compiled
+  supervisor hash, raw self-test evidence, and negative-gate evidence.
+- Frozen proof manifest added at
+  `Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json`.
+  Future Stage 0 must fail before any `ictool` launch if the
+  `Resources/AppIconConcepts/ArchivalPacket.icon` package bytes, inventory, or
+  expected hashes differ.
+- Target-free process inventory proof is preserved at
+  `.build/app-icon-calibration/02/logs/target-free-process-inventory.json`
+  with status `passed`; no matching Blender, Inkscape, `ictool`, or Icon
+  Composer target process rows were present after verification.
 
 ## Storage Disposition
 
@@ -345,6 +389,7 @@ Updated: 2026-08-12T01:17:42Z
 
 ## Next Action
 
-Commit and push the coherent target-free repair checkpoint, then stop at a
-fresh `AUDIT_READY` for parent independent read-only review. Do not launch
-Blender, Inkscape, `ictool`, or Icon Composer.
+Parent independent read-only review of the pushed fourth-review target-free
+`AUDIT_READY` checkpoint. Do not launch Blender, Inkscape, `ictool`, or Icon
+Composer until the parent acknowledges an independent PASS and explicitly
+authorizes `CAL02-A1`.

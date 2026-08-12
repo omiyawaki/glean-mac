@@ -19,6 +19,11 @@ SUPERVISOR_SELF_TEST = ROOT / ".build/app-icon-calibration/02/logs/focus-supervi
 SUPERVISOR_COMPILE_TRANSCRIPT = ROOT / ".build/app-icon-calibration/02/logs/focus-supervisor-compile.txt"
 SUPERVISOR_REVIEW_HASH = CAL / "review/focus-supervisor.sha256"
 STATIC_GATE_NEGATIVE = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negative.json"
+REPAIR_MANIFEST = CAL / "review/static-repair-manifest.json"
+STATUS_MD = CAL / "STATUS.md"
+WORKFLOW_LOG = ROOT / "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"
+FROZEN_PROOF_MANIFEST = CAL / "review/frozen-proof-manifest.json"
+PROCESS_INVENTORY = ROOT / ".build/app-icon-calibration/02/logs/target-free-process-inventory.json"
 
 
 def utc_now() -> str:
@@ -110,7 +115,9 @@ def main() -> int:
     require('"CHILD_LIVE"' in supervisor, "Swift supervisor lacks child-live pipe handshake before post-spawn fixtures", failures)
     require("production supervise rejects fixture variables" in supervisor, "Swift supervisor production main does not reject fixture variables", failures)
     require("fixtureAllowed()" in supervisor and "CAL02_SUPERVISOR_INTERNAL_SELFTEST_TOKEN" in supervisor, "Swift supervisor fixture channel is not restricted to internal self-test mode", failures)
-    require("validateProductionAuthorization" in supervisor and "check_static_gate.py" in supervisor and "--consume-command" in supervisor, "compiled Swift supervisor does not independently validate and consume Stage 0 authorization before spawn", failures)
+    require("validateProductionAuthorization" in supervisor and "readJSONObjectFromFD" in supervisor and "--auth-fd" in supervisor, "compiled Swift supervisor does not independently consume inherited-FD Stage 0 authorization before spawn", failures)
+    require("check_static_gate.py" not in supervisor and "--consume-command" not in supervisor and "CAL02_STAGE0_AUTH_FILE" not in supervisor, "compiled Swift supervisor still trusts old file/env static-gate authorization", failures)
+    require("probe mode requires inherited private stdin pipe capability" in supervisor and "PROBE_AUTH" in supervisor, "Swift probe mode is not protected by the private pipe capability", failures)
     require("scrubbedTargetEnvironment" in supervisor and "excluded_prefixes" in supervisor, "Swift supervisor does not scrub authorization/fixture variables from target environment", failures)
     require("pythonJSONArray(command)" in supervisor and "compiled supervisor supervised argv hash mismatch" in supervisor, "Swift supervisor does not hash-check exact supervised argv before spawn", failures)
     require("compiled supervisor binary hash does not match reviewed static artifact" in supervisor, "Swift supervisor does not compare its own binary to the reviewed static artifact", failures)
@@ -165,19 +172,15 @@ def main() -> int:
     require("fputs(stdout, stdout)" not in supervisor, "Swift supervisor still has stdout shadowing compile error", failures)
     require("PROC_PIDPATHINFO_MAXSIZE" not in supervisor, "Swift supervisor uses unavailable proc_pidpath macro", failures)
     require("WIFEXITED" not in supervisor and "WEXITSTATUS" not in supervisor and "WIFSIGNALED" not in supervisor and "WTERMSIG" not in supervisor, "Swift supervisor uses unavailable wait-status macros", failures)
-    require("CAL02_SENTINEL_LOG" in files["run_blender_background.sh"], "Blender wrapper lacks run-specific sentinel log override", failures)
-    require("CAL02_SENTINEL_LOG" in files["run_inkscape_cli.sh"], "Inkscape wrapper lacks run-specific sentinel log override", failures)
-    require("CAL02_SENTINEL_LOG" in files["run_ictool_headless.sh"], "ictool wrapper lacks run-specific sentinel log override", failures)
-    require("run_focus_supervisor.sh" in files["run_blender_background.sh"], "Blender wrapper does not route through native supervisor", failures)
-    require("run_focus_supervisor.sh" in files["run_inkscape_cli.sh"], "Inkscape wrapper does not route through native supervisor", failures)
-    require("run_focus_supervisor.sh" in files["run_ictool_headless.sh"], "ictool wrapper does not route through native supervisor", failures)
+    require("direct Blender wrapper disabled" in files["run_blender_background.sh"], "Blender wrapper is still target-capable", failures)
+    require("direct Inkscape wrapper disabled" in files["run_inkscape_cli.sh"], "Inkscape wrapper is still target-capable", failures)
+    require("direct ictool wrapper disabled" in files["run_ictool_headless.sh"], "ictool wrapper is still target-capable", failures)
     require("swiftc" not in files["run_focus_supervisor.sh"], "runtime supervisor wrapper still compiles the reviewed binary", failures)
     require("review/focus-supervisor.sha256" in files["run_focus_supervisor.sh"], "runtime supervisor wrapper does not require committed reviewed binary hash", failures)
-    require("check_static_gate.py" in files["run_focus_supervisor.sh"], "runtime supervisor shell wrapper does not require Stage 0 authorization before exec", failures)
+    require("--auth-fd" in files["run_focus_supervisor.sh"] and "requires inherited --auth-fd capability" in files["run_focus_supervisor.sh"], "runtime supervisor shell wrapper does not require inherited capability before exec", failures)
     require("/usr/bin/swiftc" in files["compile_focus_supervisor_preflight.sh"], "compile preflight does not compile the Swift supervisor", failures)
     require("CAL02_TARGET_ENTRYPOINT" not in joined, "forgeable CAL02_TARGET_ENTRYPOINT authorization remains in operative scripts", failures)
-    require("create_stage0_authorization" in files["verify_cp02_stage0.py"], "Stage 0 driver does not mint per-run authorization", failures)
-    require("create_stage0_driver_launch_binding" in files["verify_cp02_stage0.py"], "Stage 0 driver does not create a non-mintable launch binding before authorization", failures)
+    require("create_command_capability_fd" in files["verify_cp02_stage0.py"], "Stage 0 driver does not issue per-command inherited-FD capabilities", failures)
     require("stage0_command_dag" in files["verify_cp02_stage0.py"], "Stage 0 driver lacks executable fresh-artifact command DAG", failures)
     require("create_fresh_attempt_paths" in files["verify_cp02_stage0.py"] and "os.O_CREAT | os.O_EXCL | os.O_WRONLY" in files["verify_cp02_stage0.py"], "Stage 0 driver does not allocate fresh O_EXCL attempt/log paths", failures)
     require("EXCLUDED_PREFLIGHT_ARTIFACTS" in files["verify_cp02_stage0.py"], "Stage 0 driver does not reject excluded preflight artifacts", failures)
@@ -192,23 +195,22 @@ def main() -> int:
     ):
         require(required_id in files["verify_cp02_stage0.py"], f"Stage 0 DAG missing required command id {required_id}", failures)
     require("ictool_render_{rendition}" in files["verify_cp02_stage0.py"] and "TintedDark" in files["verify_cp02_stage0.py"], "Stage 0 DAG missing required ictool rendition command family", failures)
-    require("CAL02_STAGE0_AUTH_FILE" in files["verify_cp02_stage0.py"] and "CAL02_STAGE0_AUTH_TOKEN" in files["verify_cp02_stage0.py"], "Stage 0 driver does not pass per-run authorization to children", failures)
-    require("attempt_dir" in files["stage0_authorization.py"] and "sentinel_log" in files["stage0_authorization.py"], "Stage 0 authorization does not bind attempt directory and sentinel log", failures)
+    require("CAL02_STAGE0_AUTH_FILE" not in files["verify_cp02_stage0.py"] and "CAL02_STAGE0_AUTH_TOKEN" not in files["verify_cp02_stage0.py"], "Stage 0 driver still passes forgeable file/env authorization", failures)
+    require("attempt_dir" in files["stage0_authorization.py"] and "sentinel_log" in files["stage0_authorization.py"], "Stage 0 capability does not bind attempt directory and sentinel log", failures)
     require("_process_is_live_stage0_driver" in files["stage0_authorization.py"], "Stage 0 authorization minting is not restricted to the live driver", failures)
-    require("driver_launch_binding_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind the launch binding hash", failures)
     require("stage0_driver_start_identity" in files["stage0_authorization.py"], "Stage 0 authorization does not bind driver process start identity", failures)
     require("command_dag_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind command DAG hash", failures)
-    require("Stage 0 command id already consumed" in files["stage0_authorization.py"], "Stage 0 authorization does not consume command IDs one time", failures)
-    require("Stage 0 command index mismatch" in files["stage0_authorization.py"], "Stage 0 authorization does not validate exact command index", failures)
-    require("Stage 0 wrapper path mismatch" in files["stage0_authorization.py"], "Stage 0 authorization does not validate exact wrapper identity", failures)
-    require("Stage 0 supervised argv hash mismatch" in files["stage0_authorization.py"], "Stage 0 authorization does not validate exact supervised argv", failures)
-    require("verify_toolchain.py" in files["verify_cp02_stage0.py"], "Stage 0 driver does not invoke toolchain verification under its process context", failures)
-    require('validate_stage0_authorization("verify_toolchain")' in files["verify_toolchain.py"], "toolchain verifier does not require Stage 0 authorization", failures)
-    require("stage0_command_index" in files["verify_toolchain.py"], "toolchain verifier does not run nested target rows under driver-issued command IDs", failures)
-    require("validate_stage0_authorization(args.target, consume_command=args.consume_command)" in files["check_static_gate.py"], "wrapper static gate does not validate and consume Stage 0 command authorization", failures)
+    require("create_stage0_authorization" in files["stage0_authorization.py"] and "legacy file/env Stage 0 authorization minting is disabled" in files["stage0_authorization.py"], "legacy authorization mint path is still reachable", failures)
+    require("supervised_argv_sha256" in files["stage0_authorization.py"], "Stage 0 capability does not bind exact supervised argv", failures)
+    require("write_toolchain_target_results" in files["verify_cp02_stage0.py"] and "verify_toolchain.py" in files["verify_cp02_stage0.py"], "Stage 0 driver does not invoke pure toolchain validation from collected results", failures)
+    require("validate_pure_toolchain_context" in files["verify_toolchain.py"], "toolchain verifier does not require driver-issued target-results context", failures)
+    require("run_blender_background.sh" not in files["verify_toolchain.py"], "toolchain verifier still launches Blender wrapper", failures)
+    require("run_inkscape_cli.sh" not in files["verify_toolchain.py"], "toolchain verifier still launches Inkscape wrapper", failures)
+    require("run_ictool_headless.sh" not in files["verify_toolchain.py"], "toolchain verifier still launches ictool wrapper", failures)
+    require("authority_granted\": False" in files["check_static_gate.py"], "static gate checker still grants target authority", failures)
     require("--consume-command" not in files["run_focus_supervisor.sh"], "runtime supervisor shell wrapper still consumes authorization instead of the compiled binary", failures)
     require("ancestry_contains" in files["stage0_authorization.py"], "Stage 0 authorization does not validate live process ancestry", failures)
-    require("token_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind a random per-run token", failures)
+    require("capability_nonce_sha256" in files["stage0_authorization.py"], "Stage 0 capability does not bind a random per-command nonce hash", failures)
     require("static_audit_sha256" in files["stage0_authorization.py"], "Stage 0 authorization does not bind the reviewed static PASS hash", failures)
     require("direct_blender_wrapper_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover direct Blender wrapper", failures)
     require("standalone_verify_toolchain_fails_before_targets" in files["test_static_gate_negative.py"], "negative tests do not cover standalone verify_toolchain", failures)
@@ -218,8 +220,11 @@ def main() -> int:
     require("production_rejects_fixture_variables" in files["test_static_gate_negative.py"], "negative tests do not cover production fixture-variable rejection", failures)
     require("direct_compiled_supervisor_binary_fails_before_target" in files["test_static_gate_negative.py"], "negative tests do not cover direct compiled supervisor binary", failures)
     require("direct_binary_production_fixture_forgery_rejected" in files["test_static_gate_negative.py"], "negative tests do not cover direct-binary fixture forgery", failures)
-    require("run_inkscape_cli.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route Inkscape version", failures)
-    require("run_ictool_headless.sh" in files["verify_toolchain.py"], "toolchain verifier does not sentinel-route ictool version/help", failures)
+    require("direct_probe_fails_without_private_capability" in files["test_static_gate_negative.py"], "negative tests do not cover direct probe bypass", failures)
+    require("tampered_dag_authority_rejected" in files["test_static_gate_negative.py"], "negative tests do not cover tampered DAG authority", failures)
+    require("wrong_log_path_authority_rejected" in files["test_static_gate_negative.py"], "negative tests do not cover wrong log path authority", failures)
+    require("replayed_command_authority_rejected" in files["test_static_gate_negative.py"], "negative tests do not cover replayed command authority", failures)
+    require("expired_authority_rejected" in files["test_static_gate_negative.py"], "negative tests do not cover expired authority", failures)
     require("return 0 if not failures else 1" in files["verify_toolchain.py"], "toolchain verifier does not fail nonzero on validation drift", failures)
     require('platform.system() == "Darwin"' in files["verify_toolchain.py"], "toolchain verifier does not enforce Darwin", failures)
     require('platform.machine() == "arm64"' in files["verify_toolchain.py"], "toolchain verifier does not enforce arm64 host", failures)
@@ -233,6 +238,8 @@ def main() -> int:
     require("operative_script_sha256" in files["verify_cp02_stage0.py"], "Stage 0 driver does not compare operative script hashes", failures)
     require("compiled_supervisor_sha256" in files["verify_cp02_stage0.py"], "Stage 0 driver does not compare compiled supervisor hash", failures)
     require("target_invocations_started" in files["verify_cp02_stage0.py"], "Stage 0 driver does not fail before target invocations on stale audit", failures)
+    require("verify_frozen_proof_gate" in files["verify_cp02_stage0.py"], "Stage 0 driver lacks frozen ArchivalPacket proof gate before target launch", failures)
+    require("frozen-proof-manifest.json" in files["verify_cp02_stage0.py"], "Stage 0 driver does not bind frozen-proof manifest", failures)
     require("SUPERSAMPLE_SCALE = 4" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks supersampled parity procedure", failures)
     require("ALPHA_THRESHOLD = 128" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks declared alpha threshold", failures)
     require("validate_sentinel_log" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks sentinel policy assertion", failures)
@@ -249,6 +256,7 @@ def main() -> int:
     require("inkscape query returned unexpected IDs" in files["verify_cp02_stage0.py"], "Stage 0 verifier does not reject unexpected query IDs", failures)
     require("EXPECTED_GROUP_SVGS" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks per-group SVG filename assertions", failures)
     require("validate_svg_inventory" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks stale SVG inventory rejection", failures)
+    require("data-cal02-group" in files["verify_cp02_stage0.py"] and "group semantic value mismatch" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks exact SVG group semantic checks", failures)
     require("canonical_audit_state" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks full canonical audit state diff", failures)
     require("pre-edit reopen-survival canonical state changed" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks pre-edit reopen survival equality", failures)
     require("post-edit reopen-survival canonical state changed" in files["verify_cp02_stage0.py"], "Stage 0 verifier lacks post-edit reopen survival equality", failures)
@@ -346,6 +354,31 @@ def main() -> int:
         ):
             require(static_gate_negative.get("checks", {}).get(name, {}).get("failed_before_target") is True, f"static gate negative test missing/passing false: {name}", failures)
 
+    repair_manifest: dict = {}
+    if not REPAIR_MANIFEST.exists():
+        failures.append(f"repair/evidence manifest missing: {REPAIR_MANIFEST}")
+    else:
+        repair_manifest = read_json(REPAIR_MANIFEST)
+        evidence = repair_manifest.get("evidence_sha256", {})
+        require(repair_manifest.get("status") == "AUDIT_READY", "repair manifest is not AUDIT_READY", failures)
+        require(repair_manifest.get("reviewed_checkpoint_repaired") == "495c8af4534ce28199366ca50068a697db821105", "repair manifest does not bind the rejected 495c8af checkpoint", failures)
+        require(repair_manifest.get("stage0_target_entrypoint") == "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py", "repair manifest does not bind the sole Stage 0 target entrypoint", failures)
+        require(evidence.get("supervisor_source") == script_hashes.get("Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.swift"), "repair manifest supervisor source hash drift", failures)
+        require(evidence.get("supervisor_binary") == supervisor_hash, "repair manifest supervisor binary hash drift", failures)
+        require(evidence.get("reviewed_supervisor_hash_file") == sha256(SUPERVISOR_REVIEW_HASH), "repair manifest reviewed supervisor hash-file drift", failures)
+        require(evidence.get("supervisor_selftest_json") == sha256(SUPERVISOR_SELF_TEST), "repair manifest self-test JSON hash drift", failures)
+        require(evidence.get("static_gate_negative_json") == sha256(STATIC_GATE_NEGATIVE), "repair manifest negative-test JSON hash drift", failures)
+        require(evidence.get("process_inventory") == sha256(PROCESS_INVENTORY), "repair manifest process inventory hash drift", failures)
+        require(evidence.get("frozen_proof_manifest") == sha256(FROZEN_PROOF_MANIFEST), "repair manifest frozen-proof manifest hash drift", failures)
+        require(evidence.get("status_md") == sha256(STATUS_MD), "repair manifest STATUS.md hash drift", failures)
+        require(evidence.get("icon_design_workflow") == sha256(WORKFLOW_LOG), "repair manifest workflow log hash drift", failures)
+        require("self-referential Git commit hash cannot be embedded" in repair_manifest.get("checkpoint_commit_binding", ""), "repair manifest lacks explicit self-referential commit limitation", failures)
+        negative = repair_manifest.get("negative_gate_tests", {})
+        require(negative.get("status") == "passed", "repair manifest does not bind passing negative tests", failures)
+        require(negative.get("target_invocations_started") is False, "repair manifest negative tests are not target-free", failures)
+        inventory = repair_manifest.get("process_inventory", {})
+        require(inventory.get("status") == "passed", "repair manifest process inventory did not pass", failures)
+
     report = {
         "schema_version": 1,
         "generated_at": utc_now(),
@@ -369,6 +402,16 @@ def main() -> int:
             "jsonl_sha256": sha256(Path(supervisor_self_test["log"])) if supervisor_self_test.get("log") and Path(supervisor_self_test["log"]).exists() else None,
             "static_gate_negative_report": str(STATIC_GATE_NEGATIVE),
             "static_gate_negative_sha256": sha256(STATIC_GATE_NEGATIVE) if STATIC_GATE_NEGATIVE.exists() else None,
+        },
+        "evidence_manifest": {
+            "path": str(REPAIR_MANIFEST),
+            "sha256_before_static_audit_write": sha256(REPAIR_MANIFEST) if REPAIR_MANIFEST.exists() else None,
+            "status": repair_manifest.get("status") if repair_manifest else None,
+            "reviewed_checkpoint_repaired": repair_manifest.get("reviewed_checkpoint_repaired") if repair_manifest else None,
+            "self_referential_hash_note": "The tracked repair manifest records this static audit's SHA-256 after regeneration; this static audit records the manifest SHA-256 observed before writing itself. A mutual exact tracked SHA-256 fixed point is impossible because either file write changes the other binding.",
+            "status_md_sha256": sha256(STATUS_MD) if STATUS_MD.exists() else None,
+            "workflow_sha256": sha256(WORKFLOW_LOG) if WORKFLOW_LOG.exists() else None,
+            "process_inventory_sha256": sha256(PROCESS_INVENTORY) if PROCESS_INVENTORY.exists() else None,
         },
         "acceptance_exclusions": {
             "generated_cp02_outputs": [

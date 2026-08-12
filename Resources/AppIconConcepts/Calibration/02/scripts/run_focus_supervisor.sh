@@ -6,29 +6,21 @@ SRC="${ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/focus_supervisor.s
 BIN="${ROOT}/.build/app-icon-calibration/02/bin/focus_supervisor"
 REVIEW_HASH="${ROOT}/Resources/AppIconConcepts/Calibration/02/review/focus-supervisor.sha256"
 
-for name in $(env | awk -F= '/^CAL02_SUPERVISOR_FIXTURE|^CAL02_SUPERVISOR_SELFTEST/ {print $1}'); do
-  echo "production supervisor invocation rejects test-only variable: ${name}" >&2
+for name in $(env | awk -F= '/^CAL02_SUPERVISOR_FIXTURE|^CAL02_SUPERVISOR_SELFTEST|^CAL02_STAGE0_AUTH|^CAL02_STAGE0_COMMAND|^CAL02_STAGE0_SUPERVISED|^CAL02_STAGE0_WRAPPER/ {print $1}'); do
+  echo "production supervisor wrapper rejects forgeable/test-only variable: ${name}" >&2
   exit 98
 done
 
-target_context=""
-args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ "${args[$i]}" == "--target" ]]; then
-    if (( i + 1 >= ${#args[@]} )); then
-      echo "missing --target value" >&2
-      exit 64
-    fi
-    target_context="${args[$((i + 1))]%%:*}"
-    break
+has_auth_fd=0
+for arg in "$@"; do
+  if [[ "${arg}" == "--auth-fd" ]]; then
+    has_auth_fd=1
   fi
 done
-if [[ -z "${target_context}" ]]; then
-  echo "missing supervisor target context" >&2
-  exit 64
+if [[ "${has_auth_fd}" != "1" ]]; then
+  echo "production supervisor wrapper requires inherited --auth-fd capability" >&2
+  exit 98
 fi
-
-/usr/bin/python3 "${ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py" --target "${target_context}"
 
 if [[ ! -x "${BIN}" ]]; then
   echo "reviewed focus supervisor binary is missing: ${BIN}" >&2

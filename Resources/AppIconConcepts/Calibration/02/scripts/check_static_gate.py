@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Fail-closed CP02 target-launch gate.
+"""Read-only CP02 static PASS checker.
 
-This checker is intentionally small and dependency-free. Target wrappers call it
-immediately before any Blender, Inkscape, or ictool process can be spawned.
+This script never grants target authority. It only verifies that the committed
+static audit, script hashes, and reviewed supervisor binary still line up.
+Production target authority is consumed by the compiled Swift supervisor from
+an inherited FD capability issued by `verify_cp02_stage0.py`.
 """
 
 from __future__ import annotations
@@ -12,8 +14,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from stage0_authorization import validate_stage0_authorization
-
 
 ROOT = Path(__file__).resolve().parents[5]
 CAL = ROOT / "Resources/AppIconConcepts/Calibration/02"
@@ -21,6 +21,12 @@ SCRIPTS = CAL / "scripts"
 STATIC_AUDIT = CAL / "control-path/STATIC_PRE_ATTEMPT_AUDIT.json"
 SUPERVISOR_BIN = ROOT / ".build/app-icon-calibration/02/bin/focus_supervisor"
 REVIEWED_SUPERVISOR_HASH = CAL / "review/focus-supervisor.sha256"
+REPAIR_MANIFEST = CAL / "review/static-repair-manifest.json"
+STATUS_MD = CAL / "STATUS.md"
+WORKFLOW_LOG = ROOT / "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"
+FROZEN_PROOF_MANIFEST = CAL / "review/frozen-proof-manifest.json"
+PROCESS_INVENTORY = ROOT / ".build/app-icon-calibration/02/logs/target-free-process-inventory.json"
+NEGATIVE_REPORT = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negative.json"
 
 
 def sha256(path: Path) -> str:
@@ -39,14 +45,22 @@ def script_hashes() -> dict[str, str]:
     }
 
 
+def require_manifest_hash(manifest: dict, evidence_key: str, path: Path, failures: list[str]) -> None:
+    if not path.exists():
+        failures.append(f"missing evidence file for manifest key {evidence_key}: {path}")
+        return
+    expected = manifest.get("evidence_sha256", {}).get(evidence_key)
+    current = sha256(path)
+    if expected != current:
+        failures.append(f"repair manifest hash drift for {evidence_key}: {expected!r} != {current!r}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--target", required=True)
-    parser.add_argument("--consume-command", action="store_true")
+    parser.add_argument("--target", default="static")
     args = parser.parse_args()
 
     failures: list[str] = []
-    failures.extend(validate_stage0_authorization(args.target, consume_command=args.consume_command))
     if not STATIC_AUDIT.exists():
         failures.append(f"missing static PASS artifact: {STATIC_AUDIT}")
         audit: dict = {}
@@ -54,16 +68,12 @@ def main() -> int:
         audit = json.loads(STATIC_AUDIT.read_text(encoding="utf-8"))
         if audit.get("status") != "passed":
             failures.append(f"static audit is not passed: {audit.get('status')!r}")
-    if not SUPERVISOR_BIN.exists():
+    supervisor_hash = sha256(SUPERVISOR_BIN) if SUPERVISOR_BIN.exists() else None
+    if supervisor_hash is None:
         failures.append(f"missing reviewed supervisor binary: {SUPERVISOR_BIN}")
-        supervisor_hash = None
-    else:
-        supervisor_hash = sha256(SUPERVISOR_BIN)
-    if not REVIEWED_SUPERVISOR_HASH.exists():
+    expected_review_hash = REVIEWED_SUPERVISOR_HASH.read_text(encoding="utf-8").strip().split()[0] if REVIEWED_SUPERVISOR_HASH.exists() else None
+    if expected_review_hash is None:
         failures.append(f"missing committed reviewed supervisor hash: {REVIEWED_SUPERVISOR_HASH}")
-        expected_review_hash = None
-    else:
-        expected_review_hash = REVIEWED_SUPERVISOR_HASH.read_text(encoding="utf-8").strip().split()[0]
     if supervisor_hash and expected_review_hash and supervisor_hash != expected_review_hash:
         failures.append("reviewed supervisor binary hash does not match committed hash file")
     if audit:
@@ -82,9 +92,31 @@ def main() -> int:
         coverage = audit.get("sentinel_self_test_coverage", {})
         if coverage.get("status") != "passed":
             failures.append("static PASS does not bind complete sentinel self-test coverage")
+        evidence_manifest = audit.get("evidence_manifest", {})
+        if evidence_manifest.get("status") != "AUDIT_READY":
+            failures.append("static PASS does not bind an AUDIT_READY evidence manifest")
+        if evidence_manifest.get("path") != str(REPAIR_MANIFEST):
+            failures.append(f"static PASS evidence manifest path mismatch: {evidence_manifest.get('path')!r}")
+    if not REPAIR_MANIFEST.exists():
+        failures.append(f"missing repair/evidence manifest: {REPAIR_MANIFEST}")
+    else:
+        manifest = json.loads(REPAIR_MANIFEST.read_text(encoding="utf-8"))
+        if manifest.get("status") != "AUDIT_READY":
+            failures.append(f"repair manifest status is not AUDIT_READY: {manifest.get('status')!r}")
+        if manifest.get("stage0_target_entrypoint") != "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py":
+            failures.append("repair manifest does not bind the sole Stage 0 target entrypoint")
+        require_manifest_hash(manifest, "supervisor_binary", SUPERVISOR_BIN, failures)
+        require_manifest_hash(manifest, "reviewed_supervisor_hash_file", REVIEWED_SUPERVISOR_HASH, failures)
+        require_manifest_hash(manifest, "static_audit", STATIC_AUDIT, failures)
+        require_manifest_hash(manifest, "frozen_proof_manifest", FROZEN_PROOF_MANIFEST, failures)
+        require_manifest_hash(manifest, "process_inventory", PROCESS_INVENTORY, failures)
+        require_manifest_hash(manifest, "static_gate_negative_json", NEGATIVE_REPORT, failures)
+        require_manifest_hash(manifest, "status_md", STATUS_MD, failures)
+        require_manifest_hash(manifest, "icon_design_workflow", WORKFLOW_LOG, failures)
     if failures:
-        print(json.dumps({"status": "failed", "target": args.target, "failures": failures}, indent=2, sort_keys=True))
+        print(json.dumps({"status": "failed", "target": args.target, "authority_granted": False, "failures": failures}, indent=2, sort_keys=True))
         return 98
+    print(json.dumps({"status": "passed", "target": args.target, "authority_granted": False}, indent=2, sort_keys=True))
     return 0
 
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import argparse
 import json
 import os
 import platform
@@ -12,7 +13,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from stage0_authorization import validate_stage0_authorization
+from stage0_authorization import validate_pure_toolchain_context
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -50,29 +51,12 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def stage0_command_index(command_id: str) -> int:
-    auth_file = os.environ.get("CAL02_STAGE0_AUTH_FILE", "")
-    if not auth_file:
-        return -1
-    try:
-        payload = json.loads(Path(auth_file).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return -1
-    for row in payload.get("command_dag", []):
-        if row.get("id") == command_id:
-            return int(row.get("index", -1))
-    return -1
-
-
-def run(argv: list[str], timeout: int = 120, command_id: str | None = None, target: str | None = None) -> dict:
+def run(argv: list[str], timeout: int = 120) -> dict:
     started = utc_now()
     env = os.environ.copy()
-    if command_id is not None:
-        env["CAL02_STAGE0_COMMAND_ID"] = command_id
-        env["CAL02_STAGE0_COMMAND_INDEX"] = str(stage0_command_index(command_id))
-        env["CAL02_STAGE0_COMMAND_ARGV_SHA256"] = hashlib.sha256(json.dumps(argv, sort_keys=True).encode("utf-8")).hexdigest()
-    if target is not None:
-        env["CAL02_STAGE0_COMMAND_TARGET"] = target
+    for key in list(env):
+        if key.startswith("CAL02_STAGE0_AUTH") or key.startswith("CAL02_STAGE0_COMMAND") or key.startswith("CAL02_STAGE0_SUPERVISED") or key.startswith("CAL02_STAGE0_WRAPPER"):
+            env.pop(key, None)
     proc = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, env=env)
     return {
         "argv": argv,
@@ -171,7 +155,11 @@ def code_signature(path: Path) -> dict:
 
 
 def main() -> int:
-    auth_failures = validate_stage0_authorization("verify_toolchain")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target-results", required=True)
+    args = parser.parse_args()
+    target_results_path = Path(args.target_results)
+    auth_failures = validate_pure_toolchain_context(target_results_path)
     if auth_failures:
         payload = {
             "schema_version": 1,
@@ -179,12 +167,15 @@ def main() -> int:
             "validation_status": "failed",
             "validation_failures": auth_failures,
             "target_invocations_started": False,
+            "toolchain_verifier_mode": "pure-validator",
         }
         auth_failure_path = ROOT / ".build/app-icon-calibration/02/logs/verify-toolchain-unauthorized.json"
         auth_failure_path.parent.mkdir(parents=True, exist_ok=True)
         auth_failure_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(payload, indent=2, sort_keys=True))
         return 98
+    target_results = json.loads(target_results_path.read_text(encoding="utf-8"))
+    collected = {row["id"]: row for row in target_results.get("results", [])}
 
     blender_app = Path("/Applications/Blender.app")
     blender = blender_app / "Contents/MacOS/Blender"
@@ -198,16 +189,8 @@ def main() -> int:
     blender_info = blender_app / "Contents/Info.plist"
     inkscape_info = inkscape_app / "Contents/Info.plist"
 
-    blender_version = run(
-        [
-            str(CAL / "scripts/run_blender_background.sh"),
-            "--version",
-        ],
-        command_id="toolchain_blender_version",
-        target="Blender",
-        timeout=180,
-    )
-    inkscape_version = run([str(CAL / "scripts/run_inkscape_cli.sh"), "--version"], command_id="toolchain_inkscape_version", target="Inkscape", timeout=120)
+    blender_version = collected.get("toolchain_blender_version", {"exit_code": 99, "stdout": "", "stderr": "missing supervised target result"})
+    inkscape_version = collected.get("toolchain_inkscape_version", {"exit_code": 99, "stdout": "", "stderr": "missing supervised target result"})
     icon_short_version = plist(icon_info, "CFBundleShortVersionString")
     icon_build = plist(icon_info, "CFBundleVersion")
     icon_bundle_id = plist(icon_info, "CFBundleIdentifier")
@@ -217,8 +200,8 @@ def main() -> int:
     inkscape_signature = app_signature(inkscape_app)
     icon_signature = app_signature(icon_app)
     ictool_signature = code_signature(ictool)
-    ictool_version = run([str(CAL / "scripts/run_ictool_headless.sh"), "--version"], command_id="toolchain_ictool_version", target="Icon Composer", timeout=120)
-    ictool_help = run([str(CAL / "scripts/run_ictool_headless.sh"), "--help"], command_id="toolchain_ictool_help", target="Icon Composer", timeout=120)
+    ictool_version = collected.get("toolchain_ictool_version", {"exit_code": 99, "stdout": "", "stderr": "missing supervised target result"})
+    ictool_help = collected.get("toolchain_ictool_help", {"exit_code": 99, "stdout": "", "stderr": "missing supervised target result"})
     blender_file = run(["/usr/bin/file", str(blender)], timeout=30)
     inkscape_file = run(["/usr/bin/file", str(inkscape)], timeout=30)
     icon_file = run(["/usr/bin/file", str(icon_exec)], timeout=30)
@@ -232,6 +215,9 @@ def main() -> int:
         "schema_version": 1,
         "calibration": "02",
         "generated_at": utc_now(),
+        "toolchain_verifier_mode": "pure-validator-of-stage0-supervised-target-outputs",
+        "target_results_path": str(target_results_path),
+        "target_results_sha256": sha256(target_results_path),
         "host": run(["/bin/hostname"], timeout=10),
         "platform": {
             "system": platform.system(),
