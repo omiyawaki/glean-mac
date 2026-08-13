@@ -102,6 +102,15 @@ Stage 0 passes only when all of the following pass without GUI activation:
    nil or malformed; if the probe stalls over 500 ms; if any sample gap exceeds
    250 ms; on session resign or sleep; on target timeout; or on target process
    error.
+   Here, a target process means a stable PID/start execution whose owned main
+   executable path, enclosing bundle identity, or process identity is one of
+   the reviewed Blender, Inkscape, Icon Composer, or `ictool` targets. A
+   still-live process whose main path cannot be resolved is inspected through
+   an audit-token/pidversion-bound complete executable VM-map walk and remains
+   fail-closed on uncertainty. Merely mapping target-bundle code into an
+   otherwise unrelated host does not make that host target-owned and is not a
+   sentinel target. The reviewed no-fork envelope prevents each launched
+   target row from creating unowned target descendants.
 2. Blender background creates, saves, quits, reopens, edits, and resaves the
    native `CP02 - CONTROL PATH, NOT ARTWORK` `.blend` fixture.
 3. The `.blend` contains literal scene-root collections `REFERENCE_3D`,

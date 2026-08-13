@@ -77,7 +77,7 @@ PREFLIGHT_EXECUTABLES = {
     "git_diff_check": "/usr/bin/git",
     "swift_test": "/usr/bin/swift",
 }
-PREFLIGHT_COMMANDS_CANONICAL_SHA256 = "aa3951769c79a413a226e044f8de300d072b75c88060e190ffe5729893e085c1"
+PREFLIGHT_COMMANDS_CANONICAL_SHA256 = "3a4575e3491f69a5b9fecb5739551edc27c638bfb125fe9f9de188b9f3b05fe3"
 PYTHON_PREFLIGHT_SCRIPTS = {
     "static_source_audit": "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py",
     "static_negative_fixtures": "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py",
@@ -136,6 +136,33 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
 
     identity = plan.get("target_identity")
     _require(isinstance(identity, dict), "target_identity must be an object")
+    _require(
+        set(identity) == {
+            "bundle_ids",
+            "classification",
+            "exact_executables",
+            "identity_scope",
+            "non_target_host_target_mapping_policy",
+            "process_names",
+            "unresolved_main_executable_policy",
+        },
+        "target_identity keys are not exact",
+    )
+    _require(identity["identity_scope"] == "target-owned-process-v1", "target_identity scope changed")
+    _require(
+        identity["classification"] == "stable-pid-start-main-executable-bundle-or-process-name",
+        "target_identity classification changed",
+    )
+    _require(
+        identity["unresolved_main_executable_policy"]
+        == "audit-token-bound-complete-executable-vm-map-fail-closed",
+        "target_identity unresolved-main policy changed",
+    )
+    _require(
+        identity["non_target_host_target_mapping_policy"]
+        == "not-target-owned-and-not-a-sentinel-target",
+        "target_identity non-target-host mapping policy changed",
+    )
     for key in ("bundle_ids", "exact_executables", "process_names"):
         values = identity.get(key)
         _require(isinstance(values, list) and values and all(isinstance(item, str) and item for item in values), f"target_identity.{key} must be a nonempty string list")

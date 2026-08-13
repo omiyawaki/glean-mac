@@ -251,13 +251,8 @@ func stableProcessIdentityChecked(_ pid: pid_t) throws -> StableProcessIdentity 
     guard pid > 0 else {
         throw NSError(domain: "cal02.process", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid process id \(pid)"])
     }
-    var info = proc_bsdinfo()
+    let info = try bsdProcessInfoChecked(pid, context: "before stable identity path resolution")
     let expected = Int32(MemoryLayout<proc_bsdinfo>.size)
-    let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, expected)
-    guard observed == expected else {
-        let code = observed < 0 ? errno : ESRCH
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo identity resolution failed for pid \(pid): observed \(observed), expected \(expected)"])
-    }
     for attempt in 0..<3 {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let pathCount = proc_pidpath(pid, &buffer, UInt32(buffer.count))
@@ -312,6 +307,23 @@ func stableProcessIdentityIfAlive(_ pid: pid_t) throws -> StableProcessIdentity?
     }
 }
 
+/// Cleanup-only liveness for an identity already proven to belong to this
+/// launcher. libproc removes a reaped/zombie BSD row before kill(0) necessarily
+/// reports ESRCH; accept a fresh zero/ESRCH BSD result here only. Discovery of
+/// arbitrary processes continues to use the stricter global identity helper.
+func stableTrackedProcessIdentityIfAlive(_ pid: pid_t) throws -> StableProcessIdentity? {
+    do {
+        return try stableProcessIdentityIfAlive(pid)
+    } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EIO) {
+        var info = proc_bsdinfo()
+        errno = 0
+        let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
+        let code = errno
+        if observed == 0 && code == ESRCH { return nil }
+        throw error
+    }
+}
+
 func processTopologyChecked(_ pid: pid_t) throws -> ProcessTopology {
     guard pid > 0 else {
         throw NSError(domain: "cal02.process", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid process id \(pid) for topology resolution"])
@@ -360,6 +372,461 @@ func allPIDsChecked() throws -> [pid_t] {
         capacityBytes *= 2
     }
     throw NSError(domain: "cal02.process", code: 1, userInfo: [NSLocalizedDescriptionKey: "proc_listpids remained truncated after bounded retries"])
+}
+
+struct AuditedExecutableMapping: Codable, Hashable {
+    let address: UInt64
+    let size: UInt64
+    let offset: UInt64
+    let protection: UInt32
+    let device: UInt32
+    let inode: UInt64
+    let generation: UInt32
+    let linkCount: UInt16
+    let path: String
+}
+
+struct AuditedExecutableMappingSnapshot: Codable {
+    let pid: Int32
+    let startSeconds: UInt64
+    let startMicroseconds: UInt64
+    let pidVersion: Int32
+    let regionsEnumerated: Int
+    let executableMappings: [AuditedExecutableMapping]
+}
+
+struct AuditedMainExecutableIdentity: Codable {
+    let pid: Int32
+    let startSeconds: UInt64
+    let startMicroseconds: UInt64
+    let pidVersion: Int32
+    let executablePath: String
+}
+
+private struct AuditedExecutionToken {
+    let token: audit_token_t
+    let pidVersion: Int32
+}
+
+private let taskAuditTokenCount = mach_msg_type_number_t(
+    MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size
+)
+
+private func processSafetyFailure(_ code: Int, _ message: String) -> NSError {
+    NSError(domain: "cal02.process", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+}
+
+private func bsdProcessInfoChecked(_ pid: pid_t, context: String) throws -> proc_bsdinfo {
+    var info = proc_bsdinfo()
+    let expected = Int32(MemoryLayout<proc_bsdinfo>.size)
+    errno = 0
+    let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, expected)
+    guard observed == expected else {
+        let informationErrno = errno
+        errno = 0
+        let existenceProbe = kill(pid, 0)
+        let existenceErrno = errno
+        let provenAbsent = existenceProbe != 0 && existenceErrno == ESRCH
+        let code: Int32
+        if provenAbsent {
+            code = ESRCH
+        } else if informationErrno != 0 && informationErrno != ESRCH {
+            code = informationErrno
+        } else {
+            code = EIO
+        }
+        throw NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(code),
+            userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo \(context) failed for pid \(pid): observed \(observed), expected \(expected), proven_absent \(provenAbsent)"]
+        )
+    }
+    guard info.pbi_pid == UInt32(pid) else {
+        throw processSafetyFailure(40, "proc_pidinfo \(context) returned pid \(info.pbi_pid) for requested pid \(pid)")
+    }
+    return info
+}
+
+private func auditedMappingFailureProvesAbsenceOrReuse(_ pid: pid_t, initial: proc_bsdinfo) -> Bool {
+    var confirmation = proc_bsdinfo()
+    let expected = Int32(MemoryLayout<proc_bsdinfo>.size)
+    let confirmationObserved = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &confirmation, expected)
+    errno = 0
+    let existenceProbe = kill(pid, 0)
+    let existenceErrno = errno
+    return processIdentityPathFailureProvesAbsenceOrReuse(
+        initial: initial,
+        confirmationObserved: confirmationObserved,
+        confirmation: confirmation,
+        existenceProbe: existenceProbe,
+        existenceErrno: existenceErrno
+    )
+}
+
+private func confirmedAuditedMappingAbsenceError(_ pid: pid_t, context: String) -> NSError {
+    NSError(
+        domain: NSPOSIXErrorDomain,
+        code: Int(ESRCH),
+        userInfo: [NSLocalizedDescriptionKey: "process exited or PID was reused \(context) for pid \(pid)"]
+    )
+}
+
+private func throwAuditedMappingFailureOrConfirmedAbsence(
+    _ error: Error,
+    pid: pid_t,
+    initial: proc_bsdinfo,
+    context: String
+) throws -> Never {
+    if auditedMappingFailureProvesAbsenceOrReuse(pid, initial: initial) {
+        throw confirmedAuditedMappingAbsenceError(pid, context: context)
+    }
+    throw error
+}
+
+func sameBSDProcessStart(_ left: proc_bsdinfo, _ right: proc_bsdinfo) -> Bool {
+    left.pbi_pid == right.pbi_pid
+        && left.pbi_start_tvsec == right.pbi_start_tvsec
+        && left.pbi_start_tvusec == right.pbi_start_tvusec
+}
+
+func auditedProcessExecutionStayedStable(
+    beforeBSD: proc_bsdinfo,
+    afterBSD: proc_bsdinfo,
+    beforePIDVersion: Int32,
+    afterPIDVersion: Int32
+) -> Bool {
+    sameBSDProcessStart(beforeBSD, afterBSD)
+        && beforePIDVersion == afterPIDVersion
+}
+
+private func auditedExecutionTokenChecked(_ task: mach_port_name_t, expectedPID: pid_t) throws -> AuditedExecutionToken {
+    var token = audit_token_t()
+    var count = taskAuditTokenCount
+    let result = withUnsafeMutablePointer(to: &token) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: Int(taskAuditTokenCount)) { integers in
+            task_info(task, task_flavor_t(TASK_AUDIT_TOKEN), integers, &count)
+        }
+    }
+    guard result == KERN_SUCCESS, count == taskAuditTokenCount else {
+        throw processSafetyFailure(
+            41,
+            "TASK_AUDIT_TOKEN read failed for pid \(expectedPID): kern_return \(result), count \(count)"
+        )
+    }
+    let tokenPID = audit_token_to_pid(token)
+    guard tokenPID == expectedPID else {
+        throw processSafetyFailure(41, "TASK_AUDIT_TOKEN named pid \(tokenPID) for requested pid \(expectedPID)")
+    }
+    return AuditedExecutionToken(token: token, pidVersion: Int32(audit_token_to_pidversion(token)))
+}
+
+/// Resolve one process's main executable path and bind it to the same kernel
+/// execution using TASK_AUDIT_TOKEN pidversion before and after the read.
+/// Start time alone is insufficient because it is stable across exec(2).
+func auditedMainExecutableIdentityChecked(_ pid: pid_t) throws -> AuditedMainExecutableIdentity {
+    guard pid > 0 else {
+        throw processSafetyFailure(40, "invalid process id \(pid) for audited main-executable resolution")
+    }
+    var transitionEvidence: [String] = []
+    for attempt in 0..<3 {
+        let beforeBSD = try bsdProcessInfoChecked(pid, context: "before audited main-executable resolution")
+        var task = mach_port_name_t()
+        let taskResult = task_name_for_pid(mach_task_self_, pid, &task)
+        defer {
+            if task != mach_port_name_t(MACH_PORT_NULL) {
+                mach_port_deallocate(mach_task_self_, task)
+            }
+        }
+        if taskResult != KERN_SUCCESS || task == mach_port_name_t(MACH_PORT_NULL) {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                processSafetyFailure(41, "task_name_for_pid failed closed for pid \(pid): kern_return \(taskResult)"),
+                pid: pid,
+                initial: beforeBSD,
+                context: "during audited main-executable task-port acquisition"
+            )
+        }
+        let beforeToken: AuditedExecutionToken
+        do {
+            beforeToken = try auditedExecutionTokenChecked(task, expectedPID: pid)
+        } catch {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                error,
+                pid: pid,
+                initial: beforeBSD,
+                context: "during audited main-executable pre-read token"
+            )
+        }
+        var token = beforeToken.token
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        errno = 0
+        let pathCount = proc_pidpath_audittoken(&token, &buffer, UInt32(buffer.count))
+        let pathError = errno
+        let afterToken: AuditedExecutionToken
+        let afterBSD: proc_bsdinfo
+        do {
+            afterToken = try auditedExecutionTokenChecked(task, expectedPID: pid)
+            afterBSD = try bsdProcessInfoChecked(pid, context: "after audited main-executable resolution")
+        } catch {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                error,
+                pid: pid,
+                initial: beforeBSD,
+                context: "during audited main-executable post-read identity"
+            )
+        }
+        if !sameBSDProcessStart(beforeBSD, afterBSD) {
+            throw confirmedAuditedMappingAbsenceError(pid, context: "during audited main-executable resolution")
+        }
+        guard beforeToken.pidVersion == afterToken.pidVersion else {
+            transitionEvidence.append(
+                "attempt \(attempt + 1): pidversion_before=\(beforeToken.pidVersion), pidversion_after=\(afterToken.pidVersion)"
+            )
+            continue
+        }
+        guard pathCount > 0 else {
+            throw NSError(
+                domain: NSPOSIXErrorDomain,
+                code: Int(EIO),
+                userInfo: [NSLocalizedDescriptionKey: "proc_pidpath_audittoken failed for stable live pid \(pid): errno \(pathError)"]
+            )
+        }
+        let path = String(cString: buffer)
+        guard path.hasPrefix("/") else {
+            throw processSafetyFailure(41, "proc_pidpath_audittoken returned an invalid path for pid \(pid)")
+        }
+        return AuditedMainExecutableIdentity(
+            pid: pid,
+            startSeconds: beforeBSD.pbi_start_tvsec,
+            startMicroseconds: UInt64(beforeBSD.pbi_start_tvusec),
+            pidVersion: beforeToken.pidVersion,
+            executablePath: path
+        )
+    }
+    throw processSafetyFailure(
+        43,
+        "process execution changed during three audited main-executable reads for pid \(pid): \(transitionEvidence.joined(separator: "; "))"
+    )
+}
+
+private func boundedVnodePathChecked(_ value: inout vnode_info_path, pid: pid_t) throws -> String {
+    let path: String? = withUnsafePointer(to: &value.vip_path) { pointer in
+        pointer.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { characters in
+            guard strnlen(characters, Int(MAXPATHLEN)) < Int(MAXPATHLEN) else { return nil }
+            return String(validatingUTF8: characters)
+        }
+    }
+    guard let path else {
+        throw processSafetyFailure(42, "executable vnode path is unterminated or non-UTF-8 for pid \(pid)")
+    }
+    return path
+}
+
+private func executableMappingsChecked(
+    _ pid: pid_t,
+    maximumRegionCount: Int = 65_536
+) throws -> (mappings: [AuditedExecutableMapping], regionsEnumerated: Int) {
+    guard maximumRegionCount > 0 else {
+        throw processSafetyFailure(42, "invalid executable-region limit for pid \(pid)")
+    }
+    let expected = Int32(MemoryLayout<proc_regionwithpathinfo>.size)
+    var nextAddress: UInt64 = 0
+    var mappings: [AuditedExecutableMapping] = []
+    var regionCount = 0
+    var completed = false
+    var zeroSizeRetries = 0
+
+    for _ in 0..<maximumRegionCount {
+        var row = proc_regionwithpathinfo()
+        errno = 0
+        let observed = proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, nextAddress, &row, expected)
+        if observed == 0 {
+            guard errno == 0 || errno == EINVAL else {
+                throw NSError(
+                    domain: NSPOSIXErrorDomain,
+                    code: Int(errno),
+                    userInfo: [NSLocalizedDescriptionKey: "PROC_PIDREGIONPATHINFO terminated unexpectedly for pid \(pid) at address \(nextAddress)"]
+                )
+            }
+            completed = true
+            break
+        }
+        guard observed == expected else {
+            let detail = observed < 0 ? String(cString: strerror(errno)) : "partial region record"
+            throw processSafetyFailure(
+                42,
+                "PROC_PIDREGIONPATHINFO failed for pid \(pid) at address \(nextAddress): observed \(observed), expected \(expected), detail \(detail)"
+            )
+        }
+        let info = row.prp_prinfo
+        if info.pri_size == 0 {
+            zeroSizeRetries += 1
+            guard zeroSizeRetries <= 3 else {
+                throw processSafetyFailure(42, "persistent zero-size executable-region record for pid \(pid) at address \(nextAddress)")
+            }
+            usleep(500)
+            continue
+        }
+        zeroSizeRetries = 0
+        regionCount += 1
+        guard info.pri_address >= nextAddress,
+              info.pri_address <= UInt64.max - info.pri_size else {
+            throw processSafetyFailure(42, "non-advancing or overflowing executable-region walk for pid \(pid)")
+        }
+        let advancedAddress = info.pri_address + info.pri_size
+        guard advancedAddress > nextAddress else {
+            throw processSafetyFailure(42, "executable-region walk did not advance for pid \(pid)")
+        }
+        nextAddress = advancedAddress
+
+        guard (info.pri_protection & UInt32(VM_PROT_EXECUTE)) != 0 else { continue }
+        let vnode = row.prp_vip.vip_vi.vi_stat
+        guard (vnode.vst_mode & UInt16(S_IFMT)) == UInt16(S_IFREG) else { continue }
+        let path = try boundedVnodePathChecked(&row.prp_vip, pid: pid)
+        guard !path.isEmpty else {
+            throw processSafetyFailure(42, "regular executable vnode has an empty path for pid \(pid)")
+        }
+        mappings.append(AuditedExecutableMapping(
+            address: info.pri_address,
+            size: info.pri_size,
+            offset: info.pri_offset,
+            protection: info.pri_protection,
+            device: vnode.vst_dev,
+            inode: vnode.vst_ino,
+            generation: vnode.vst_gen,
+            linkCount: vnode.vst_nlink,
+            path: path
+        ))
+    }
+
+    guard completed else {
+        throw processSafetyFailure(42, "executable-region walk exceeded \(maximumRegionCount) records for pid \(pid)")
+    }
+    guard regionCount > 0, !mappings.isEmpty else {
+        throw processSafetyFailure(42, "complete region walk found no regular executable mapping for pid \(pid)")
+    }
+    return (mappings.sorted { $0.address < $1.address }, regionCount)
+}
+
+/// Resolves every regular executable mapping for one stable process execution.
+/// This is a fail-closed fallback for a still-live PID whose `proc_pidpath`
+/// cannot be resolved (for example, an unlinked executable). It intentionally
+/// does not replace or weaken `stableProcessIdentityChecked`.
+func auditedExecutableMappingsChecked(_ pid: pid_t) throws -> AuditedExecutableMappingSnapshot {
+    guard pid > 0 else {
+        throw processSafetyFailure(40, "invalid process id \(pid) for audited executable mapping scan")
+    }
+    var transitionEvidence: [String] = []
+    for attempt in 0..<3 {
+        let beforeBSD = try bsdProcessInfoChecked(pid, context: "before audited mapping scan")
+        var task = mach_port_name_t()
+        let taskResult = task_name_for_pid(mach_task_self_, pid, &task)
+        // The loop body is a distinct Swift scope. This releases any returned
+        // task port before every retry `continue`, successful `return`, or
+        // thrown error, including a malformed failure that returned a port.
+        defer {
+            if task != mach_port_name_t(MACH_PORT_NULL) {
+                mach_port_deallocate(mach_task_self_, task)
+            }
+        }
+        if taskResult != KERN_SUCCESS || task == mach_port_name_t(MACH_PORT_NULL) {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                processSafetyFailure(41, "task_name_for_pid failed closed for pid \(pid): kern_return \(taskResult)"),
+                pid: pid,
+                initial: beforeBSD,
+                context: "during task-port acquisition"
+            )
+        }
+
+        let beforeToken: AuditedExecutionToken
+        do {
+            beforeToken = try auditedExecutionTokenChecked(task, expectedPID: pid)
+        } catch {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                error,
+                pid: pid,
+                initial: beforeBSD,
+                context: "during the pre-scan audit-token read"
+            )
+        }
+        let observed: (mappings: [AuditedExecutableMapping], regionsEnumerated: Int)
+        do {
+            observed = try executableMappingsChecked(pid)
+        } catch {
+            if auditedMappingFailureProvesAbsenceOrReuse(pid, initial: beforeBSD) {
+                throw confirmedAuditedMappingAbsenceError(pid, context: "during the executable-region walk")
+            }
+            // A concurrent exec can invalidate one region read. Only retry
+            // when a post-read proves the execution identity actually changed;
+            // a stable execution keeps the original scan error fail-closed.
+            if let afterToken = try? auditedExecutionTokenChecked(task, expectedPID: pid),
+               let afterBSD = try? bsdProcessInfoChecked(pid, context: "after failed audited mapping scan"),
+               !auditedProcessExecutionStayedStable(
+                   beforeBSD: beforeBSD,
+                   afterBSD: afterBSD,
+                   beforePIDVersion: beforeToken.pidVersion,
+                   afterPIDVersion: afterToken.pidVersion
+               ) {
+                if !sameBSDProcessStart(beforeBSD, afterBSD) {
+                    throw confirmedAuditedMappingAbsenceError(pid, context: "during the failed executable-region walk")
+                }
+                transitionEvidence.append(
+                    "attempt \(attempt + 1): mapping scan raced with process execution change; scan_error=\(error.localizedDescription)"
+                )
+                if attempt < 2 { continue }
+                throw processSafetyFailure(
+                    43,
+                    "process execution changed during three audited mapping scans for pid \(pid): \(transitionEvidence.joined(separator: "; "))"
+                )
+            }
+            if auditedMappingFailureProvesAbsenceOrReuse(pid, initial: beforeBSD) {
+                throw confirmedAuditedMappingAbsenceError(pid, context: "after the failed executable-region walk")
+            }
+            throw error
+        }
+        let afterToken: AuditedExecutionToken
+        do {
+            afterToken = try auditedExecutionTokenChecked(task, expectedPID: pid)
+        } catch {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                error,
+                pid: pid,
+                initial: beforeBSD,
+                context: "during the post-scan audit-token read"
+            )
+        }
+        let afterBSD: proc_bsdinfo
+        do {
+            afterBSD = try bsdProcessInfoChecked(pid, context: "after audited mapping scan")
+        } catch {
+            try throwAuditedMappingFailureOrConfirmedAbsence(
+                error,
+                pid: pid,
+                initial: beforeBSD,
+                context: "during the post-scan BSD identity read"
+            )
+        }
+
+        if !sameBSDProcessStart(beforeBSD, afterBSD) {
+            throw confirmedAuditedMappingAbsenceError(pid, context: "during the completed executable-region walk")
+        }
+        if beforeToken.pidVersion == afterToken.pidVersion {
+            return AuditedExecutableMappingSnapshot(
+                pid: pid,
+                startSeconds: beforeBSD.pbi_start_tvsec,
+                startMicroseconds: UInt64(beforeBSD.pbi_start_tvusec),
+                pidVersion: beforeToken.pidVersion,
+                regionsEnumerated: observed.regionsEnumerated,
+                executableMappings: observed.mappings
+            )
+        }
+        transitionEvidence.append(
+            "attempt \(attempt + 1): start_stable=\(sameBSDProcessStart(beforeBSD, afterBSD)), pidversion_before=\(beforeToken.pidVersion), pidversion_after=\(afterToken.pidVersion)"
+        )
+    }
+    throw processSafetyFailure(
+        43,
+        "process execution changed during three audited mapping scans for pid \(pid): \(transitionEvidence.joined(separator: "; "))"
+    )
 }
 
 func processGroupIdentitiesChecked(_ pgid: pid_t) throws -> [StableProcessIdentity] {
@@ -544,7 +1011,7 @@ final class ProcessGroupCleanupLease {
     func refreshTrackedIdentities() throws {
         let snapshot = snapshotIdentities()
         for expected in snapshot {
-            guard let current = try stableProcessIdentityIfAlive(expected.pid) else { continue }
+            guard let current = try stableTrackedProcessIdentityIfAlive(expected.pid) else { continue }
             guard sameProcessInstance(current, expected) else {
                 throw NSError(domain: "cal02.process", code: 2, userInfo: [NSLocalizedDescriptionKey: "pid \(expected.pid) changed identity during detached-descendant refresh"])
             }
@@ -562,7 +1029,7 @@ final class ProcessGroupCleanupLease {
         let snapshot = snapshotIdentities().filter { $0.pid != childPID }
         var rows: [[String: Any]] = []
         for expected in snapshot {
-            guard let current = try stableProcessIdentityIfAlive(expected.pid) else { continue }
+            guard let current = try stableTrackedProcessIdentityIfAlive(expected.pid) else { continue }
             guard sameProcessInstance(current, expected) else {
                 throw NSError(domain: "cal02.process", code: 2, userInfo: [NSLocalizedDescriptionKey: "pid \(expected.pid) changed identity during live-descendant proof"])
             }
@@ -592,7 +1059,7 @@ final class ProcessGroupCleanupLease {
 
     func emergencyTerminateTrackedIdentities() {
         for identity in snapshotIdentities() {
-            guard let current = try? stableProcessIdentityIfAlive(identity.pid), sameProcessInstance(current, identity) else { continue }
+            guard let current = try? stableTrackedProcessIdentityIfAlive(identity.pid), sameProcessInstance(current, identity) else { continue }
             _ = kill(identity.pid, SIGKILL)
         }
     }
@@ -612,7 +1079,7 @@ final class ProcessGroupCleanupLease {
 
         for identity in snapshotIdentities() {
             do {
-                guard let current = try stableProcessIdentityIfAlive(identity.pid) else { continue }
+                guard let current = try stableTrackedProcessIdentityIfAlive(identity.pid) else { continue }
                 guard sameProcessInstance(current, identity) else {
                     failures.append("pid \(identity.pid) identity changed before detached-descendant cleanup")
                     continue
@@ -626,12 +1093,12 @@ final class ProcessGroupCleanupLease {
         }
         let termDeadline = monotonicSeconds() + 0.25
         while monotonicSeconds() < termDeadline {
-            if remaining.allSatisfy({ (try? stableProcessIdentityIfAlive($0.pid)) == nil }) { break }
+            if remaining.allSatisfy({ (try? stableTrackedProcessIdentityIfAlive($0.pid)) == nil }) { break }
             usleep(10_000)
         }
         for identity in remaining {
             do {
-                guard let current = try stableProcessIdentityIfAlive(identity.pid) else { continue }
+                guard let current = try stableTrackedProcessIdentityIfAlive(identity.pid) else { continue }
                 guard sameProcessInstance(current, identity) else {
                     failures.append("pid \(identity.pid) identity changed before SIGKILL")
                     continue
@@ -644,13 +1111,13 @@ final class ProcessGroupCleanupLease {
         }
         let killDeadline = monotonicSeconds() + 0.35
         while monotonicSeconds() < killDeadline {
-            if remaining.allSatisfy({ (try? stableProcessIdentityIfAlive($0.pid)) == nil }) { break }
+            if remaining.allSatisfy({ (try? stableTrackedProcessIdentityIfAlive($0.pid)) == nil }) { break }
             usleep(10_000)
         }
         var allAbsent = true
         for identity in snapshotIdentities() {
             do {
-                if let current = try stableProcessIdentityIfAlive(identity.pid) {
+                if let current = try stableTrackedProcessIdentityIfAlive(identity.pid) {
                     allAbsent = false
                     if !sameProcessInstance(current, identity) { failures.append("pid \(identity.pid) was reused before final absence proof") }
                     else { failures.append("owned process identity \(identity.pid) remained alive after cleanup") }

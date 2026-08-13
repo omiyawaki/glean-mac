@@ -991,10 +991,11 @@
       {
         "argv": [
           "/usr/bin/swiftc",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
-          "-o",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+        "-lbsm",
+        "-o",
           "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher"
         ],
         "expected_outputs": [
@@ -1008,10 +1009,11 @@
           "/usr/bin/swiftc",
           "-D",
           "CAL02_SELFTEST",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
-          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
-          "-o",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+        "-lbsm",
+        "-o",
           "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher_selftest"
         ],
         "expected_outputs": [
@@ -1229,6 +1231,10 @@
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift"
   ],
   "target_identity": {
+    "identity_scope": "target-owned-process-v1",
+    "classification": "stable-pid-start-main-executable-bundle-or-process-name",
+    "unresolved_main_executable_policy": "audit-token-bound-complete-executable-vm-map-fail-closed",
+    "non_target_host_target_mapping_policy": "not-target-owned-and-not-a-sentinel-target",
     "bundle_ids": [
       "com.apple.IconComposer",
       "org.blenderfoundation.blender",

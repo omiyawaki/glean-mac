@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -174,6 +176,169 @@ class FixedPlanTests(unittest.TestCase):
         )
         with self.assertRaises(PlanError):
             validate_plan(plan)
+
+    def test_target_identity_scope_mutation_rejected(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        plan["target_identity"]["identity_scope"] = "target-bearing-mapping-v1"
+        with self.assertRaises(PlanError):
+            validate_plan(plan)
+
+
+class ExecutableMappingObserverTests(unittest.TestCase):
+    @staticmethod
+    def region(
+        *,
+        address: int = 0x1000,
+        size: int = 0x1000,
+        path: str = "/usr/bin/python3",
+        protection: int = preflight.VM_PROT_EXECUTE,
+        mode: int = stat.S_IFREG | 0o755,
+    ) -> preflight.ProcRegionWithPathInfo:
+        row = preflight.ProcRegionWithPathInfo()
+        row.prp_prinfo.pri_address = address
+        row.prp_prinfo.pri_size = size
+        row.prp_prinfo.pri_offset = 0
+        row.prp_prinfo.pri_protection = protection
+        row.prp_vip.vip_vi.vi_stat.vst_mode = mode
+        row.prp_vip.vip_vi.vi_stat.vst_dev = 1
+        row.prp_vip.vip_vi.vi_stat.vst_ino = 2
+        row.prp_vip.vip_vi.vi_stat.vst_gen = 3
+        row.prp_vip.vip_vi.vi_stat.vst_nlink = 1
+        if path:
+            row.prp_vip.vip_path = path.encode("utf-8")
+        return row
+
+    def test_ctypes_layout_matches_reviewed_macos_abi(self) -> None:
+        self.assertEqual(preflight.CTYPE_LAYOUT_SIZES, preflight.EXPECTED_CTYPE_LAYOUT_SIZES)
+
+    def test_zero_bsd_read_with_live_pid_fails_closed(self) -> None:
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(3)
+            return 0
+
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ):
+            with self.assertRaisesRegex(RuntimeError, "still-live pid"):
+                preflight.process_bsd_info(42, context="unit", allow_gone=True)
+
+    def test_zero_bsd_read_is_gone_only_when_existence_probe_agrees(self) -> None:
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(3)
+            return 0
+
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=False
+        ):
+            self.assertIsNone(preflight.process_bsd_info(42, context="unit", allow_gone=True))
+
+    def test_region_walk_rejects_partial_record(self) -> None:
+        row = self.region()
+        expected = ctypes.sizeof(preflight.ProcRegionWithPathInfo)
+        with self.assertRaisesRegex(RuntimeError, "partial record"):
+            preflight.walk_executable_mappings_checked(
+                123,
+                query_region=lambda _pid, _address: (expected - 1, 0, row),
+            )
+
+    def test_region_walk_rejects_nonadvancing_record(self) -> None:
+        row = self.region(address=0, size=0)
+        expected = ctypes.sizeof(preflight.ProcRegionWithPathInfo)
+        with self.assertRaisesRegex(RuntimeError, "persistent zero-size"):
+            preflight.walk_executable_mappings_checked(
+                123,
+                query_region=lambda _pid, _address: (expected, 0, row),
+            )
+
+    def test_region_walk_retries_transient_zero_size_record(self) -> None:
+        zero = self.region(address=0, size=0)
+        valid = self.region(address=0x1000, size=0x1000)
+        calls = 0
+
+        def query(_pid: int, _address: int):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return ctypes.sizeof(preflight.ProcRegionWithPathInfo), 0, zero
+            if calls == 2:
+                return ctypes.sizeof(preflight.ProcRegionWithPathInfo), 0, valid
+            return 0, 0, self.region()
+
+        mappings, regions = preflight.walk_executable_mappings_checked(42, query_region=query)
+        self.assertEqual(regions, 1)
+        self.assertEqual(len(mappings), 1)
+        self.assertEqual(calls, 3)
+
+    def test_region_walk_rejects_uint64_overflow(self) -> None:
+        row = self.region(address=preflight.UINT64_MAX, size=2)
+        expected = ctypes.sizeof(preflight.ProcRegionWithPathInfo)
+        with self.assertRaisesRegex(RuntimeError, "overflowing"):
+            preflight.walk_executable_mappings_checked(
+                123,
+                query_region=lambda _pid, _address: (expected, 0, row),
+            )
+
+    def test_region_walk_rejects_missing_bounded_completion(self) -> None:
+        row = self.region()
+        expected = ctypes.sizeof(preflight.ProcRegionWithPathInfo)
+        with self.assertRaisesRegex(RuntimeError, "exceeded 1 records"):
+            preflight.walk_executable_mappings_checked(
+                123,
+                maximum_region_count=1,
+                query_region=lambda _pid, _address: (expected, 0, row),
+            )
+
+    def test_region_walk_rejects_empty_regular_executable_path(self) -> None:
+        row = self.region(path="")
+        expected = ctypes.sizeof(preflight.ProcRegionWithPathInfo)
+        with self.assertRaisesRegex(RuntimeError, "empty path"):
+            preflight.walk_executable_mappings_checked(
+                123,
+                query_region=lambda _pid, _address: (expected, 0, row),
+            )
+
+    def test_fallback_mapping_classifier_detects_target_bundle_mapping(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        mappings = [
+            {"path": "/usr/bin/python3"},
+            {
+                "path": (
+                    "/Applications/Blender.app/Contents/Frameworks/"
+                    "ArbitraryHelper.framework/Versions/A/ArbitraryHelper"
+                )
+            },
+        ]
+        self.assertFalse(preflight.target_path_candidate("/usr/bin/python3", plan["target_identity"]))
+        self.assertEqual(
+            preflight.target_mapping_paths(mappings, plan["target_identity"]),
+            [mappings[1]["path"]],
+        )
+
+    def test_translocated_target_bundle_helper_is_detected_by_reviewed_app_name(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        path = (
+            "/private/var/folders/example/AppTranslocation/UUID/d/"
+            "Icon Composer 2 Beta.app/Contents/XPCServices/Renderer.xpc/Contents/MacOS/Renderer"
+        )
+        self.assertTrue(preflight.target_path_candidate(path, plan["target_identity"]))
+
+    def test_live_unlinked_pid_1504_audited_mapping_regression_when_available(self) -> None:
+        pid = 1504
+        if pid not in preflight.all_pids_checked():
+            self.skipTest("PID 1504 is not present")
+        info = preflight.process_bsd_info(pid, context="PID 1504 regression", allow_gone=True)
+        if info is None:
+            self.skipTest("PID 1504 no longer has a live BSD identity")
+        path, _ = preflight._proc_pidpath_once(pid)
+        if path is not None:
+            self.skipTest("PID 1504 no longer exercises the unlinked-executable fallback")
+        snapshot = preflight.audited_executable_mappings_checked(pid)
+        self.assertEqual(snapshot["pid"], pid)
+        self.assertEqual(snapshot["start_seconds"], int(info.pbi_start_tvsec))
+        self.assertEqual(snapshot["start_microseconds"], int(info.pbi_start_tvusec))
+        self.assertGreater(snapshot["regions_enumerated"], 0)
+        self.assertTrue(snapshot["executable_mappings"])
+        self.assertTrue(all(row["path"].startswith("/") for row in snapshot["executable_mappings"]))
 
 
 class NamespaceAndObserverTests(unittest.TestCase):

@@ -659,6 +659,26 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
         and canonical_row.get("observed_fixed_plan_sha256") == expected_plan_hash
         and canonical_row.get("expected_fixed_plan_sha256") == expected_plan_hash
     )
+    baseline_row = native_checks.get("pre_existing_target_process_baseline_unchanged", {})
+    fallback_row = baseline_row.get("audit_token_bound_deleted_executable_fixture", {}) if isinstance(baseline_row, dict) else {}
+    mappings = fallback_row.get("executable_mappings", []) if isinstance(fallback_row, dict) else []
+    snapshot_latency = baseline_row.get("exact_production_snapshot_latency_seconds") if isinstance(baseline_row, dict) else None
+    audited_fallback_bound = (
+        isinstance(baseline_row, dict)
+        and baseline_row.get("baseline") == baseline_row.get("final") == baseline_row.get("exact_production_snapshot")
+        and isinstance(snapshot_latency, (int, float)) and not isinstance(snapshot_latency, bool) and 0 < snapshot_latency <= 0.25
+        and baseline_row.get("fallback_mapping_classifier_detects_target_bundle_mapping") is True
+        and baseline_row.get("complete_unrelated_mapping_set_classified_non_target") is True
+        and baseline_row.get("audit_token_stable_execution_accepted") is True
+        and baseline_row.get("audit_token_exec_transition_rejected") is True
+        and isinstance(fallback_row, dict)
+        and fallback_row.get("passed") is True
+        and fallback_row.get("proc_pidpath_failed_closed") is True
+        and fallback_row.get("unlinked_regular_executable_mapping_observed") is True
+        and fallback_row.get("classified_non_target_without_pid_name_signer_or_path_exception") is True
+        and isinstance(mappings, list)
+        and any(isinstance(row, dict) and row.get("link_count") == 0 for row in mappings)
+    )
     missing_checks = sorted(REQUIRED_NATIVE_SELFTEST_CHECKS - set(native_checks))
     failed_checks = sorted(
         name
@@ -687,6 +707,7 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
             and not missing_checks
             and not failed_checks
             and canonical_plan_bound
+            and audited_fallback_bound
         ),
         "evidence_mode": "parse-preflight-selftest-report-only",
         "production_launcher_invoked": False,
@@ -697,6 +718,7 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
         "missing_required_checks": missing_checks,
         "failed_required_checks": failed_checks,
         "python_swift_full_plan_hash_bound": canonical_plan_bound,
+        "audit_token_bound_unlinked_executable_fallback": audited_fallback_bound,
         "expected_fixed_plan_sha256": expected_plan_hash,
         "executed_selftest_argv": executed_argv,
         "harmless_argv_only": harmless_argv,

@@ -204,6 +204,28 @@ def validate_preflight_artifact_semantics(
             "native self-test does not prove Python/Swift full-plan canonical hash equality",
             failures,
         )
+        baseline_row = checks.get("pre_existing_target_process_baseline_unchanged", {})
+        fallback_row = baseline_row.get("audit_token_bound_deleted_executable_fixture", {}) if isinstance(baseline_row, dict) else {}
+        mappings = fallback_row.get("executable_mappings", []) if isinstance(fallback_row, dict) else []
+        snapshot_latency = baseline_row.get("exact_production_snapshot_latency_seconds") if isinstance(baseline_row, dict) else None
+        require(
+            isinstance(baseline_row, dict)
+            and baseline_row.get("baseline") == baseline_row.get("final") == baseline_row.get("exact_production_snapshot")
+            and finite_number(snapshot_latency) and 0 < snapshot_latency <= 0.25
+            and baseline_row.get("fallback_mapping_classifier_detects_target_bundle_mapping") is True
+            and baseline_row.get("complete_unrelated_mapping_set_classified_non_target") is True
+            and baseline_row.get("audit_token_stable_execution_accepted") is True
+            and baseline_row.get("audit_token_exec_transition_rejected") is True
+            and isinstance(fallback_row, dict)
+            and fallback_row.get("passed") is True
+            and fallback_row.get("proc_pidpath_failed_closed") is True
+            and fallback_row.get("unlinked_regular_executable_mapping_observed") is True
+            and fallback_row.get("classified_non_target_without_pid_name_signer_or_path_exception") is True
+            and isinstance(mappings, list)
+            and any(isinstance(row, dict) and row.get("link_count") == 0 for row in mappings),
+            "native self-test lacks measured audit-token-bound unlinked-executable fallback evidence",
+            failures,
+        )
         for name in sorted(SELFTEST_FAILURE_SCENARIOS):
             row = checks.get(name) if isinstance(checks.get(name), dict) else {}
             child = row.get("child_live") if isinstance(row.get("child_live"), dict) else {}

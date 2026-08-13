@@ -11,6 +11,7 @@ import json
 import os
 import plistlib
 import re
+import stat
 import subprocess
 import threading
 import time
@@ -46,8 +47,16 @@ PROTECTED_HEAD_PATHS = (
     "Sources",
     "build-app.sh",
 )
-EXECUTABLE_CACHE: dict[str, tuple[str | None, str | None]] = {}
 PROC_PIDTBSDINFO = 3
+PROC_PIDREGIONPATHINFO = 8
+PROC_PIDPATHINFO_MAXSIZE = 4096
+MAXPATHLEN = 1024
+VM_PROT_EXECUTE = 0x04
+TASK_AUDIT_TOKEN = 15
+KERN_SUCCESS = 0
+MACH_PORT_NULL = 0
+MAX_EXECUTABLE_REGION_COUNT = 65_536
+UINT64_MAX = (1 << 64) - 1
 
 
 class ProcBSDInfo(ctypes.Structure):
@@ -77,9 +86,138 @@ class ProcBSDInfo(ctypes.Structure):
     ]
 
 
+class Fsid(ctypes.Structure):
+    _fields_ = [("val", ctypes.c_int32 * 2)]
+
+
+class VinfoStat(ctypes.Structure):
+    _fields_ = [
+        ("vst_dev", ctypes.c_uint32),
+        ("vst_mode", ctypes.c_uint16),
+        ("vst_nlink", ctypes.c_uint16),
+        ("vst_ino", ctypes.c_uint64),
+        ("vst_uid", ctypes.c_uint32),
+        ("vst_gid", ctypes.c_uint32),
+        ("vst_atime", ctypes.c_int64),
+        ("vst_atimensec", ctypes.c_int64),
+        ("vst_mtime", ctypes.c_int64),
+        ("vst_mtimensec", ctypes.c_int64),
+        ("vst_ctime", ctypes.c_int64),
+        ("vst_ctimensec", ctypes.c_int64),
+        ("vst_birthtime", ctypes.c_int64),
+        ("vst_birthtimensec", ctypes.c_int64),
+        ("vst_size", ctypes.c_int64),
+        ("vst_blocks", ctypes.c_int64),
+        ("vst_blksize", ctypes.c_int32),
+        ("vst_flags", ctypes.c_uint32),
+        ("vst_gen", ctypes.c_uint32),
+        ("vst_rdev", ctypes.c_uint32),
+        ("vst_qspare", ctypes.c_int64 * 2),
+    ]
+
+
+class VnodeInfo(ctypes.Structure):
+    _fields_ = [
+        ("vi_stat", VinfoStat),
+        ("vi_type", ctypes.c_int32),
+        ("vi_pad", ctypes.c_int32),
+        ("vi_fsid", Fsid),
+    ]
+
+
+class VnodeInfoPath(ctypes.Structure):
+    _fields_ = [("vip_vi", VnodeInfo), ("vip_path", ctypes.c_char * MAXPATHLEN)]
+
+
+class ProcRegionInfo(ctypes.Structure):
+    _fields_ = [
+        ("pri_protection", ctypes.c_uint32),
+        ("pri_max_protection", ctypes.c_uint32),
+        ("pri_inheritance", ctypes.c_uint32),
+        ("pri_flags", ctypes.c_uint32),
+        ("pri_offset", ctypes.c_uint64),
+        ("pri_behavior", ctypes.c_uint32),
+        ("pri_user_wired_count", ctypes.c_uint32),
+        ("pri_user_tag", ctypes.c_uint32),
+        ("pri_pages_resident", ctypes.c_uint32),
+        ("pri_pages_shared_now_private", ctypes.c_uint32),
+        ("pri_pages_swapped_out", ctypes.c_uint32),
+        ("pri_pages_dirtied", ctypes.c_uint32),
+        ("pri_ref_count", ctypes.c_uint32),
+        ("pri_shadow_depth", ctypes.c_uint32),
+        ("pri_share_mode", ctypes.c_uint32),
+        ("pri_private_pages_resident", ctypes.c_uint32),
+        ("pri_shared_pages_resident", ctypes.c_uint32),
+        ("pri_obj_id", ctypes.c_uint32),
+        ("pri_depth", ctypes.c_uint32),
+        ("pri_address", ctypes.c_uint64),
+        ("pri_size", ctypes.c_uint64),
+    ]
+
+
+class ProcRegionWithPathInfo(ctypes.Structure):
+    _fields_ = [("prp_prinfo", ProcRegionInfo), ("prp_vip", VnodeInfoPath)]
+
+
+class AuditToken(ctypes.Structure):
+    _fields_ = [("val", ctypes.c_uint32 * 8)]
+
+
+class ProcessGone(RuntimeError):
+    """The enumerated PID vanished or was reused before it could be bound."""
+
+
+class MainExecutableUnresolved(RuntimeError):
+    """A stable live execution has no authoritative main-executable path."""
+
+
+CTYPE_LAYOUT_SIZES = {
+    "proc_bsdinfo": ctypes.sizeof(ProcBSDInfo),
+    "proc_regioninfo": ctypes.sizeof(ProcRegionInfo),
+    "vnode_info": ctypes.sizeof(VnodeInfo),
+    "vnode_info_path": ctypes.sizeof(VnodeInfoPath),
+    "proc_regionwithpathinfo": ctypes.sizeof(ProcRegionWithPathInfo),
+    "audit_token_t": ctypes.sizeof(AuditToken),
+}
+EXPECTED_CTYPE_LAYOUT_SIZES = {
+    "proc_bsdinfo": 136,
+    "proc_regioninfo": 96,
+    "vnode_info": 152,
+    "vnode_info_path": 1176,
+    "proc_regionwithpathinfo": 1272,
+    "audit_token_t": 32,
+}
+if CTYPE_LAYOUT_SIZES != EXPECTED_CTYPE_LAYOUT_SIZES:
+    raise RuntimeError(
+        f"libproc/Mach ctypes ABI layout mismatch: observed={CTYPE_LAYOUT_SIZES} "
+        f"expected={EXPECTED_CTYPE_LAYOUT_SIZES}"
+    )
+
+
 LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
 LIBPROC.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
 LIBPROC.proc_pidinfo.restype = ctypes.c_int
+LIBPROC.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
+LIBPROC.proc_listallpids.restype = ctypes.c_int
+LIBPROC.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+LIBPROC.proc_pidpath.restype = ctypes.c_int
+LIBPROC.proc_pidpath_audittoken.argtypes = [ctypes.POINTER(AuditToken), ctypes.c_void_p, ctypes.c_uint32]
+LIBPROC.proc_pidpath_audittoken.restype = ctypes.c_int
+
+LIBSYSTEM = ctypes.CDLL(None, use_errno=True)
+LIBSYSTEM.task_name_for_pid.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.POINTER(ctypes.c_uint32)]
+LIBSYSTEM.task_name_for_pid.restype = ctypes.c_int
+LIBSYSTEM.task_info.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+LIBSYSTEM.task_info.restype = ctypes.c_int
+LIBSYSTEM.mach_port_deallocate.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+LIBSYSTEM.mach_port_deallocate.restype = ctypes.c_int
+MACH_TASK_SELF = ctypes.c_uint32.in_dll(LIBSYSTEM, "mach_task_self_").value
+
+LIBBSM = ctypes.CDLL("/usr/lib/libbsm.dylib", use_errno=True)
+LIBBSM.audit_token_to_pid.argtypes = [AuditToken]
+LIBBSM.audit_token_to_pid.restype = ctypes.c_int
+LIBBSM.audit_token_to_pidversion.argtypes = [AuditToken]
+LIBBSM.audit_token_to_pidversion.restype = ctypes.c_int
 
 
 def utc_now() -> str:
@@ -397,29 +535,463 @@ def snapshot_a1_namespace() -> dict[str, Any]:
     return {"entries": entries, "sha256": sha256_bytes(canonical_json_bytes(entries))}
 
 
-def ps_rows() -> list[tuple[int, int, int, str]]:
-    proc = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,pgid=,comm="], text=True, capture_output=True, check=True, timeout=2)
-    rows: list[tuple[int, int, int, str]] = []
-    for line in proc.stdout.splitlines():
-        match = re.match(r"\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$", line)
-        if not match:
-            raise RuntimeError(f"malformed ps row: {line!r}")
-        rows.append((int(match[1]), int(match[2]), int(match[3]), match[4]))
-    return rows
+def all_pids_checked() -> list[int]:
+    """Enumerate the complete libproc PID table without accepting truncation."""
+    ctypes.set_errno(0)
+    required = LIBPROC.proc_listallpids(None, 0)
+    if required <= 0:
+        raise RuntimeError(f"proc_listallpids sizing failed: count={required} errno={ctypes.get_errno()}")
+    capacity = required + 256
+    for _ in range(6):
+        buffer = (ctypes.c_int * capacity)()
+        ctypes.set_errno(0)
+        observed = LIBPROC.proc_listallpids(buffer, ctypes.sizeof(buffer))
+        if observed < 0:
+            raise RuntimeError(f"proc_listallpids failed: count={observed} errno={ctypes.get_errno()}")
+        if observed < capacity:
+            return sorted({int(pid) for pid in buffer[:observed] if pid > 0})
+        capacity *= 2
+    raise RuntimeError("proc_listallpids remained truncated after bounded retries")
 
 
-def pid_path(pid: int) -> str:
-    proc = subprocess.run(["/usr/sbin/lsof", "-a", "-p", str(pid), "-d", "txt", "-Fn"], text=True, capture_output=True, timeout=2)
-    candidates = [line[1:] for line in proc.stdout.splitlines() if line.startswith("n/")]
-    executable_candidates = [candidate for candidate in candidates if ".app/Contents/MacOS/" in candidate or candidate.endswith(("/Blender", "/ictool", "/inkscape"))]
-    if proc.returncode != 0 or not executable_candidates:
-        raise RuntimeError(f"could not resolve exact executable for candidate target PID {pid}")
-    return executable_candidates[0]
+def same_process_start(left: ProcBSDInfo, right: ProcBSDInfo) -> bool:
+    return (
+        left.pbi_pid == right.pbi_pid
+        and left.pbi_start_tvsec == right.pbi_start_tvsec
+        and left.pbi_start_tvusec == right.pbi_start_tvusec
+    )
+
+
+def _pid_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError as error:
+        raise RuntimeError(f"kill(pid, 0) failed for pid {pid}: errno={error.errno}") from error
+
+
+def process_bsd_info(pid: int, *, context: str, allow_gone: bool = False) -> ProcBSDInfo | None:
+    info = ProcBSDInfo()
+    expected = ctypes.sizeof(info)
+    ctypes.set_errno(0)
+    observed = LIBPROC.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), expected)
+    if observed == expected:
+        if info.pbi_pid != pid:
+            raise RuntimeError(f"proc_pidinfo {context} returned pid {info.pbi_pid} for requested pid {pid}")
+        return info
+    code = ctypes.get_errno()
+    # `proc_pidinfo` can return zero with stale or ambiguous errno state.  A
+    # missing BSD row is absence only when a separate kernel existence probe
+    # also proves ESRCH; otherwise the still-live identity remains fail-closed.
+    if not _pid_exists(pid):
+        if allow_gone:
+            return None
+        raise ProcessGone(f"pid {pid} vanished during {context}")
+    raise RuntimeError(
+        f"proc_pidinfo {context} failed for still-live pid {pid}: observed={observed} expected={expected} errno={code}"
+    )
+
+
+def process_absence_or_reuse_confirmed(pid: int, initial: ProcBSDInfo) -> bool:
+    """Prove exit/PID reuse without converting same-live API failure to absence."""
+    confirmation = ProcBSDInfo()
+    expected = ctypes.sizeof(confirmation)
+    ctypes.set_errno(0)
+    observed = LIBPROC.proc_pidinfo(
+        pid,
+        PROC_PIDTBSDINFO,
+        0,
+        ctypes.byref(confirmation),
+        expected,
+    )
+    if observed == expected:
+        if confirmation.pbi_pid != pid:
+            return False
+        return not same_process_start(initial, confirmation)
+    return not _pid_exists(pid)
+
+
+def raise_mapping_failure_or_confirmed_absence(
+    error: Exception,
+    *,
+    pid: int,
+    initial: ProcBSDInfo,
+    context: str,
+) -> None:
+    if process_absence_or_reuse_confirmed(pid, initial):
+        raise ProcessGone(f"pid {pid} exited or was reused {context}") from error
+    raise error
+
+
+def _proc_pidpath_once(pid: int) -> tuple[str | None, int]:
+    buffer = ctypes.create_string_buffer(PROC_PIDPATHINFO_MAXSIZE)
+    ctypes.set_errno(0)
+    observed = LIBPROC.proc_pidpath(pid, buffer, len(buffer))
+    code = ctypes.get_errno()
+    if observed <= 0:
+        return None, code
+    raw = buffer.raw
+    terminator = raw.find(b"\0")
+    if terminator < 0:
+        raise RuntimeError(f"proc_pidpath returned an unterminated path for pid {pid}")
+    try:
+        path = raw[:terminator].decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise RuntimeError(f"proc_pidpath returned non-UTF-8 bytes for pid {pid}") from error
+    if not path or not path.startswith("/"):
+        raise RuntimeError(f"proc_pidpath returned an empty or non-absolute path for pid {pid}: {path!r}")
+    return path, code
+
+
+def _decode_kernel_name(info: ProcBSDInfo) -> str:
+    raw = bytes(info.pbi_name) or bytes(info.pbi_comm)
+    try:
+        return raw.split(b"\0", 1)[0].decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise RuntimeError(f"proc_bsdinfo returned a non-UTF-8 process name for pid {info.pbi_pid}") from error
+
+
+def _query_region(pid: int, address: int) -> tuple[int, int, ProcRegionWithPathInfo]:
+    row = ProcRegionWithPathInfo()
+    ctypes.set_errno(0)
+    observed = LIBPROC.proc_pidinfo(
+        pid,
+        PROC_PIDREGIONPATHINFO,
+        address,
+        ctypes.byref(row),
+        ctypes.sizeof(row),
+    )
+    return observed, ctypes.get_errno(), row
+
+
+def _vnode_path(row: ProcRegionWithPathInfo, pid: int) -> str:
+    path_address = ctypes.addressof(row.prp_vip) + VnodeInfoPath.vip_path.offset
+    raw = ctypes.string_at(path_address, MAXPATHLEN)
+    terminator = raw.find(b"\0")
+    if terminator < 0:
+        raise RuntimeError(f"regular executable vnode path is unterminated for pid {pid}")
+    try:
+        path = raw[:terminator].decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise RuntimeError(f"regular executable vnode path is non-UTF-8 for pid {pid}") from error
+    if not path:
+        raise RuntimeError(f"regular executable vnode has an empty path for pid {pid}")
+    if not path.startswith("/"):
+        raise RuntimeError(f"regular executable vnode has a non-absolute path for pid {pid}: {path!r}")
+    return path
+
+
+def walk_executable_mappings_checked(
+    pid: int,
+    *,
+    maximum_region_count: int = MAX_EXECUTABLE_REGION_COUNT,
+    query_region: Any = _query_region,
+) -> tuple[list[dict[str, Any]], int]:
+    """Walk every VM region and return every regular executable mapping."""
+    if maximum_region_count <= 0:
+        raise RuntimeError(f"invalid executable-region limit for pid {pid}")
+    expected = ctypes.sizeof(ProcRegionWithPathInfo)
+    next_address = 0
+    mappings: list[dict[str, Any]] = []
+    region_count = 0
+    completed = False
+    zero_size_retries = 0
+    for _ in range(maximum_region_count):
+        observed, code, row = query_region(pid, next_address)
+        if observed == 0:
+            if code not in (0, errno.EINVAL):
+                raise RuntimeError(
+                    f"PROC_PIDREGIONPATHINFO terminated unexpectedly for pid {pid} at address {next_address}: errno={code}"
+                )
+            completed = True
+            break
+        if observed != expected:
+            raise RuntimeError(
+                f"PROC_PIDREGIONPATHINFO returned a partial record for pid {pid} at address {next_address}: "
+                f"observed={observed} expected={expected} errno={code}"
+            )
+        info = row.prp_prinfo
+        address = int(info.pri_address)
+        size = int(info.pri_size)
+        if size == 0:
+            zero_size_retries += 1
+            if zero_size_retries > 3:
+                raise RuntimeError(
+                    f"persistent zero-size executable-region record for pid {pid} at address {next_address}"
+                )
+            time.sleep(0.0005)
+            continue
+        zero_size_retries = 0
+        region_count += 1
+        if address < next_address or address > UINT64_MAX - size:
+            raise RuntimeError(f"non-advancing or overflowing executable-region walk for pid {pid}")
+        advanced = address + size
+        if advanced <= next_address:
+            raise RuntimeError(f"executable-region walk did not advance for pid {pid}")
+        next_address = advanced
+        if not (int(info.pri_protection) & VM_PROT_EXECUTE):
+            continue
+        vnode = row.prp_vip.vip_vi.vi_stat
+        if not stat.S_ISREG(int(vnode.vst_mode)):
+            continue
+        path = _vnode_path(row, pid)
+        mappings.append(
+            {
+                "address": address,
+                "size": size,
+                "offset": int(info.pri_offset),
+                "protection": int(info.pri_protection),
+                "device": int(vnode.vst_dev),
+                "inode": int(vnode.vst_ino),
+                "generation": int(vnode.vst_gen),
+                "link_count": int(vnode.vst_nlink),
+                "path": path,
+            }
+        )
+    if not completed:
+        raise RuntimeError(f"executable-region walk exceeded {maximum_region_count} records for pid {pid}")
+    if region_count <= 0 or not mappings:
+        raise RuntimeError(f"complete region walk found no regular executable mapping for pid {pid}")
+    return sorted(mappings, key=lambda row: (row["address"], row["path"])), region_count
+
+
+def _task_audit_token(task: int, pid: int) -> tuple[AuditToken, int]:
+    token = AuditToken()
+    count = ctypes.c_uint32(ctypes.sizeof(token) // ctypes.sizeof(ctypes.c_uint32))
+    result = LIBSYSTEM.task_info(task, TASK_AUDIT_TOKEN, ctypes.byref(token), ctypes.byref(count))
+    expected_count = ctypes.sizeof(token) // ctypes.sizeof(ctypes.c_uint32)
+    if result != KERN_SUCCESS or count.value != expected_count:
+        raise RuntimeError(
+            f"TASK_AUDIT_TOKEN read failed for pid {pid}: kern_return={result} count={count.value} expected={expected_count}"
+        )
+    token_pid = LIBBSM.audit_token_to_pid(token)
+    if token_pid != pid:
+        raise RuntimeError(f"TASK_AUDIT_TOKEN named pid {token_pid} for requested pid {pid}")
+    return token, int(LIBBSM.audit_token_to_pidversion(token))
+
+
+def _audit_token_values(token: AuditToken) -> tuple[int, ...]:
+    return tuple(int(value) for value in token.val)
+
+
+def _proc_pidpath_audittoken_once(token: AuditToken, pid: int) -> tuple[str | None, int]:
+    buffer = ctypes.create_string_buffer(PROC_PIDPATHINFO_MAXSIZE)
+    token_copy = AuditToken()
+    token_copy.val[:] = token.val[:]
+    ctypes.set_errno(0)
+    observed = LIBPROC.proc_pidpath_audittoken(ctypes.byref(token_copy), buffer, len(buffer))
+    code = ctypes.get_errno()
+    if observed <= 0:
+        return None, code
+    raw = buffer.raw
+    terminator = raw.find(b"\0")
+    if terminator < 0:
+        raise RuntimeError(f"proc_pidpath_audittoken returned an unterminated path for pid {pid}")
+    try:
+        path = raw[:terminator].decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise RuntimeError(f"proc_pidpath_audittoken returned non-UTF-8 bytes for pid {pid}") from error
+    if not path or not path.startswith("/"):
+        raise RuntimeError(f"proc_pidpath_audittoken returned an invalid path for pid {pid}: {path!r}")
+    return path, code
+
+
+def audited_main_executable_identity_checked(pid: int) -> dict[str, Any]:
+    """Bind a main-executable path read to one audit-token pidversion."""
+    transition_evidence: list[str] = []
+    for attempt in range(3):
+        before = process_bsd_info(pid, context="before audited main-executable resolution")
+        assert before is not None
+        task = ctypes.c_uint32(MACH_PORT_NULL)
+        result = LIBSYSTEM.task_name_for_pid(MACH_TASK_SELF, pid, ctypes.byref(task))
+        if result != KERN_SUCCESS or task.value == MACH_PORT_NULL:
+            if task.value != MACH_PORT_NULL:
+                LIBSYSTEM.mach_port_deallocate(MACH_TASK_SELF, task.value)
+            raise_mapping_failure_or_confirmed_absence(
+                RuntimeError(f"task_name_for_pid failed closed for pid {pid}: kern_return={result}"),
+                pid=pid,
+                initial=before,
+                context="during audited main-executable task-port acquisition",
+            )
+        try:
+            try:
+                before_token, before_pidversion = _task_audit_token(task.value, pid)
+            except Exception as error:
+                raise_mapping_failure_or_confirmed_absence(
+                    error,
+                    pid=pid,
+                    initial=before,
+                    context="during audited main-executable pre-read token",
+                )
+            path, path_errno = _proc_pidpath_audittoken_once(before_token, pid)
+            try:
+                after_token, after_pidversion = _task_audit_token(task.value, pid)
+                after = process_bsd_info(pid, context="after audited main-executable resolution")
+                assert after is not None
+            except Exception as error:
+                raise_mapping_failure_or_confirmed_absence(
+                    error,
+                    pid=pid,
+                    initial=before,
+                    context="during audited main-executable post-read identity",
+                )
+        finally:
+            deallocate_result = LIBSYSTEM.mach_port_deallocate(MACH_TASK_SELF, task.value)
+        if deallocate_result != KERN_SUCCESS:
+            raise RuntimeError(f"mach_port_deallocate failed for audited pid {pid}: kern_return={deallocate_result}")
+        if not same_process_start(before, after):
+            raise ProcessGone(f"pid {pid} exited or was reused during audited main-executable resolution")
+        execution_stable = (
+            before_pidversion == after_pidversion
+            and _audit_token_values(before_token) == _audit_token_values(after_token)
+        )
+        if not execution_stable:
+            transition_evidence.append(
+                f"attempt {attempt + 1}: pidversion_before={before_pidversion} pidversion_after={after_pidversion}"
+            )
+            continue
+        if path is None:
+            raise MainExecutableUnresolved(
+                f"proc_pidpath_audittoken failed for stable live pid {pid}: errno={path_errno}"
+            )
+        return {
+            "pid": pid,
+            "start_seconds": int(before.pbi_start_tvsec),
+            "start_microseconds": int(before.pbi_start_tvusec),
+            "pidversion": before_pidversion,
+            "path": path,
+        }
+    raise RuntimeError(
+        f"process execution changed during three audited main-executable reads for pid {pid}: "
+        + "; ".join(transition_evidence)
+    )
+
+
+def audited_executable_mappings_checked(pid: int) -> dict[str, Any]:
+    """Bind a complete VM executable-map walk to one task audit-token execution."""
+    if pid <= 0:
+        raise RuntimeError(f"invalid process id {pid} for audited executable mapping scan")
+    transition_evidence: list[str] = []
+    for attempt in range(3):
+        before = process_bsd_info(pid, context="before audited mapping scan")
+        assert before is not None
+        task = ctypes.c_uint32(MACH_PORT_NULL)
+        result = LIBSYSTEM.task_name_for_pid(MACH_TASK_SELF, pid, ctypes.byref(task))
+        if result != KERN_SUCCESS or task.value == MACH_PORT_NULL:
+            if task.value != MACH_PORT_NULL:
+                LIBSYSTEM.mach_port_deallocate(MACH_TASK_SELF, task.value)
+            raise_mapping_failure_or_confirmed_absence(
+                RuntimeError(f"task_name_for_pid failed closed for pid {pid}: kern_return={result}"),
+                pid=pid,
+                initial=before,
+                context="during task-port acquisition",
+            )
+        scan_error: Exception | None = None
+        mappings: list[dict[str, Any]] = []
+        region_count = 0
+        try:
+            try:
+                before_token, before_pidversion = _task_audit_token(task.value, pid)
+            except Exception as error:
+                raise_mapping_failure_or_confirmed_absence(
+                    error,
+                    pid=pid,
+                    initial=before,
+                    context="during the pre-scan audit-token read",
+                )
+            try:
+                mappings, region_count = walk_executable_mappings_checked(pid)
+            except Exception as error:
+                scan_error = error
+            try:
+                after_token, after_pidversion = _task_audit_token(task.value, pid)
+                after = process_bsd_info(pid, context="after audited mapping scan")
+                assert after is not None
+            except Exception as error:
+                raise_mapping_failure_or_confirmed_absence(
+                    error,
+                    pid=pid,
+                    initial=before,
+                    context="during the post-scan identity read",
+                )
+        finally:
+            deallocate_result = LIBSYSTEM.mach_port_deallocate(MACH_TASK_SELF, task.value)
+        if deallocate_result != KERN_SUCCESS:
+            raise RuntimeError(f"mach_port_deallocate failed for audited pid {pid}: kern_return={deallocate_result}")
+        execution_stable = (
+            same_process_start(before, after)
+            and before_pidversion == after_pidversion
+            and _audit_token_values(before_token) == _audit_token_values(after_token)
+        )
+        if scan_error is not None:
+            if execution_stable:
+                raise scan_error
+            if not same_process_start(before, after):
+                raise ProcessGone(f"pid {pid} exited or was reused during the failed executable-region walk")
+            transition_evidence.append(
+                f"attempt {attempt + 1}: mapping scan raced with process execution change; scan_error={scan_error}"
+            )
+            continue
+        if execution_stable:
+            return {
+                "pid": pid,
+                "start_seconds": int(before.pbi_start_tvsec),
+                "start_microseconds": int(before.pbi_start_tvusec),
+                "pidversion": before_pidversion,
+                "regions_enumerated": region_count,
+                "executable_mappings": mappings,
+            }
+        transition_evidence.append(
+            f"attempt {attempt + 1}: start_stable={same_process_start(before, after)} "
+            f"pidversion_before={before_pidversion} pidversion_after={after_pidversion}"
+        )
+    raise RuntimeError(
+        f"process execution changed during three audited mapping scans for pid {pid}: {'; '.join(transition_evidence)}"
+    )
+
+
+def resolve_process_executable_evidence(pid: int, initial: ProcBSDInfo) -> dict[str, Any]:
+    """Use proc_pidpath, falling back only for the same still-live process."""
+    try:
+        main = audited_main_executable_identity_checked(pid)
+    except MainExecutableUnresolved:
+        pass
+    else:
+        if (
+            main["start_seconds"] != int(initial.pbi_start_tvsec)
+            or main["start_microseconds"] != int(initial.pbi_start_tvusec)
+        ):
+            raise ProcessGone(f"pid {pid} changed process instance before audited main-executable resolution")
+        return {
+            "kind": "audit-token-bound-main-executable",
+            "path": main["path"],
+            "mappings": [],
+            "start_seconds": main["start_seconds"],
+            "start_microseconds": main["start_microseconds"],
+            "pidversion": main["pidversion"],
+        }
+    audited = audited_executable_mappings_checked(pid)
+    if (
+        audited["start_seconds"] != int(initial.pbi_start_tvsec)
+        or audited["start_microseconds"] != int(initial.pbi_start_tvusec)
+    ):
+        raise ProcessGone(f"pid {pid} changed process instance before audited executable fallback")
+    return {
+        "kind": "audited_executable_mappings",
+        "path": None,
+        "mappings": audited["executable_mappings"],
+        "start_seconds": audited["start_seconds"],
+        "start_microseconds": audited["start_microseconds"],
+        "pidversion": audited["pidversion"],
+        "regions_enumerated": audited["regions_enumerated"],
+    }
 
 
 def bundle_identity(executable: str) -> str | None:
-    if executable in EXECUTABLE_CACHE:
-        return EXECUTABLE_CACHE[executable][0]
     parts = Path(executable).parts
     apps = [Path(*parts[: index + 1]) for index, part in enumerate(parts) if part.endswith(".app")]
     bundle_id: str | None = None
@@ -428,48 +1000,112 @@ def bundle_identity(executable: str) -> str | None:
         try:
             with info.open("rb") as handle:
                 value = plistlib.load(handle).get("CFBundleIdentifier")
-            bundle_id = value if isinstance(value, str) else None
+            if not isinstance(value, str) or not value:
+                raise RuntimeError(f"target-like app bundle identifier is missing for {executable}")
+            bundle_id = value
         except (OSError, plistlib.InvalidFileException):
             raise RuntimeError(f"could not resolve target bundle identity for {executable}")
-    EXECUTABLE_CACHE[executable] = (bundle_id, None)
     return bundle_id
 
 
-def process_kernel_identity(pid: int) -> tuple[int, int, int, int]:
-    info = ProcBSDInfo()
-    observed = LIBPROC.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), ctypes.sizeof(info))
-    if observed != ctypes.sizeof(info) or info.pbi_pid != pid:
-        code = ctypes.get_errno()
-        raise RuntimeError(f"could not resolve microsecond kernel identity for target PID {pid}: observed={observed} errno={code}")
-    return int(info.pbi_ppid), int(info.pbi_pgid), int(info.pbi_start_tvsec), int(info.pbi_start_tvusec)
+def target_path_policy(identity: dict[str, Any]) -> tuple[set[str], set[str], set[str]]:
+    exact = set(identity["exact_executables"])
+    prefixes: set[str] = set()
+    markers: set[str] = set()
+    for executable in exact:
+        # Greedy matching intentionally selects the innermost app bundle for
+        # nested paths such as Xcode.app/.../Icon Composer.app/Contents/.
+        match = re.search(r"^(.*\.app)/Contents/", executable)
+        if match:
+            root = match.group(1)
+            prefixes.add(root + "/Contents/")
+            markers.add("/" + Path(root).name + "/Contents/")
+    return exact, prefixes, markers
+
+
+def target_path_candidate(path: str, identity: dict[str, Any]) -> bool:
+    exact, prefixes, markers = target_path_policy(identity)
+    return (
+        path in exact
+        or any(path.startswith(prefix) for prefix in prefixes)
+        or any(marker in path for marker in markers)
+        or Path(path).name in set(identity["process_names"])
+    )
+
+
+def target_mapping_paths(mappings: list[dict[str, Any]], identity: dict[str, Any]) -> list[str]:
+    """Classify every executable mapping; never select only the first mapping."""
+    matches = {str(mapping["path"]) for mapping in mappings if target_path_candidate(str(mapping["path"]), identity)}
+    return sorted(matches)
 
 
 def target_snapshot(plan: dict[str, Any]) -> list[dict[str, Any]]:
     identity = plan["target_identity"]
-    exact = set(identity["exact_executables"])
+    if identity.get("identity_scope") != "target-owned-process-v1":
+        raise RuntimeError("target identity scope is not the reviewed target-owned-process policy")
     bundle_ids = set(identity["bundle_ids"])
     process_names = set(identity["process_names"])
     rows: list[dict[str, Any]] = []
-    for pid, ppid, pgid, comm in ps_rows():
-        name = Path(comm).name
-        candidate = name in process_names or any(part in comm for part in ("Blender.app/", "Inkscape.app/", "Icon Composer"))
-        if not candidate:
+    for pid in all_pids_checked():
+        # proc_pidpath is intentionally the first all-PID discriminator. Some
+        # root/system processes permit proc_pidpath but deny PROC_PIDTBSDINFO;
+        # an exact non-target path is enough to skip them without weakening
+        # target coverage. Every unresolved path still enters the fail-closed
+        # BSD-start plus audit-token-bound VM-region fallback below.
+        quick_path, _ = _proc_pidpath_once(pid)
+        if quick_path is not None:
+            quick_candidate = target_path_candidate(quick_path, identity)
+            quick_bundle: str | None = None
+            if ".app/Contents/" in quick_path:
+                quick_bundle = bundle_identity(quick_path)
+            if not (quick_candidate or quick_bundle in bundle_ids or Path(quick_path).name in process_names):
+                continue
+        initial = process_bsd_info(pid, context="initial all-PID snapshot", allow_gone=True)
+        if initial is None:
             continue
-        executable = pid_path(pid)
-        observed_bundle = bundle_identity(executable)
-        is_target = executable in exact or observed_bundle in bundle_ids or name in process_names
+        try:
+            evidence = resolve_process_executable_evidence(pid, initial)
+        except ProcessGone:
+            continue
+        name = _decode_kernel_name(initial)
+        executable = evidence["path"]
+        observed_bundle: str | None = None
+        is_target = name in process_names
+        if executable is not None:
+            path_candidate = target_path_candidate(executable, identity)
+            if ".app/Contents/" in executable or path_candidate:
+                observed_bundle = bundle_identity(executable)
+            is_target = is_target or path_candidate or observed_bundle in bundle_ids
+        else:
+            mapped_targets = target_mapping_paths(evidence["mappings"], identity)
+            is_target = is_target or bool(mapped_targets)
+            executable = mapped_targets[0] if mapped_targets else evidence["mappings"][0]["path"]
+            if is_target and ".app/Contents/" in executable:
+                observed_bundle = bundle_identity(executable)
         if not is_target:
             continue
-        kernel_ppid, kernel_pgid, start_seconds, start_microseconds = process_kernel_identity(pid)
-        if (kernel_ppid, kernel_pgid) != (ppid, pgid):
-            raise RuntimeError(f"target PID {pid} parent/group identity changed during snapshot")
+        final = process_bsd_info(pid, context="final target identity confirmation")
+        assert final is not None
+        if (
+            int(final.pbi_start_tvsec) != evidence["start_seconds"]
+            or int(final.pbi_start_tvusec) != evidence["start_microseconds"]
+        ):
+            raise RuntimeError(f"target PID {pid} changed process instance during snapshot")
+        try:
+            kernel_pgid = os.getpgid(pid)
+        except OSError as error:
+            raise RuntimeError(f"getpgid failed for target PID {pid}: errno={error.errno}") from error
+        if kernel_pgid != int(final.pbi_pgid):
+            raise RuntimeError(f"target PID {pid} process-group identity changed during snapshot")
         rows.append(
             {
                 "pid": pid,
-                "ppid": ppid,
-                "pgid": pgid,
-                "start_seconds": start_seconds,
-                "start_microseconds": start_microseconds,
+                "ppid": int(final.pbi_ppid),
+                "pgid": kernel_pgid,
+                "start_seconds": evidence["start_seconds"],
+                "start_microseconds": evidence["start_microseconds"],
+                "pidversion": evidence["pidversion"],
+                "identity_kind": evidence["kind"],
                 "executable": executable,
                 "bundle_id": observed_bundle,
                 "process_name": name,

@@ -44,6 +44,12 @@ let targetExecutableFragments = [
     "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/",
     "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/",
 ]
+let targetBundleContentsMarkers = Set([
+    "/Blender.app/Contents/",
+    "/Inkscape.app/Contents/",
+    "/Icon Composer.app/Contents/",
+    "/Icon Composer 2 Beta.app/Contents/",
+])
 let exactTargetExecutables = Set([
     "/Applications/Blender.app/Contents/MacOS/Blender",
     "/Applications/Inkscape.app/Contents/MacOS/inkscape",
@@ -822,7 +828,14 @@ func validateExactFixedDAGObject(_ root: [String: Any], contract: FixedDAGContra
         throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG preflight timing contract mismatch"])
     }
     guard let targetIdentity = root["target_identity"] as? [String: Any],
-          Set(targetIdentity.keys) == ["bundle_ids", "exact_executables", "process_names"],
+          Set(targetIdentity.keys) == [
+              "bundle_ids", "classification", "exact_executables", "identity_scope",
+              "non_target_host_target_mapping_policy", "process_names", "unresolved_main_executable_policy",
+          ],
+          targetIdentity["identity_scope"] as? String == "target-owned-process-v1",
+          targetIdentity["classification"] as? String == "stable-pid-start-main-executable-bundle-or-process-name",
+          targetIdentity["unresolved_main_executable_policy"] as? String == "audit-token-bound-complete-executable-vm-map-fail-closed",
+          targetIdentity["non_target_host_target_mapping_policy"] as? String == "not-target-owned-and-not-a-sentinel-target",
           Set(targetIdentity["bundle_ids"] as? [String] ?? []) == Set(targetBundleIDs),
           Set(targetIdentity["exact_executables"] as? [String] ?? []) == exactTargetExecutables,
           Set(targetIdentity["process_names"] as? [String] ?? []) == targetProcessNames else {
@@ -2046,22 +2059,114 @@ func executableBundleID(_ path: String) throws -> String? {
     return value
 }
 
+func containingAppContentsRoot(_ path: String) -> String? {
+    let parts = URL(fileURLWithPath: path).standardizedFileURL.pathComponents
+    guard let appIndex = parts.lastIndex(where: { $0.hasSuffix(".app") }) else { return nil }
+    return NSString.path(withComponents: Array(parts.prefix(appIndex + 1))) + "/Contents/"
+}
+
+func targetPathCandidate(_ path: String, acceptedPrefixes: Set<String>) -> Bool {
+    exactTargetExecutables.contains(path)
+        || acceptedPrefixes.contains(where: { path.hasPrefix($0) })
+        || targetBundleContentsMarkers.contains(where: { path.contains($0) })
+        || targetProcessNames.contains(URL(fileURLWithPath: path).lastPathComponent)
+}
+
+/// Adds live translocation roots without narrowing the exhaustive PID scan.
+/// A target-like NSWorkspace row with incomplete identity is an uncertainty,
+/// not permission to ignore the row.
+func liveTargetExecutablePrefixesChecked() throws -> Set<String> {
+    var prefixes = Set(targetExecutableFragments)
+    let staticPrefixes = prefixes
+    for app in NSWorkspace.shared.runningApplications {
+        let bundleID = app.bundleIdentifier ?? ""
+        let path = app.executableURL?.path ?? ""
+        let localizedName = app.localizedName ?? ""
+        let name = localizedName.isEmpty ? URL(fileURLWithPath: path).lastPathComponent : localizedName
+        let looksTarget = targetBundleIDs.contains(bundleID)
+            || targetProcessNames.contains(name)
+            || (!path.isEmpty && targetPathCandidate(path, acceptedPrefixes: staticPrefixes))
+        guard looksTarget else { continue }
+        guard app.processIdentifier > 0, !bundleID.isEmpty, !path.isEmpty,
+              let contentsRoot = containingAppContentsRoot(path) else {
+            throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "NSWorkspace returned an incomplete target-like application identity"])
+        }
+        prefixes.insert(contentsRoot)
+    }
+    return prefixes
+}
+
+func auditedMappingTargets(
+    _ snapshot: AuditedExecutableMappingSnapshot,
+    acceptedPrefixes: Set<String>
+) -> [AuditedExecutableMapping] {
+    snapshot.executableMappings.filter { mapping in
+        targetPathCandidate(mapping.path, acceptedPrefixes: acceptedPrefixes)
+    }.sorted { left, right in
+        if (left.offset == 0) != (right.offset == 0) { return left.offset == 0 }
+        if left.address != right.address { return left.address < right.address }
+        return left.path < right.path
+    }
+}
+
 func currentExactTargetProcessSnapshot() throws -> [[String: Any]] {
     var rows: [[String: Any]] = []
+    let acceptedPrefixes = try liveTargetExecutablePrefixesChecked()
     for pid in try allPIDsChecked() {
-        let identity: StableProcessIdentity
-        do { identity = try stableProcessIdentityChecked(pid) }
-        catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ESRCH) { continue }
-        let name = URL(fileURLWithPath: identity.executablePath).lastPathComponent
-        let pathCandidate = exactTargetExecutables.contains(identity.executablePath)
-            || targetExecutableFragments.contains(where: { identity.executablePath.hasPrefix($0) })
-        let nameCandidate = targetProcessNames.contains(name)
-        guard pathCandidate || nameCandidate else { continue }
-        let bundleID = try executableBundleID(identity.executablePath)
-        guard pathCandidate || (bundleID.map(targetBundleIDs.contains) ?? false) else { continue }
+        if let preliminaryPath = pidPath(pid),
+           !targetPathCandidate(preliminaryPath, acceptedPrefixes: acceptedPrefixes) {
+            continue
+        }
+        let executablePath: String
+        let startSeconds: UInt64
+        let startMicroseconds: UInt64
+        let pidVersion: Int32
+        let identityKind: String
+        do {
+            let preliminary = try stableProcessIdentityChecked(pid)
+            guard targetPathCandidate(preliminary.executablePath, acceptedPrefixes: acceptedPrefixes) else { continue }
+            do {
+                let identity = try auditedMainExecutableIdentityChecked(pid)
+                guard targetPathCandidate(identity.executablePath, acceptedPrefixes: acceptedPrefixes) else { continue }
+                executablePath = identity.executablePath
+                startSeconds = identity.startSeconds
+                startMicroseconds = identity.startMicroseconds
+                pidVersion = identity.pidVersion
+                identityKind = "audit-token-bound-main-executable"
+            } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EIO) {
+                let audited = try auditedExecutableMappingsChecked(pid)
+                let targetMappings = auditedMappingTargets(audited, acceptedPrefixes: acceptedPrefixes)
+                guard let representative = targetMappings.first else { continue }
+                executablePath = representative.path
+                startSeconds = audited.startSeconds
+                startMicroseconds = audited.startMicroseconds
+                pidVersion = audited.pidVersion
+                identityKind = "audit-token-bound-executable-mappings"
+            }
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ESRCH) {
+            continue
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EIO) {
+            // Keep the exhaustive all-PID scan. A still-live PID whose main
+            // path was unlinked is inspected as one stable execution using
+            // TASK_AUDIT_TOKEN pidversion plus every regular executable VM
+            // mapping. Only a complete non-target mapping set may be skipped.
+            let audited = try auditedExecutableMappingsChecked(pid)
+            let targetMappings = auditedMappingTargets(audited, acceptedPrefixes: acceptedPrefixes)
+            guard let representative = targetMappings.first else { continue }
+            executablePath = representative.path
+            startSeconds = audited.startSeconds
+            startMicroseconds = audited.startMicroseconds
+            pidVersion = audited.pidVersion
+            identityKind = "audit-token-bound-executable-mappings"
+        }
+        let name = URL(fileURLWithPath: executablePath).lastPathComponent
+        let bundleID = try executableBundleID(executablePath)
         var bsd = proc_bsdinfo()
         let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size))
-        guard observed == Int32(MemoryLayout<proc_bsdinfo>.size) else {
+        guard observed == Int32(MemoryLayout<proc_bsdinfo>.size),
+              bsd.pbi_pid == UInt32(pid),
+              bsd.pbi_start_tvsec == startSeconds,
+              UInt64(bsd.pbi_start_tvusec) == startMicroseconds else {
             throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo parent/group resolution failed for target pid \(pid)"])
         }
         let pgid = getpgid(pid)
@@ -2072,9 +2177,11 @@ func currentExactTargetProcessSnapshot() throws -> [[String: Any]] {
             "pid": Int(pid),
             "ppid": Int(bsd.pbi_ppid),
             "pgid": Int(pgid),
-            "start_seconds": identity.startSeconds,
-            "start_microseconds": identity.startMicroseconds,
-            "executable": identity.executablePath,
+            "start_seconds": startSeconds,
+            "start_microseconds": startMicroseconds,
+            "pidversion": Int(pidVersion),
+            "identity_kind": identityKind,
+            "executable": executablePath,
             "bundle_id": bundleID ?? NSNull(),
             "process_name": name,
         ])
@@ -2860,7 +2967,7 @@ func runSupervised(
     let detachedIdentityPIDs = cleanupLease.detachedIdentityPIDs()
     for identity in cleanupLease.snapshotIdentities().filter({ $0.pid != childPID }) {
         do {
-            let current = try stableProcessIdentityIfAlive(identity.pid)
+            let current = try stableTrackedProcessIdentityIfAlive(identity.pid)
             descendantDeath.append([
                 "pid": Int(identity.pid),
                 "dead": current == nil,
@@ -3143,7 +3250,7 @@ func selftestRunningTargetApplicationSnapshot() throws -> [[String: Any]] {
         guard pid > 0, !path.isEmpty, !bundleID.isEmpty else {
             throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application identity is incomplete"])
         }
-        let identity = try stableProcessIdentityChecked(pid)
+        let identity = try auditedMainExecutableIdentityChecked(pid)
         guard identity.executablePath == path else {
             throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application path differs from proc identity for pid \(pid)"])
         }
@@ -3165,12 +3272,81 @@ func selftestRunningTargetApplicationSnapshot() throws -> [[String: Any]] {
             "pgid": Int(pgid),
             "start_seconds": identity.startSeconds,
             "start_microseconds": identity.startMicroseconds,
+            "pidversion": Int(identity.pidVersion),
+            "identity_kind": "audit-token-bound-main-executable",
             "executable": identity.executablePath,
             "bundle_id": bundleID,
             "process_name": name,
         ])
     }
     return rows.sorted { ($0["pid"] as? Int ?? -1) < ($1["pid"] as? Int ?? -1) }
+}
+
+func deletedExecutableAuditFallbackSelftest(_ tmpRoot: String) throws -> [String: Any] {
+    let fixtureRoot = "\(tmpRoot)/deleted-executable-audit"
+    try FileManager.default.createDirectory(atPath: fixtureRoot, withIntermediateDirectories: true)
+    let executablePath = "\(fixtureRoot)/neutral-sleep-fixture"
+    try FileManager.default.copyItem(atPath: "/bin/sleep", toPath: executablePath)
+    guard chmod(executablePath, 0o755) == 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "could not mark deleted-executable fixture executable"])
+    }
+    let child = try spawnCommand(
+        [executablePath, "5"],
+        stdoutPath: "\(fixtureRoot)/stdout.txt",
+        stderrPath: "\(fixtureRoot)/stderr.txt"
+    )
+    defer {
+        _ = kill(-child.pgid, SIGKILL)
+        _ = kill(child.pid, SIGKILL)
+        _ = waitChildBlocking(child.pid, timeout: 1.0)
+    }
+    usleep(100_000)
+    guard unlink(executablePath) == 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "could not unlink the live neutral executable fixture"])
+    }
+    var procPIDPathFailedClosed = false
+    do {
+        _ = try stableProcessIdentityChecked(child.pid)
+    } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EIO) {
+        procPIDPathFailedClosed = true
+    }
+    let audited = try auditedExecutableMappingsChecked(child.pid)
+    let mappedFixture = audited.executableMappings.first { mapping in
+        mapping.path == executablePath && mapping.linkCount == 0
+    }
+    let currentPrefixes = try liveTargetExecutablePrefixesChecked()
+    let classifiedNonTarget = auditedMappingTargets(audited, acceptedPrefixes: currentPrefixes).isEmpty
+    return [
+        "pid": Int(child.pid),
+        "pgid": Int(child.pgid),
+        "proc_pidpath_failed_closed": procPIDPathFailedClosed,
+        "audit_pidversion": audited.pidVersion,
+        "regions_enumerated": audited.regionsEnumerated,
+        "executable_mapping_count": audited.executableMappings.count,
+        "executable_mappings": audited.executableMappings.map { mapping in
+            [
+                "path": mapping.path,
+                "offset": mapping.offset,
+                "device": mapping.device,
+                "inode": mapping.inode,
+                "generation": mapping.generation,
+                "link_count": mapping.linkCount,
+            ] as [String: Any]
+        },
+        "unlinked_regular_executable_mapping_observed": mappedFixture != nil,
+        "unlinked_mapping": mappedFixture.map { mapping in
+            [
+                "path": mapping.path,
+                "offset": mapping.offset,
+                "device": mapping.device,
+                "inode": mapping.inode,
+                "generation": mapping.generation,
+                "link_count": mapping.linkCount,
+            ] as [String: Any]
+        } ?? [:],
+        "classified_non_target_without_pid_name_signer_or_path_exception": classifiedNonTarget,
+        "passed": procPIDPathFailedClosed && mappedFixture != nil && classifiedNonTarget,
+    ]
 }
 
 final class ClosureSupervisionFault: SupervisionFaultProvider {
@@ -3669,9 +3845,38 @@ time.sleep(10)
     checks["unrelated_pid_negative_test_survives_target_reaping"] = checkRow(unrelatedAlive, ["unrelated_pid": Int(unrelated?.pid ?? -1), "unrelated_pgid": Int(unrelated?.pgid ?? -1)])
     do {
         let finalTargetProcessSnapshot = try selftestRunningTargetApplicationSnapshot()
+        let exactSnapshotStarted = monotonicSeconds()
+        let exactProductionTargetSnapshot = try currentExactTargetProcessSnapshot()
+        let exactSnapshotLatency = monotonicSeconds() - exactSnapshotStarted
+        let deletedExecutableFallback = try deletedExecutableAuditFallbackSelftest(tmpRoot)
+        let acceptedPrefixes = try liveTargetExecutablePrefixesChecked()
+        let syntheticGenericHost = AuditedExecutableMappingSnapshot(
+            pid: 4242,
+            startSeconds: 1,
+            startMicroseconds: 2,
+            pidVersion: 3,
+            regionsEnumerated: 2,
+            executableMappings: [
+                AuditedExecutableMapping(address: 0x1000, size: 0x1000, offset: 0, protection: UInt32(VM_PROT_EXECUTE), device: 1, inode: 2, generation: 3, linkCount: 1, path: "/usr/bin/python3"),
+                AuditedExecutableMapping(address: 0x3000, size: 0x1000, offset: 0, protection: UInt32(VM_PROT_EXECUTE), device: 4, inode: 5, generation: 6, linkCount: 1, path: "/Applications/Blender.app/Contents/Helpers/random-name"),
+            ]
+        )
+        let syntheticUnrelatedHost = AuditedExecutableMappingSnapshot(
+            pid: 4243,
+            startSeconds: 1,
+            startMicroseconds: 2,
+            pidVersion: 3,
+            regionsEnumerated: 1,
+            executableMappings: [
+                AuditedExecutableMapping(address: 0x1000, size: 0x1000, offset: 0, protection: UInt32(VM_PROT_EXECUTE), device: 7, inode: 8, generation: 9, linkCount: 0, path: "/private/var/db/deleted-unrelated-helper"),
+            ]
+        )
+        let genericHostTargetMappingDetected = !auditedMappingTargets(syntheticGenericHost, acceptedPrefixes: acceptedPrefixes).isEmpty
+        let completeUnrelatedMappingSetSkipped = auditedMappingTargets(syntheticUnrelatedHost, acceptedPrefixes: acceptedPrefixes).isEmpty
         let initialBytes = try JSONSerialization.data(withJSONObject: initialTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
         let finalBytes = try JSONSerialization.data(withJSONObject: finalTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
-        let unchanged = initialBytes == finalBytes
+        let exactProductionBytes = try JSONSerialization.data(withJSONObject: exactProductionTargetSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
+        let unchanged = initialBytes == finalBytes && initialBytes == exactProductionBytes
         var initial = proc_bsdinfo()
         initial.pbi_start_tvsec = 100
         initial.pbi_start_tvusec = 200
@@ -3720,23 +3925,48 @@ time.sleep(10)
             existenceProbe: 0,
             existenceErrno: 0
         )
+        let auditTokenStableExecutionAccepted = auditedProcessExecutionStayedStable(
+            beforeBSD: initial,
+            afterBSD: same,
+            beforePIDVersion: 77,
+            afterPIDVersion: 77
+        )
+        let auditTokenExecTransitionRejected = !auditedProcessExecutionStayedStable(
+            beforeBSD: initial,
+            afterBSD: same,
+            beforePIDVersion: 77,
+            afterPIDVersion: 78
+        )
         let pathRaceClassificationPassed = vanishedPIDIsAbsence
             && reusedPIDIsAbsence
             && unresolvedLivePIDFailsClosed
             && zeroByteLivePIDFailsClosed
             && confirmationAPIFailureFailsClosed
             && partialConfirmationFailsClosed
+            && auditTokenStableExecutionAccepted
+            && auditTokenExecTransitionRejected
+            && genericHostTargetMappingDetected
+            && completeUnrelatedMappingSetSkipped
+            && exactSnapshotLatency <= maxSampleGapSeconds
+            && deletedExecutableFallback["passed"] as? Bool == true
         checks["pre_existing_target_process_baseline_unchanged"] = checkRow(unchanged && pathRaceClassificationPassed, [
             "baseline_process_count": initialTargetProcessSnapshot.count,
             "baseline": initialTargetProcessSnapshot,
             "final": finalTargetProcessSnapshot,
+            "exact_production_snapshot": exactProductionTargetSnapshot,
+            "exact_production_snapshot_latency_seconds": exactSnapshotLatency,
+            "audit_token_bound_deleted_executable_fixture": deletedExecutableFallback,
+            "fallback_mapping_classifier_detects_target_bundle_mapping": genericHostTargetMappingDetected,
+            "complete_unrelated_mapping_set_classified_non_target": completeUnrelatedMappingSetSkipped,
+            "audit_token_stable_execution_accepted": auditTokenStableExecutionAccepted,
+            "audit_token_exec_transition_rejected": auditTokenExecTransitionRejected,
             "vanished_unrelated_pid_classified_as_absent": vanishedPIDIsAbsence,
             "reused_pid_classified_as_absent": reusedPIDIsAbsence,
             "still_live_unresolved_pid_fails_closed": unresolvedLivePIDFailsClosed,
             "zero_byte_confirmation_live_pid_fails_closed": zeroByteLivePIDFailsClosed,
             "confirmation_api_failure_fails_closed": confirmationAPIFailureFailsClosed,
             "partial_confirmation_fails_closed": partialConfirmationFailsClosed,
-            "policy": "only the exact pre-existing target-process baseline may persist during target-free self-test",
+            "policy": "exhaustive all-PID target baseline with audit-token-bound executable-region fallback; only the exact pre-existing target-process baseline may persist",
         ])
     } catch {
         checks["pre_existing_target_process_baseline_unchanged"] = checkRow(false, ["error": error.localizedDescription])

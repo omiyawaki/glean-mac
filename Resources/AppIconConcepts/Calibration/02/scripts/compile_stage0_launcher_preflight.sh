@@ -25,12 +25,12 @@ mkdir -p "$(dirname "${PRODUCTION_BIN}")" "${LOG_DIR}" "${REVIEW_DIR}"
   /usr/bin/swiftc -version
   /usr/bin/xcrun swiftc -version 2>/dev/null || true
   printf 'native_source=%s\n' "${NATIVE_SOURCES[@]}"
-  echo "compile_production_command=/usr/bin/swiftc ${NATIVE_SOURCES[*]} ${SRC} -o ${PRODUCTION_BIN}"
-  echo "compile_test_command=/usr/bin/swiftc -D CAL02_SELFTEST ${NATIVE_SOURCES[*]} ${SRC} -o ${TEST_BIN}"
+  echo "compile_production_command=/usr/bin/swiftc ${NATIVE_SOURCES[*]} ${SRC} -lbsm -o ${PRODUCTION_BIN}"
+  echo "compile_test_command=/usr/bin/swiftc -D CAL02_SELFTEST ${NATIVE_SOURCES[*]} ${SRC} -lbsm -o ${TEST_BIN}"
 } > "${TRANSCRIPT}"
 
-/usr/bin/swiftc "${NATIVE_SOURCES[@]}" "${SRC}" -o "${PRODUCTION_BIN}" >> "${TRANSCRIPT}" 2>&1
-/usr/bin/swiftc -D CAL02_SELFTEST "${NATIVE_SOURCES[@]}" "${SRC}" -o "${TEST_BIN}" >> "${TRANSCRIPT}" 2>&1
+/usr/bin/swiftc "${NATIVE_SOURCES[@]}" "${SRC}" -lbsm -o "${PRODUCTION_BIN}" >> "${TRANSCRIPT}" 2>&1
+/usr/bin/swiftc -D CAL02_SELFTEST "${NATIVE_SOURCES[@]}" "${SRC}" -lbsm -o "${TEST_BIN}" >> "${TRANSCRIPT}" 2>&1
 /usr/bin/shasum -a 256 "${PRODUCTION_BIN}" | awk '{print $1}' > "${PRODUCTION_HASH_FILE}"
 /usr/bin/shasum -a 256 "${TEST_BIN}" | awk '{print $1}' > "${TEST_HASH_FILE}"
 echo "production_sha256=$(cat "${PRODUCTION_HASH_FILE}")" >> "${TRANSCRIPT}"

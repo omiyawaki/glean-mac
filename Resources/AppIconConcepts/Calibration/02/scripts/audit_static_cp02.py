@@ -208,6 +208,11 @@ def main() -> int:
     signature_body = swift_function_body(launcher, "verifyReviewSignature")
     sealed_preflight_body = swift_function_body(launcher, "validateSealedPreflight")
     window_body = swift_function_body(launcher, "sampleWindowViolation")
+    target_snapshot_body = swift_function_body(launcher, "currentExactTargetProcessSnapshot")
+    mapping_scan_body = swift_function_body(files.get("native/ProcessSafety.swift", ""), "auditedExecutableMappingsChecked")
+    main_identity_body = swift_function_body(files.get("native/ProcessSafety.swift", ""), "auditedMainExecutableIdentityChecked")
+    process_safety = files.get("native/ProcessSafety.swift", "")
+    preflight_observer = files.get("run_target_free_preflight.py", "")
 
     for removed in ("focus_supervisor.swift", "run_focus_supervisor.sh", "stage0_authorization.py", "focus_sentinel.py"):
         require(removed not in files, f"removed production bypass file is still present: {removed}", failures)
@@ -230,6 +235,22 @@ def main() -> int:
     require("validateFrozenProofBeforeIctool" in launcher and "frozen proof file inventory/hash/git-blob mismatch" in launcher, "native launcher lacks frozen ArchivalPacket pre-ictool gate", failures)
     require("validateStaticEvidenceManifest(plan:" in launcher and "frozen_dag_sha256" in launcher, "native launcher does not bind reviewed static evidence/DAG hash", failures)
     require("validateCleanReviewedInputs" in launcher, "native launcher does not require clean reviewed/protected inputs before target launch", failures)
+    target_identity = fixed_plan.get("target_identity", {}) if fixed_plan else {}
+    require(
+        target_identity.get("identity_scope") == "target-owned-process-v1"
+        and target_identity.get("classification") == "stable-pid-start-main-executable-bundle-or-process-name"
+        and target_identity.get("unresolved_main_executable_policy") == "audit-token-bound-complete-executable-vm-map-fail-closed"
+        and target_identity.get("non_target_host_target_mapping_policy") == "not-target-owned-and-not-a-sentinel-target",
+        "tracked target-owned process identity boundary is missing or changed",
+        failures,
+    )
+    require(all(token in process_safety for token in ("TASK_AUDIT_TOKEN", "audit_token_to_pidversion", "PROC_PIDREGIONPATHINFO", "65_536", "regular executable vnode has an empty path", "process execution changed during three audited mapping scans")), "native process safety lacks the complete audit-token-bound executable-region fallback", failures)
+    require(all(token in main_identity_body for token in ("proc_pidpath_audittoken", "auditedExecutionTokenChecked", "pidVersion", "process execution changed during three audited main-executable reads")), "native target main-executable resolution is not audit-token pidversion bound", failures)
+    require("stableProcessIdentityChecked" not in mapping_scan_body and "task_name_for_pid" in mapping_scan_body and "auditedProcessExecutionStayedStable" in mapping_scan_body, "audit-token mapping fallback is not isolated from strict stable process identity", failures)
+    require(all(token in target_snapshot_body for token in ("allPIDsChecked()", "auditedMainExecutableIdentityChecked", "auditedExecutableMappingsChecked", "Int(EIO)", "liveTargetExecutablePrefixesChecked")) and "proc_listpidspath" not in target_snapshot_body, "target snapshot is not an exhaustive all-PID scan with audit-token-bound main identity and fail-closed mapping fallback", failures)
+    require(all(token in preflight_observer for token in ("proc_listallpids", "proc_pidpath_audittoken", "audited_main_executable_identity_checked", "audited_executable_mappings_checked", "process_absence_or_reuse_confirmed", "target-owned-process-v1")) and "proc_listpidspath" not in preflight_observer, "Python target-free observer does not mirror the reviewed exhaustive target-owned identity policy", failures)
+    require(all(token in launcher for token in ("deletedExecutableAuditFallbackSelftest", "proc_pidpath_failed_closed", "fallback_mapping_classifier_detects_target_bundle_mapping", "audit_token_exec_transition_rejected", "exact_production_snapshot_latency_seconds")), "native self-test does not measure the audited unlinked-executable fallback and target-mapping classifier", failures)
+    require("-lbsm" in files.get("compile_stage0_launcher_preflight.sh", ""), "native compile path does not link the reviewed audit-token conversion library", failures)
     require("Resources/AppIconConcepts/Palettes" in launcher and "validateProtectedPathContract" in launcher and "--untracked-files=all" in launcher, "native launcher does not derive an exact untracked-aware protected-path checkpoint including Palettes", failures)
     require(all(token in launcher for token in ("/usr/bin/sandbox-exec", "(deny process-fork)", "noForkSandboxExecutableSHA256", "fixedProcessPolicySHA256", '"spawn_argv"', '"spawn_argv_sha256"')), "native launcher does not bind the exact target no-fork execution envelope/report evidence", failures)
     require("validateNoForkSandboxExecutable" in launcher and "com.apple.sandbox-exec" in launcher and "Platform identifier" in launcher, "native launcher does not validate the security-critical sandbox-exec bytes/signature identity before target execution", failures)
@@ -413,6 +434,26 @@ def main() -> int:
         and canonical_row.get("observed_fixed_plan_sha256") == expected_plan_hash
         and canonical_row.get("expected_fixed_plan_sha256") == expected_plan_hash,
         "native launcher self-test does not prove Python/Swift full-plan canonical hash equality",
+        failures,
+    )
+    baseline_row = checks.get("pre_existing_target_process_baseline_unchanged", {})
+    fallback_row = baseline_row.get("audit_token_bound_deleted_executable_fixture", {}) if isinstance(baseline_row, dict) else {}
+    fallback_mappings = fallback_row.get("executable_mappings", []) if isinstance(fallback_row, dict) else []
+    snapshot_latency = baseline_row.get("exact_production_snapshot_latency_seconds") if isinstance(baseline_row, dict) else None
+    require(
+        isinstance(baseline_row, dict)
+        and baseline_row.get("baseline") == baseline_row.get("final") == baseline_row.get("exact_production_snapshot")
+        and isinstance(snapshot_latency, (int, float)) and not isinstance(snapshot_latency, bool) and 0 < snapshot_latency <= 0.25
+        and baseline_row.get("fallback_mapping_classifier_detects_target_bundle_mapping") is True
+        and baseline_row.get("complete_unrelated_mapping_set_classified_non_target") is True
+        and baseline_row.get("audit_token_exec_transition_rejected") is True
+        and isinstance(fallback_row, dict) and fallback_row.get("passed") is True
+        and fallback_row.get("proc_pidpath_failed_closed") is True
+        and fallback_row.get("unlinked_regular_executable_mapping_observed") is True
+        and fallback_row.get("classified_non_target_without_pid_name_signer_or_path_exception") is True
+        and isinstance(fallback_mappings, list)
+        and any(isinstance(row, dict) and row.get("link_count") == 0 for row in fallback_mappings),
+        "native launcher self-test lacks measured audit-token-bound executable-region fallback evidence",
         failures,
     )
     failure_scenarios = (

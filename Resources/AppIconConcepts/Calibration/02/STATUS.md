@@ -562,6 +562,21 @@ Updated: 2026-08-13
   focused-remediation budget. The successor retries `proc_pidpath` boundedly,
   skips only when a second kernel identity read proves exit or PID reuse, and
   continues to fail closed for any still-live unresolved process identity.
+- The successor now binds successful target main-executable reads to one
+  `TASK_AUDIT_TOKEN` pidversion, uses a complete executable-region walk only
+  when that main path is unresolved or deleted, retries transient zero-size
+  region markers boundedly, and treats short identity reads as absence only
+  when a separate kernel probe proves exit or PID reuse. Python preflight and
+  native launch-time observers enforce the same policy.
+- The target identity contract is explicitly `target-owned-process-v1`: a
+  stable execution whose main executable, bundle identity, or process identity
+  belongs to Blender, Inkscape, Icon Composer, or `ictool`. An unrelated host
+  that merely maps target-bundle code is not target-owned and is outside the
+  sentinel target definition. A complete continuous VM-map ban cannot meet the
+  250 ms sample budget with unprivileged libproc; `proc_listpidspath` was
+  measured and rejected because it reports open references rather than mapped
+  executable code. The fixed no-fork envelope continues to prevent launched
+  targets from creating unowned descendants.
 
 ## Storage Disposition
 

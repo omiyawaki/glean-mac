@@ -1185,3 +1185,31 @@ Every future icon-design session must:
 - **Next action:** Regenerate the tracked evidence, commit and push, seal the
   exact clean checkpoint again, and obtain two fresh PASS verdicts before
   issuing a new authorization.
+
+### 2026-08-13 — Target-owned process identity boundary
+
+- **Phase:** Background authoring stack setup; target-free identity hardening.
+- **Decision:** Define the sentinel target as a target-owned process: one stable
+  PID/start execution whose main executable, enclosing bundle identity, or
+  process identity is reviewed as Blender, Inkscape, Icon Composer, or
+  `ictool`. An unrelated host that merely maps bytes from a target bundle is
+  not target-owned and is not a sentinel target.
+- **Rationale:** A complete `proc_listpidspath` inventory is neither a mapping
+  proof nor compatible with the 250 ms sampling budget: it reports open file
+  references, produces non-target candidates, misses deleted/translocated
+  inventory, and took seconds for the complete bundle set. Continuous arbitrary
+  mapping exclusion would require a privileged Endpoint Security event monitor
+  or a relaxed sampling contract; neither is part of this calibration.
+- **Repair:** Bind target main-executable reads to pre/post
+  `TASK_AUDIT_TOKEN` pidversion. When the main path is unresolved or deleted,
+  use a bounded complete executable-region walk under the same execution
+  identity and fail closed on uncertainty. Retry transient zero-size region
+  markers, but reject persistent non-advancing records. Treat exit/PID reuse as
+  absence only with an independent kernel confirmation. Apply the same policy
+  to the native launcher and target-free Python observer.
+- **Safety:** The per-row no-fork sandbox remains the structural descendant
+  boundary; non-target foreground transitions remain allowed, target-owned
+  activation/windows remain violations, and no target runs during this repair.
+- **Next action:** Regenerate current tracked evidence, commit and push, then
+  produce a fresh clean sealed preflight and obtain two fresh independent PASS
+  verdicts before issuing a new one-use `CAL02-A1` authorization.
