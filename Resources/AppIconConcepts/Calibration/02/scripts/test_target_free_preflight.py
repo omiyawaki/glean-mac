@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import json
 import stat
 import tempfile
@@ -186,6 +187,14 @@ class FixedPlanTests(unittest.TestCase):
 
 class ExecutableMappingObserverTests(unittest.TestCase):
     @staticmethod
+    def bsd_info(*, pid: int = 42, seconds: int = 10, microseconds: int = 20) -> preflight.ProcBSDInfo:
+        row = preflight.ProcBSDInfo()
+        row.pbi_pid = pid
+        row.pbi_start_tvsec = seconds
+        row.pbi_start_tvusec = microseconds
+        return row
+
+    @staticmethod
     def region(
         *,
         address: int = 0x1000,
@@ -210,6 +219,10 @@ class ExecutableMappingObserverTests(unittest.TestCase):
 
     def test_ctypes_layout_matches_reviewed_macos_abi(self) -> None:
         self.assertEqual(preflight.CTYPE_LAYOUT_SIZES, preflight.EXPECTED_CTYPE_LAYOUT_SIZES)
+        self.assertEqual(
+            preflight.KINFO_PROCESS_PREFIX_LAYOUT,
+            preflight.EXPECTED_KINFO_PROCESS_PREFIX_LAYOUT,
+        )
 
     def test_zero_bsd_read_with_live_pid_fails_closed(self) -> None:
         def missing(_pid, _flavor, _arg, _buffer, _size):
@@ -218,6 +231,10 @@ class ExecutableMappingObserverTests(unittest.TestCase):
 
         with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
             preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(
+            preflight,
+            "kinfo_process_identity",
+            return_value={"pid": 42, "status": 2, "start_seconds": 10, "start_microseconds": 20},
         ):
             with self.assertRaisesRegex(RuntimeError, "still-live pid"):
                 preflight.process_bsd_info(42, context="unit", allow_gone=True)
@@ -231,6 +248,68 @@ class ExecutableMappingObserverTests(unittest.TestCase):
             preflight, "_pid_exists", return_value=False
         ):
             self.assertIsNone(preflight.process_bsd_info(42, context="unit", allow_gone=True))
+
+    def test_zero_bsd_read_with_confirmed_zombie_is_gone(self) -> None:
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(errno.ESRCH)
+            return 0
+
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(
+            preflight,
+            "kinfo_process_identity",
+            side_effect=[
+                {"pid": 42, "status": preflight.SZOMB, "start_seconds": 10, "start_microseconds": 20},
+                {"pid": 42, "status": preflight.SZOMB, "start_seconds": 10, "start_microseconds": 20},
+            ],
+        ), mock.patch.object(preflight.time, "sleep"):
+            self.assertIsNone(preflight.process_bsd_info(42, context="unit", allow_gone=True))
+
+    def test_zombie_confirmation_requires_two_identical_kernel_rows_or_proven_reap(self) -> None:
+        zombie = {"pid": 42, "status": preflight.SZOMB, "start_seconds": 10, "start_microseconds": 20}
+        live = {**zombie, "status": 2}
+        changed = {**zombie, "start_seconds": 11}
+        with mock.patch.object(preflight, "kinfo_process_identity", side_effect=[zombie, zombie]), mock.patch.object(
+            preflight.time, "sleep"
+        ):
+            self.assertTrue(preflight.process_is_confirmed_zombie(42))
+        with mock.patch.object(preflight, "kinfo_process_identity", return_value=live):
+            self.assertFalse(preflight.process_is_confirmed_zombie(42))
+        with mock.patch.object(preflight, "kinfo_process_identity", side_effect=[zombie, None]), mock.patch.object(
+            preflight.time, "sleep"
+        ), mock.patch.object(preflight, "_pid_exists", return_value=False):
+            self.assertTrue(preflight.process_is_confirmed_zombie(42))
+        with mock.patch.object(preflight, "kinfo_process_identity", side_effect=[zombie, None]), mock.patch.object(
+            preflight.time, "sleep"
+        ), mock.patch.object(preflight, "_pid_exists", return_value=True):
+            self.assertFalse(preflight.process_is_confirmed_zombie(42))
+        with mock.patch.object(preflight, "kinfo_process_identity", side_effect=[zombie, changed]), mock.patch.object(
+            preflight.time, "sleep"
+        ):
+            self.assertFalse(preflight.process_is_confirmed_zombie(42))
+        with mock.patch.object(preflight, "kinfo_process_identity", return_value=zombie):
+            self.assertFalse(preflight.process_is_confirmed_zombie(42, expected_start=(11, 20)))
+
+    def test_absence_or_reuse_confirmation_is_bound_to_initial_start(self) -> None:
+        initial = self.bsd_info()
+
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(errno.ESRCH)
+            return 0
+
+        zombie = {"pid": 42, "status": preflight.SZOMB, "start_seconds": 10, "start_microseconds": 20}
+        changed = {**zombie, "start_seconds": 11}
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(preflight, "kinfo_process_identity", side_effect=[zombie, zombie]), mock.patch.object(
+            preflight.time, "sleep"
+        ):
+            self.assertTrue(preflight.process_absence_or_reuse_confirmed(42, initial))
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(preflight, "kinfo_process_identity", return_value=changed):
+            self.assertFalse(preflight.process_absence_or_reuse_confirmed(42, initial))
 
     def test_region_walk_rejects_partial_record(self) -> None:
         row = self.region()
@@ -342,6 +421,42 @@ class ExecutableMappingObserverTests(unittest.TestCase):
 
 
 class NamespaceAndObserverTests(unittest.TestCase):
+    def test_checkpoint_append_once_rejects_duplicate_label(self) -> None:
+        checkpoints: list[dict[str, object]] = []
+        preflight.append_checkpoint_once(checkpoints, {"label": "before:example"})
+        with self.assertRaisesRegex(RuntimeError, "already recorded"):
+            preflight.append_checkpoint_once(checkpoints, {"label": "before:example"})
+        self.assertEqual(checkpoints, [{"label": "before:example"}])
+
+    def test_observer_stops_after_one_well_formed_identity_error(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        observer = preflight.ContinuousObserver(plan, interval=0.05, max_gap=0.25)
+        observer.baseline = []
+        observer.baseline_sha256 = preflight.snapshot_sha256([])
+        with mock.patch.object(preflight, "target_snapshot", side_effect=RuntimeError("injected identity failure")):
+            observer._run()
+        self.assertTrue(observer.stop_event.is_set())
+        self.assertEqual(len(observer.failures), 1)
+        self.assertEqual(len(observer.samples), 1)
+        row = observer.samples[0]
+        self.assertEqual(row["index"], 0)
+        self.assertIn("injected identity failure", row["error"])
+        self.assertGreaterEqual(row["ended_monotonic"], row["started_monotonic"])
+        self.assertGreaterEqual(row["sample_duration_seconds"], 0.0)
+        self.assertEqual(row["gap_since_previous_seconds"], 0.0)
+
+    def test_observer_stops_after_first_recorded_baseline_failure(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        observer = preflight.ContinuousObserver(plan, interval=0.05, max_gap=0.25)
+        observer.baseline = []
+        observer.baseline_sha256 = preflight.snapshot_sha256([])
+        changed = [{"pid": 99, "executable": "/unexpected"}]
+        with mock.patch.object(preflight, "target_snapshot", return_value=changed):
+            observer._run()
+        self.assertTrue(observer.stop_event.is_set())
+        self.assertEqual(len(observer.samples), 1)
+        self.assertEqual(observer.failures, ["target process baseline changed during target-free preflight"])
+
     def valid_observer(self) -> dict[str, object]:
         baseline: list[dict[str, object]] = []
         baseline_hash = preflight.snapshot_sha256(baseline)
@@ -450,6 +565,29 @@ class NamespaceAndObserverTests(unittest.TestCase):
         failures: list[str] = []
         check_static_gate.validate_observer_evidence(observer, load_plan(), failures)
         self.assertTrue(any("non-finite duration" in failure for failure in failures))
+
+    def test_checker_reads_finite_error_row_without_baseline_cascade(self) -> None:
+        observer = self.valid_observer()
+        observer["samples"] = [
+            {
+                "index": 0,
+                "started_monotonic": 1.0,
+                "ended_monotonic": 1.01,
+                "sample_duration_seconds": 0.01,
+                "gap_since_previous_seconds": 0.0,
+                "error": "injected identity failure",
+            }
+        ]
+        observer["sample_count"] = 1
+        observer["max_observed_gap_seconds"] = 0.0
+        observer["failures"] = ["target identity sample failed closed: injected identity failure"]
+        failures: list[str] = []
+        check_static_gate.validate_observer_evidence(observer, load_plan(), failures)
+        self.assertIn("target sample 0 recorded an identity error", failures)
+        self.assertIn("target observer recorded failures", failures)
+        self.assertFalse(any("differs from baseline" in failure for failure in failures))
+        self.assertFalse(any("did not match baseline" in failure for failure in failures))
+        self.assertFalse(any("non-finite" in failure for failure in failures))
 
     def test_checker_rejects_reordered_and_forged_observer_timing(self) -> None:
         observer = self.valid_observer()

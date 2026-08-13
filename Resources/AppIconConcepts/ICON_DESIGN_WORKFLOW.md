@@ -1213,3 +1213,35 @@ Every future icon-design session must:
 - **Next action:** Regenerate current tracked evidence, commit and push, then
   produce a fresh clean sealed preflight and obtain two fresh independent PASS
   verdicts before issuing a new one-use `CAL02-A1` authorization.
+
+### 2026-08-14 — Target-free zombie-lifecycle observer repair
+
+- **Phase:** Background authoring stack setup; target-free preflight observer
+  repair.
+- **Reviewed artifacts:** Clean pushed commit
+  `82d7631acba14e7fdda0ce5ab5588426a68cac58` and failed target-free seal
+  `preflight-5f757af2ca8449edba90963e305242b0`.
+- **Decision:** Preserve the failed seal and repair only the observer's
+  completed-but-unreaped child classification. Keep `CAL02-A1` and its focused
+  remediation budget unconsumed.
+- **Rationale:** Darwin may remove an unreaped child's
+  `PROC_PIDTBSDINFO` record while `kill(pid, 0)` still succeeds. The kernel
+  `KERN_PROC_PID` row remains with the exact PID/start time and `p_stat=SZOMB`.
+  The old observer correctly failed closed but repeated the same safe
+  identity error and eventually accumulated misleading gap/checkpoint
+  diagnostics.
+- **Repair:** Require two stable PID/start-bound `SZOMB` rows, or a
+  zombie-to-reaped transition plus fresh `kill(pid, 0)=ESRCH`, before treating
+  the transient child as absent. All live, reused, partial, malformed, and
+  ambiguous rows remain fail-closed. Stop continuous observation after the
+  first identity/cadence/stall/baseline failure, record finite timing once,
+  and append each immutable checkpoint label at most once.
+- **Evidence:** Forty-seven pure target-free fixtures, a live neutral
+  zombie/reap probe, a 200-child churn probe under continuous observation,
+  Python syntax checks, `git diff --check`, and a fresh independent read-only
+  re-audit pass. The exact two-process user-owned Icon Composer baseline stayed
+  unchanged; no production launcher or target tool ran.
+- **Next action:** Regenerate the acyclic tracked evidence, commit and push a
+  new immutable checkpoint, create one fresh nonce-bound target-free seal, and
+  obtain two fresh independent PASS verdicts before any `CAL02-A1`
+  authorization.

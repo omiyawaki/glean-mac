@@ -360,7 +360,8 @@ def validate_observer_evidence(observer: dict[str, Any], plan: dict[str, Any], f
             if not isinstance(sample, dict):
                 continue
             require(sample.get("index") == index, f"target sample index mismatch at {index}", failures)
-            require("error" not in sample, f"target sample {index} recorded an identity error", failures)
+            has_error = "error" in sample
+            require(not has_error, f"target sample {index} recorded an identity error", failures)
             started = sample.get("started_monotonic")
             ended = sample.get("ended_monotonic")
             duration = sample.get("sample_duration_seconds")
@@ -391,6 +392,8 @@ def validate_observer_evidence(observer: dict[str, Any], plan: dict[str, Any], f
             )
             recomputed_gaps.append(recomputed_gap)
             previous_start = started_value
+            if has_error:
+                continue
             require(sample.get("observed_sha256") == observer.get("baseline_sha256"), f"target sample {index} differs from baseline", failures)
             require(sample.get("matches_baseline") is True, f"target sample {index} did not match baseline", failures)
         claimed_max = observer.get("max_observed_gap_seconds")
@@ -427,7 +430,8 @@ def validate_immutable_checkpoints(
     expected_hash_rows: list[dict[str, str]] = []
     checkpoint_by_label: dict[str, dict[str, Any]] = {}
     if isinstance(checkpoints, list):
-        require([row.get("label") for row in checkpoints if isinstance(row, dict)] == expected_labels, "immutable checkpoint label/order/coverage mismatch", failures)
+        observed_labels = [row.get("label") for row in checkpoints if isinstance(row, dict)]
+        require(observed_labels == expected_labels, "immutable checkpoint label/order/coverage mismatch", failures)
         require(len(checkpoints) == len(expected_labels), "immutable checkpoint count mismatch", failures)
         for index, row in enumerate(checkpoints):
             if not isinstance(row, dict):
@@ -445,7 +449,7 @@ def validate_immutable_checkpoints(
             if isinstance(label, str):
                 checkpoint_by_label[label] = row
                 expected_hash_rows.append({"label": label, "state_sha256": row.get("state_sha256")})
-        require(len(checkpoint_by_label) == len(expected_labels), "immutable checkpoint labels are duplicated", failures)
+        require(len(set(observed_labels)) == len(observed_labels), "immutable checkpoint labels are duplicated", failures)
     require(payload.get("checkpoint_hashes") == expected_hash_rows, "immutable checkpoint hash index mismatch", failures)
     observed_commands = payload.get("commands")
     if isinstance(observed_commands, list):

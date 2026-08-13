@@ -13,6 +13,7 @@ import plistlib
 import re
 import stat
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -57,6 +58,59 @@ KERN_SUCCESS = 0
 MACH_PORT_NULL = 0
 MAX_EXECUTABLE_REGION_COUNT = 65_536
 UINT64_MAX = (1 << 64) - 1
+CTL_KERN = 1
+KERN_PROC = 14
+KERN_PROC_PID = 1
+KINFO_PROC_SIZE = 648
+KINFO_PROC_START_SECONDS_OFFSET = 0
+KINFO_PROC_START_MICROSECONDS_OFFSET = 8
+KINFO_PROC_STATUS_OFFSET = 36
+KINFO_PROC_PID_OFFSET = 40
+SZOMB = 5
+
+
+class DarwinTimeval(ctypes.Structure):
+    _fields_ = [
+        ("seconds", ctypes.c_int64),
+        ("microseconds", ctypes.c_int32),
+        ("reserved_padding", ctypes.c_int32),
+    ]
+
+
+class KinfoProcessPrefix(ctypes.Structure):
+    """Reviewed arm64 prefix of Darwin ``struct extern_proc``."""
+
+    _fields_ = [
+        ("start", DarwinTimeval),
+        ("vmspace", ctypes.c_void_p),
+        ("sigacts", ctypes.c_void_p),
+        ("flags", ctypes.c_int32),
+        ("status", ctypes.c_uint8),
+        ("reserved_padding", ctypes.c_uint8 * 3),
+        ("pid", ctypes.c_int32),
+    ]
+
+
+KINFO_PROCESS_PREFIX_LAYOUT = {
+    "size": ctypes.sizeof(KinfoProcessPrefix),
+    "start_seconds_offset": KinfoProcessPrefix.start.offset + DarwinTimeval.seconds.offset,
+    "start_microseconds_offset": KinfoProcessPrefix.start.offset + DarwinTimeval.microseconds.offset,
+    "status_offset": KinfoProcessPrefix.status.offset,
+    "pid_offset": KinfoProcessPrefix.pid.offset,
+}
+EXPECTED_KINFO_PROCESS_PREFIX_LAYOUT = {
+    "size": 48,
+    "start_seconds_offset": KINFO_PROC_START_SECONDS_OFFSET,
+    "start_microseconds_offset": KINFO_PROC_START_MICROSECONDS_OFFSET,
+    "status_offset": KINFO_PROC_STATUS_OFFSET,
+    "pid_offset": KINFO_PROC_PID_OFFSET,
+}
+if sys.byteorder != "little" or KINFO_PROCESS_PREFIX_LAYOUT != EXPECTED_KINFO_PROCESS_PREFIX_LAYOUT:
+    raise RuntimeError(
+        "reviewed Darwin kinfo_proc prefix ABI mismatch: "
+        f"byteorder={sys.byteorder} observed={KINFO_PROCESS_PREFIX_LAYOUT} "
+        f"expected={EXPECTED_KINFO_PROCESS_PREFIX_LAYOUT}"
+    )
 
 
 class ProcBSDInfo(ctypes.Structure):
@@ -211,6 +265,15 @@ LIBSYSTEM.task_info.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p, 
 LIBSYSTEM.task_info.restype = ctypes.c_int
 LIBSYSTEM.mach_port_deallocate.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
 LIBSYSTEM.mach_port_deallocate.restype = ctypes.c_int
+LIBSYSTEM.sysctl.argtypes = [
+    ctypes.POINTER(ctypes.c_int),
+    ctypes.c_uint32,
+    ctypes.c_void_p,
+    ctypes.POINTER(ctypes.c_size_t),
+    ctypes.c_void_p,
+    ctypes.c_size_t,
+]
+LIBSYSTEM.sysctl.restype = ctypes.c_int
 MACH_TASK_SELF = ctypes.c_uint32.in_dll(LIBSYSTEM, "mach_task_self_").value
 
 LIBBSM = ctypes.CDLL("/usr/lib/libbsm.dylib", use_errno=True)
@@ -511,6 +574,15 @@ def checkpoint_record(label: str, plan: dict[str, Any], plan_path: Path) -> dict
     }
 
 
+def append_checkpoint_once(checkpoints: list[dict[str, Any]], row: dict[str, Any]) -> None:
+    label = row.get("label")
+    if not isinstance(label, str) or not label:
+        raise RuntimeError("immutable checkpoint label is missing")
+    if any(existing.get("label") == label for existing in checkpoints):
+        raise RuntimeError(f"immutable checkpoint label already recorded: {label}")
+    checkpoints.append(row)
+
+
 def snapshot_a1_namespace() -> dict[str, Any]:
     entries: list[dict[str, Any]] = []
     namespace_paths = (
@@ -574,6 +646,86 @@ def _pid_exists(pid: int) -> bool:
         raise RuntimeError(f"kill(pid, 0) failed for pid {pid}: errno={error.errno}") from error
 
 
+def kinfo_process_identity(pid: int) -> dict[str, int] | None:
+    """Read one kernel process-table row, including zombie state.
+
+    libproc intentionally removes the full BSD-info record for an exited child
+    before its parent reaps it, while ``kill(pid, 0)`` still succeeds.  The
+    KERN_PROC_PID record remains and exposes ``p_stat == SZOMB``.  This query is
+    used only as positive zombie proof; any malformed, partial, or ambiguous
+    result remains fail-closed.
+    """
+    mib = (ctypes.c_int * 4)(CTL_KERN, KERN_PROC, KERN_PROC_PID, pid)
+    buffer = (ctypes.c_ubyte * KINFO_PROC_SIZE)()
+    observed = ctypes.c_size_t(KINFO_PROC_SIZE)
+    ctypes.set_errno(0)
+    result = LIBSYSTEM.sysctl(mib, 4, buffer, ctypes.byref(observed), None, 0)
+    code = ctypes.get_errno()
+    if result != 0:
+        if code == errno.ESRCH and not _pid_exists(pid):
+            return None
+        raise RuntimeError(f"KERN_PROC_PID failed for pid {pid}: result={result} errno={code}")
+    if observed.value == 0:
+        if not _pid_exists(pid):
+            return None
+        raise RuntimeError(f"KERN_PROC_PID returned no row for still-live pid {pid}")
+    if observed.value != KINFO_PROC_SIZE:
+        raise RuntimeError(
+            f"KERN_PROC_PID returned a partial record for pid {pid}: "
+            f"observed={observed.value} expected={KINFO_PROC_SIZE}"
+        )
+    raw = bytes(buffer)
+    observed_pid = int.from_bytes(raw[KINFO_PROC_PID_OFFSET : KINFO_PROC_PID_OFFSET + 4], "little", signed=True)
+    if observed_pid != pid:
+        raise RuntimeError(f"KERN_PROC_PID returned pid {observed_pid} for requested pid {pid}")
+    identity = {
+        "pid": observed_pid,
+        "status": raw[KINFO_PROC_STATUS_OFFSET],
+        "start_seconds": int.from_bytes(
+            raw[KINFO_PROC_START_SECONDS_OFFSET : KINFO_PROC_START_SECONDS_OFFSET + 8],
+            "little",
+            signed=True,
+        ),
+        "start_microseconds": int.from_bytes(
+            raw[KINFO_PROC_START_MICROSECONDS_OFFSET : KINFO_PROC_START_MICROSECONDS_OFFSET + 4],
+            "little",
+            signed=True,
+        ),
+    }
+    if identity["start_seconds"] <= 0:
+        raise RuntimeError(f"KERN_PROC_PID returned an invalid start second for pid {pid}")
+    if not 0 <= identity["start_microseconds"] < 1_000_000:
+        raise RuntimeError(f"KERN_PROC_PID returned invalid start microseconds for pid {pid}")
+    return identity
+
+
+def process_is_confirmed_zombie(
+    pid: int,
+    *,
+    expected_start: tuple[int, int] | None = None,
+) -> bool:
+    """Require stable kernel rows before treating an unreaped child absent."""
+    first = kinfo_process_identity(pid)
+    if first is None:
+        # kinfo_process_identity returns None only after a fresh existence
+        # probe proves ESRCH.  This covers the bounded zombie-to-reaped race.
+        return True
+    if first["status"] != SZOMB:
+        return False
+    if expected_start is not None and (
+        first["start_seconds"], first["start_microseconds"]
+    ) != expected_start:
+        return False
+    time.sleep(0.001)
+    second = kinfo_process_identity(pid)
+    if second is None:
+        # Reaping between the two kernel reads is absence only when a fresh
+        # existence probe agrees.  PID reuse or an ambiguous live slot remains
+        # fail-closed.
+        return not _pid_exists(pid)
+    return second == first and second["status"] == SZOMB
+
+
 def process_bsd_info(pid: int, *, context: str, allow_gone: bool = False) -> ProcBSDInfo | None:
     info = ProcBSDInfo()
     expected = ctypes.sizeof(info)
@@ -591,6 +743,10 @@ def process_bsd_info(pid: int, *, context: str, allow_gone: bool = False) -> Pro
         if allow_gone:
             return None
         raise ProcessGone(f"pid {pid} vanished during {context}")
+    if process_is_confirmed_zombie(pid):
+        if allow_gone:
+            return None
+        raise ProcessGone(f"pid {pid} became a kernel-confirmed zombie during {context}")
     raise RuntimeError(
         f"proc_pidinfo {context} failed for still-live pid {pid}: observed={observed} expected={expected} errno={code}"
     )
@@ -612,7 +768,12 @@ def process_absence_or_reuse_confirmed(pid: int, initial: ProcBSDInfo) -> bool:
         if confirmation.pbi_pid != pid:
             return False
         return not same_process_start(initial, confirmation)
-    return not _pid_exists(pid)
+    if not _pid_exists(pid):
+        return True
+    return process_is_confirmed_zombie(
+        pid,
+        expected_start=(int(initial.pbi_start_tvsec), int(initial.pbi_start_tvusec)),
+    )
 
 
 def raise_mapping_failure_or_confirmed_absence(
@@ -1157,11 +1318,35 @@ class ContinuousObserver:
     def _run(self) -> None:
         next_deadline = time.monotonic()
         while not self.stop_event.is_set():
+            started = time.monotonic()
+            previous_start = self._previous_start
             try:
                 self._sample()
+                if self.failures:
+                    self.stop_event.set()
+                    return
             except Exception as error:  # fail closed on process identity uncertainty
+                ended = time.monotonic()
+                gap = 0.0 if previous_start is None else started - previous_start
+                self._previous_start = started
+                duration = ended - started
+                if gap > self.max_gap:
+                    self.failures.append(f"sample gap exceeded {self.max_gap:.3f}s: {gap:.6f}s")
+                if duration > self.max_gap:
+                    self.failures.append(f"target identity sample stalled over {self.max_gap:.3f}s: {duration:.6f}s")
                 self.failures.append(f"target identity sample failed closed: {error}")
-                self.samples.append({"index": len(self.samples), "error": str(error)})
+                self.samples.append(
+                    {
+                        "index": len(self.samples),
+                        "started_monotonic": started,
+                        "ended_monotonic": ended,
+                        "sample_duration_seconds": duration,
+                        "gap_since_previous_seconds": gap,
+                        "error": str(error),
+                    }
+                )
+                self.stop_event.set()
+                return
             next_deadline += self.interval
             self.stop_event.wait(max(0.0, next_deadline - time.monotonic()))
 
@@ -1281,7 +1466,7 @@ def main() -> int:
         for row in commands:
             try:
                 before = checkpoint_record(f"before:{row['id']}", plan, plan_path)
-                checkpoints.append(before)
+                append_checkpoint_once(checkpoints, before)
             except Exception as error:
                 failures.append(f"immutable checkpoint failed before {row['id']}: {error}")
                 break
@@ -1290,13 +1475,13 @@ def main() -> int:
             except Exception as error:
                 failures.append(f"preflight command raised before evidence completion: {row['id']}: {error}")
                 try:
-                    checkpoints.append(checkpoint_record(f"after:{row['id']}", plan, plan_path))
+                    append_checkpoint_once(checkpoints, checkpoint_record(f"after:{row['id']}", plan, plan_path))
                 except Exception as checkpoint_error:
                     failures.append(f"immutable checkpoint failed after {row['id']}: {checkpoint_error}")
                 break
             try:
                 after = checkpoint_record(f"after:{row['id']}", plan, plan_path)
-                checkpoints.append(after)
+                append_checkpoint_once(checkpoints, after)
                 result["before_checkpoint_sha256"] = before["state_sha256"]
                 result["after_checkpoint_sha256"] = after["state_sha256"]
             except Exception as error:
@@ -1340,7 +1525,7 @@ def main() -> int:
     )
     failures.extend(observer.failures)
     try:
-        checkpoints.append(checkpoint_record("before_seal", plan, plan_path))
+        append_checkpoint_once(checkpoints, checkpoint_record("before_seal", plan, plan_path))
     except Exception as error:
         failures.append(f"immutable checkpoint failed before sealing: {error}")
     if len(results) != len(commands):

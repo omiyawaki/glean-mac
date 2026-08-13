@@ -1,9 +1,9 @@
 {
   "artifact_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "4813cc465a37315c0b07b51cdd9defc80b25eaabc8e5ecddc198605b65df1ab1",
-    "static_audit": "24376a70eea6f7fdaa78e703c88ab100355fc152220f9a955ebaa873746a45f1",
-    "static_repair_manifest": "d4fac89c26de4d53ab55347f14e03fd91d1dbb4ff8e20dff5a25ac9082e5c939"
+    "native_content_manifest": "3f411ca8f2f2c118276bce7f78d50669521889b732ffde0a4daab35cdd374a12",
+    "static_audit": "a85472c935498b64d845a94f41b5d88e56cda530cc3c14c68c74a722fa946f25",
+    "static_repair_manifest": "f02ac77d27ed8828db7845342d3e9b044fc08cd88698758f0ea8b06c5c2ad426"
   },
   "attempt_id": "CAL02-A1",
   "authority_granted": false,
@@ -25,7 +25,7 @@
   ],
   "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
   "production_launcher_binary_sha256": "b5e27bf2458a6072954f957fd0d3e55067023af99dbf8df1cfd83e004f3e9473",
-  "reviewed_checkpoint_repaired": "a0319e6b100182fb2c3bfb21bb83aa6d1e2c99e7",
+  "reviewed_checkpoint_repaired": "82d7631acba14e7fdda0ce5ab5588426a68cac58",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "tracked_artifacts": [
@@ -38,11 +38,13 @@
   ],
   "verification": {
     "development_smoke": [
-      "Python syntax and 40 target-free preflight fixtures passed",
+      "Python syntax and 47 target-free preflight fixtures passed",
       "production and compile-separated self-test Swift binaries compiled successfully",
       "native sentinel self-test passed 24 measured checks plus the frozen-DAG hash across nine distinct scenarios with zero target invocations",
       "50 static negative fixtures passed with zero production-launcher invocations",
       "static source audit passed with zero failures",
+      "live neutral zombie/reap and 200-child observer-churn probes passed",
+      "independent read-only zombie-lifecycle audit passed",
       "git diff --check passed"
     ],
     "required_after_commit": [

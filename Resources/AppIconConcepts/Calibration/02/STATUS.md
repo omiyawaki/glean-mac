@@ -577,6 +577,27 @@ Updated: 2026-08-13
   measured and rejected because it reports open references rather than mapped
   executable code. The fixed no-fork envelope continues to prevent launched
   targets from creating unowned descendants.
+- Clean pushed checkpoint `82d7631acba14e7fdda0ce5ab5588426a68cac58`
+  passed its source-level target-identity review. Fresh target-free seal
+  `preflight-5f757af2ca8449edba90963e305242b0` then failed closed after
+  four of nine preflight commands: transient completed-but-unreaped preflight
+  children had no `PROC_PIDTBSDINFO` row even though `kill(pid, 0)` still
+  succeeded. The observer conservatively reported them as unresolved live
+  processes, and the seal stopped without running the production launcher or
+  any target tool.
+- Preserve that failed seal as evidence and never reuse its nonce. The narrow
+  repair adds exact `KERN_PROC_PID` zombie confirmation bound to PID and start
+  time. Absence is accepted only after two stable `SZOMB` rows, or after a
+  zombie-to-reaped transition with a fresh `kill(pid, 0)` `ESRCH` result;
+  live, reused, partial, malformed, or ambiguous identities still fail closed.
+  The continuous observer now stops after the first identity, cadence, stall,
+  or baseline failure; emits one finite-timing row; and appends every immutable
+  checkpoint label at most once.
+- Forty-seven target-free Python fixtures, a live neutral zombie/reap probe, a
+  200-child observer churn probe, Python syntax checks, `git diff --check`, and
+  one independent read-only re-audit pass. The exact user-owned Icon Composer
+  baseline remains PIDs 20185 and 73740; protected paths remain unchanged;
+  `CAL02-A1` and its remediation budget remain unconsumed.
 
 ## Storage Disposition
 
@@ -584,20 +605,20 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the target-free PID-identity race repair is still being frozen
+- Archive blocker: the target-free zombie-lifecycle repair is still being frozen
   into an immutable checkpoint. Preserve all active evidence until that checkpoint has
   a sealed preflight, two independent PASS verdicts, and an explicit parent
   authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the PID-identity repair
+- Target-tool execution is intentionally blocked while the zombie-lifecycle repair
   is uncommitted. The first post-review target execution remains
   `CAL02-A1`; its focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Commit and push the target-free PID-identity repair, run a fresh clean
+Commit and push the target-free zombie-lifecycle repair, run a fresh clean
 nonce-bound sealed preflight from that exact immutable checkout, then obtain
 two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
 Icon Composer until the parent verifies those exact bindings and explicitly

@@ -213,6 +213,7 @@ def main() -> int:
     main_identity_body = swift_function_body(files.get("native/ProcessSafety.swift", ""), "auditedMainExecutableIdentityChecked")
     process_safety = files.get("native/ProcessSafety.swift", "")
     preflight_observer = files.get("run_target_free_preflight.py", "")
+    preflight_tests = files.get("test_target_free_preflight.py", "")
 
     for removed in ("focus_supervisor.swift", "run_focus_supervisor.sh", "stage0_authorization.py", "focus_sentinel.py"):
         require(removed not in files, f"removed production bypass file is still present: {removed}", failures)
@@ -249,6 +250,32 @@ def main() -> int:
     require("stableProcessIdentityChecked" not in mapping_scan_body and "task_name_for_pid" in mapping_scan_body and "auditedProcessExecutionStayedStable" in mapping_scan_body, "audit-token mapping fallback is not isolated from strict stable process identity", failures)
     require(all(token in target_snapshot_body for token in ("allPIDsChecked()", "auditedMainExecutableIdentityChecked", "auditedExecutableMappingsChecked", "Int(EIO)", "liveTargetExecutablePrefixesChecked")) and "proc_listpidspath" not in target_snapshot_body, "target snapshot is not an exhaustive all-PID scan with audit-token-bound main identity and fail-closed mapping fallback", failures)
     require(all(token in preflight_observer for token in ("proc_listallpids", "proc_pidpath_audittoken", "audited_main_executable_identity_checked", "audited_executable_mappings_checked", "process_absence_or_reuse_confirmed", "target-owned-process-v1")) and "proc_listpidspath" not in preflight_observer, "Python target-free observer does not mirror the reviewed exhaustive target-owned identity policy", failures)
+    require(
+        all(
+            token in preflight_observer
+            for token in (
+                "KERN_PROC_PID",
+                "KINFO_PROCESS_PREFIX_LAYOUT",
+                "SZOMB",
+                "process_is_confirmed_zombie",
+                "KERN_PROC_PID returned no row for still-live pid",
+                "immutable checkpoint label already recorded",
+            )
+        ),
+        "Python target-free observer lacks fail-closed zombie/reap and append-once checkpoint handling",
+        failures,
+    )
+    for fixture in (
+        "test_zero_bsd_read_with_live_pid_fails_closed",
+        "test_zero_bsd_read_with_confirmed_zombie_is_gone",
+        "test_zombie_confirmation_requires_two_identical_kernel_rows_or_proven_reap",
+        "test_absence_or_reuse_confirmation_is_bound_to_initial_start",
+        "test_observer_stops_after_one_well_formed_identity_error",
+        "test_observer_stops_after_first_recorded_baseline_failure",
+        "test_checker_reads_finite_error_row_without_baseline_cascade",
+        "test_checkpoint_append_once_rejects_duplicate_label",
+    ):
+        require(fixture in preflight_tests, f"target-free observer regression fixture missing: {fixture}", failures)
     require(all(token in launcher for token in ("deletedExecutableAuditFallbackSelftest", "proc_pidpath_failed_closed", "fallback_mapping_classifier_detects_target_bundle_mapping", "audit_token_exec_transition_rejected", "exact_production_snapshot_latency_seconds")), "native self-test does not measure the audited unlinked-executable fallback and target-mapping classifier", failures)
     require("-lbsm" in files.get("compile_stage0_launcher_preflight.sh", ""), "native compile path does not link the reviewed audit-token conversion library", failures)
     require("Resources/AppIconConcepts/Palettes" in launcher and "validateProtectedPathContract" in launcher and "--untracked-files=all" in launcher, "native launcher does not derive an exact untracked-aware protected-path checkpoint including Palettes", failures)
