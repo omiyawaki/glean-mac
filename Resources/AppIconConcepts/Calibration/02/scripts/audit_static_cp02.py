@@ -4,11 +4,15 @@
 from __future__ import annotations
 
 import ast
+import argparse
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+
+from stage0_plan import DEFAULT_PLAN, fixed_dag_sha256, load_plan, plan_sha256
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -67,15 +71,129 @@ def literal_assignment_tuple(source: str, name: str) -> tuple[str, ...]:
 
 
 def load_files() -> dict[str, str]:
-    return {path.name: text(path) for path in SCRIPTS.glob("*") if path.is_file()}
+    return {str(path.relative_to(SCRIPTS)): text(path) for path in SCRIPTS.rglob("*") if path.is_file()}
+
+
+def swift_function_body(source: str, name: str) -> str:
+    """Extract one top-level Swift function body with a tiny lexical scanner."""
+
+    match = re.search(rf"\bfunc\s+{re.escape(name)}\s*\(", source)
+    if match is None:
+        return ""
+    brace = source.find("{", match.end())
+    if brace < 0:
+        return ""
+    depth = 0
+    quote: str | None = None
+    escaped = False
+    line_comment = False
+    block_comment = 0
+    index = brace
+    while index < len(source):
+        char = source[index]
+        nxt = source[index + 1] if index + 1 < len(source) else ""
+        if line_comment:
+            if char == "\n":
+                line_comment = False
+            index += 1
+            continue
+        if block_comment:
+            if char == "/" and nxt == "*":
+                block_comment += 1
+                index += 2
+                continue
+            if char == "*" and nxt == "/":
+                block_comment -= 1
+                index += 2
+                continue
+            index += 1
+            continue
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            index += 1
+            continue
+        if char == "/" and nxt == "/":
+            line_comment = True
+            index += 2
+            continue
+        if char == "/" and nxt == "*":
+            block_comment = 1
+            index += 2
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            index += 1
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace + 1 : index]
+        index += 1
+    return ""
+
+
+def subprocess_call_heads(source: str) -> list[str | None]:
+    """Return literal argv[0] values for every Python subprocess.run call."""
+
+    heads: list[str | None] = []
+    module = ast.parse(source)
+    for node in ast.walk(module):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if not isinstance(node.func.value, ast.Name) or node.func.value.id != "subprocess" or node.func.attr != "run":
+            continue
+        head: str | None = None
+        if node.args and isinstance(node.args[0], (ast.List, ast.Tuple)) and node.args[0].elts:
+            first = node.args[0].elts[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                head = first.value
+        heads.append(head)
+    return heads
+
+
+def write_json_exclusive(path: Path, value: dict) -> None:
+    payload = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        offset = 0
+        while offset < len(payload):
+            offset += os.write(fd, payload[offset:])
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(parent_fd)
+    finally:
+        os.close(parent_fd)
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--plan", type=Path, default=DEFAULT_PLAN)
+    parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--production-binary", type=Path, default=PRODUCTION_LAUNCHER)
+    parser.add_argument("--test-binary", type=Path, default=TEST_LAUNCHER)
+    parser.add_argument("--selftest-report", type=Path, default=SELFTEST_JSON)
+    args = parser.parse_args()
     failures: list[str] = []
+    try:
+        fixed_plan = load_plan(args.plan.resolve(strict=True))
+    except Exception as error:
+        fixed_plan = {}
+        failures.append(f"tracked fixed DAG failed parsed validation: {error}")
     files = load_files()
     script_hashes = {
         str(path.relative_to(ROOT)): sha256(path)
-        for path in sorted(SCRIPTS.glob("*"))
+        for path in sorted(SCRIPTS.rglob("*"))
         if path.is_file()
     }
     joined = "\n".join(body for name, body in files.items() if name != "audit_static_cp02.py")
@@ -83,11 +201,18 @@ def main() -> int:
     verifier = files.get("verify_cp02_stage0.py", "")
     toolchain = files.get("verify_toolchain.py", "")
     negative_source = files.get("test_static_gate_negative.py", "")
+    plan_ids = [row.get("id") for row in fixed_plan.get("commands", [])] if fixed_plan else []
+    production_main = swift_function_body(launcher, "productionMain")
+    supervision_body = swift_function_body(launcher, "runSupervised")
+    authorization_body = swift_function_body(launcher, "validateReviewAuthorization")
+    signature_body = swift_function_body(launcher, "verifyReviewSignature")
+    sealed_preflight_body = swift_function_body(launcher, "validateSealedPreflight")
+    window_body = swift_function_body(launcher, "sampleWindowViolation")
 
     for removed in ("focus_supervisor.swift", "run_focus_supervisor.sh", "stage0_authorization.py", "focus_sentinel.py"):
         require(removed not in files, f"removed production bypass file is still present: {removed}", failures)
     require("stage0_launcher.swift" in files, "native production Stage 0 launcher missing", failures)
-    require("parseProductionArguments" in launcher and "accepts only --attempt-id and --output-root" in launcher, "native launcher does not reject arbitrary production argv", failures)
+    require("parseProductionArguments" in launcher and "production launcher accepts only --attempt-id, --output-root, --review-authorization, and --review-signature" in launcher, "native launcher does not reject arbitrary production argv", failures)
     require("--probe" not in launcher, "production launcher still exposes a probe CLI", failures)
     require("--auth-fd" not in joined, "old inherited-FD Python/Swift authorization path remains", failures)
     require("create_stage0_authorization" not in joined, "importer-mintable authorization path remains", failures)
@@ -95,10 +220,10 @@ def main() -> int:
     require("#if CAL02_SELFTEST" in launcher and "production launcher rejects fixture/authorization environment variable" in launcher, "self-test fixture mode is not compile-separated from production rejection", failures)
     require("buildPlan(attemptID:" in launcher and "cal02-native-stage0-launcher" in launcher, "native launcher does not own the fixed Stage 0 plan", failures)
     require("toolchain_blender_version" in launcher and "toolchain_ictool_help" in launcher, "native launcher DAG lacks toolchain version/help rows", failures)
-    require("create_cp02_blend" in launcher and "serialize_cp02_unrelated_3d" in launcher and "ictool_render_\\(rendition)" in launcher and "TintedDark" in launcher, "native launcher DAG lacks required CP02/frozen-proof rows", failures)
-    require("produce_cp02_alpha_parity" in launcher and "calculate_cp02_parity.py" in launcher, "native launcher DAG lacks real parity producer row", failures)
-    require("validate_toolchain_report" in launcher and "verify_toolchain.py" in launcher, "native launcher DAG lacks mandatory pure toolchain validator row", failures)
-    require("validate_cp02_full_report" in launcher and "verify_cp02_stage0.py" in launcher, "native launcher DAG lacks mandatory full CP02 validator row", failures)
+    require(all(row in plan_ids for row in ("create_cp02_blend", "serialize_cp02_unrelated_3d", "ictool_render_TintedDark")), "tracked fixed DAG lacks required CP02/frozen-proof rows", failures)
+    require("produce_cp02_alpha_parity" in plan_ids and any("calculate_cp02_parity.py" in arg for row in fixed_plan.get("commands", []) for arg in row.get("argv", [])), "tracked fixed DAG lacks real parity producer row", failures)
+    require("validate_toolchain_report" in plan_ids and any("verify_toolchain.py" in arg for row in fixed_plan.get("commands", []) for arg in row.get("argv", [])), "tracked fixed DAG lacks mandatory pure toolchain validator row", failures)
+    require("validate_cp02_full_report" in plan_ids and any("verify_cp02_stage0.py" in arg for row in fixed_plan.get("commands", []) for arg in row.get("argv", [])), "tracked fixed DAG lacks mandatory full CP02 validator row", failures)
     require("writeTargetResultsInput" in launcher and "writeAcceptanceInput" in launcher, "native launcher does not create exact validator input manifests", failures)
     require("mandatory validation rows did not pass" in launcher and "validateFinalManifestRows" in launcher, "native launcher can pass without acceptance/final validator rows", failures)
     require("validateToolchainMetadataBeforeTargets" in launcher and "strict pre-target toolchain metadata failed" in launcher and "blender-sha256" in launcher and "declared-ictool-generation-27" in launcher, "native launcher lacks strict target-free metadata toolchain gate", failures)
@@ -115,11 +240,39 @@ def main() -> int:
     require("descendantPIDsChecked" in launcher and "proc_pidpath failed for descendant" in launcher, "native launcher process discovery is not fail-closed for relevant target rows", failures)
     require("NSWorkspace.didActivateApplicationNotification" in launcher and "NSWorkspace.willSleepNotification" in launcher and "NSWorkspace.sessionDidResignActiveNotification" in launcher, "native launcher lacks activation/session observers before baseline", failures)
     require("output_artifact_hashes" in launcher and "commandOutputArtifactHashes" in launcher, "native launcher reports do not bind output artifact hashes", failures)
-    require("executed_selftest_argv" in launcher and "selftestViolationFixture" in launcher and "distinct_fixture_behavior" in launcher, "native self-test does not declare measured distinct target-free argv policy", failures)
+    require("executed_selftest_argv" in launcher and "SelftestScenario" in launcher and "runSharedSupervisionSelftest" in launcher, "native self-test does not declare measured distinct target-free scenarios", failures)
+    for call in (
+        "validateReviewAuthorization",
+        "targetProcessSnapshotMatches",
+        "validateStaticEvidenceManifest",
+        "validateCleanReviewedInputs",
+        "validateFrozenProofBeforeIctool",
+        "validateToolchainMetadataBeforeTargets",
+        "validateReviewedInputTree",
+        "acquireRoundConsumptionLock",
+        "runSupervised",
+        "validateFinalManifestRows",
+    ):
+        require(f"{call}(" in production_main, f"productionMain does not call {call}", failures)
+    require("for command in plan.commands" in production_main and "exact target-process baseline changed before" in production_main, "productionMain does not recheck signed target baseline before every row", failures)
+    for call in ("verifyReviewSignature", "validateSealedPreflight", "validateIndependentVerdict", "writeExclusiveJSON"):
+        require(f"{call}(" in authorization_body, f"review authorization does not enforce {call}", failures)
+    for token in ("authorizationData", "signatureData", "createExclusiveFile", "authorizationSnapshotPath", "signatureSnapshotPath"):
+        require(token in signature_body, f"signature verification does not snapshot exact {token} bytes", failures)
+    for token in ("verified.authorization", "verified.signature", "oneUseNonce", "nonceLock", "writeExclusiveJSON"):
+        require(token in authorization_body, f"review authorization does not bind {token}", failures)
+    for token in ("validatePreflightCommandEvidence", "validateTargetObserver", "target-process-inventory.json", "native-launcher-selftest.json", "static-audit.json", "apple_app_tools"):
+        require(token in sealed_preflight_body, f"sealed preflight validation missing {token}", failures)
+    for token in ("IndependentProcessWatchdog", "validatedIdentityIsTarget", "sampleWindowViolation", "ProcessGroupCleanupLease", "frontmost identity did not remain stable", "one-second grace"):
+        require(token in supervision_body, f"shared supervision state machine missing {token}", failures)
+    for token in ("exactTargetExecutables", "targetExecutableFragments", "targetBundleIDs", "targetProcessNames", "target identity is uncertain"):
+        require(token in window_body, f"target-window classification missing {token}", failures)
 
     require("pure validator" in verifier and "Production target execution belongs only" in verifier, "verify_cp02_stage0.py is not a pure validator", failures)
-    require("subprocess.run" not in verifier or "ls-tree" in verifier, "verify_cp02_stage0.py contains unexpected process launch path", failures)
+    verifier_subprocess_heads = subprocess_call_heads(verifier)
+    require(all(head == "/usr/bin/git" for head in verifier_subprocess_heads), "verify_cp02_stage0.py contains a non-Git process launch path", failures)
     require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier and "validate_audit_pair" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
+    require('parser.add_argument("--output"' in verifier and "write_json_exclusive" in verifier, "full CP02 validator lacks explicit durable result artifact", failures)
     require("produce_cp02_alpha_parity" in verifier and "validate_toolchain_report" in verifier and "validate_cp02_full_report" in verifier, "verify_cp02_stage0.py does not include acceptance producer/validator rows in expected DAG", failures)
     require("TOOLCHAIN_VALIDATION_INPUT_IDS" in verifier and "CP02_ACCEPTANCE_INPUT_IDS" in verifier and "FINAL_MANIFEST_COMMAND_IDS" in verifier, "verify_cp02_stage0.py lacks explicit row-set split", failures)
     require('"validate_cp02_full_report" not in CP02_ACCEPTANCE_INPUT_IDS' in negative_source and "cp02_acceptance_row_set_excludes_self_validator" in negative_source, "row-set self-reference fixture missing", failures)
@@ -128,27 +281,50 @@ def main() -> int:
     require("parse_git_ls_tree_z" in verifier and '"ls-tree", "-z"' in verifier and "expected exactly one git ls-tree record" in verifier, "frozen-proof git ls-tree parser is not exact/-z", failures)
     require("calculate_mask_metrics" in verifier and "parity recomputation failed" in verifier and "output_pixel_boundary_discrepancy" in verifier, "CP02 validator does not recompute parity from masks", failures)
     require("SUPERSAMPLE_SCALE" in verifier and "ALPHA_THRESHOLD" in verifier and "parity IoU below threshold" in verifier, "declared supersampled parity constants/gate missing", failures)
-    require("parse_cubic_path_data" in verifier and "subpath count mismatch" in verifier and "path data was not completely consumed" in verifier, "SVG compound cubic path grammar/closure validator missing", failures)
+    require("parse_cubic_path_data" in verifier and "closed cubic subpaths" in verifier and "path data was not completely consumed" in verifier, "SVG compound cubic path grammar/closure validator missing", failures)
     require("cubic_path_bounds" in verifier and "EXPECTED_SEMANTIC_BOUNDS" in verifier and "cubic-extrema semantic bounds mismatch" in verifier, "SVG bounds are not derived by cubic-extrema evaluation", failures)
-    require("EXPECTED_QUERY_BOUNDS" in verifier and "674.772" in verifier and "785.414" in verifier and "1024.0, 1024.0" not in verifier.partition("EXPECTED_QUERY_BOUNDS = {")[2].partition("}")[0], "Inkscape bounds contract is still impossible/full-canvas", failures)
+    require("EXPECTED_QUERY_BOUNDS" in verifier and "EXPECTED_SVG_BOUNDS_AFTER_EDIT" in verifier and "EXPECTED_SVG_BOUNDS_AFTER_EDIT" in files.get("cp02_geometry.py", ""), "Inkscape bounds contract is not derived from the authoritative geometry fixture", failures)
     require("SVG byte determinism/unrelated-3D isolation failed" in verifier, "Stage 0 validator does not enforce SVG determinism and unrelated-3D isolation", failures)
     require("canonical_state_delta" in verifier and "embedded one-handle delta does not match validator recomputation" in verifier, "Stage 0 validator does not recompute one-handle-only canonical delta", failures)
-    require("unrelated-3D edit did not change the sanctioned probe mesh state" in verifier, "Stage 0 validator does not prove unrelated 3D probe changed", failures)
+    require("after unrelated probe vertices differ from exact sanctioned delta" in verifier, "Stage 0 validator does not prove exact unrelated 3D probe change", failures)
     require("calculate_cp02_parity.py" in files, "real parity producer script missing", failures)
     require("read_png_alpha" in files.get("calculate_cp02_parity.py", "") and "downsample_threshold" in files.get("calculate_cp02_parity.py", "") and "bidirectional_boundary_distance" in files.get("calculate_cp02_parity.py", ""), "parity producer does not implement PNG alpha downsample and spatial boundary calculation", failures)
+    geometry_source = files.get("cp02_geometry.py", "")
+    parity_source = files.get("calculate_cp02_parity.py", "")
+    parity_verifier_source = files.get("verify_cp02_parity.py", "")
+    for symbol in ("EXPECTED_FOREGROUND_PIXEL_COUNT_RANGE", "EXPECTED_FOREGROUND_COMPONENT_COUNT"):
+        require(symbol in geometry_source, f"authoritative geometry fixture lacks {symbol}", failures)
+        require(symbol in parity_source, f"parity producer does not enforce {symbol}", failures)
+        require(symbol in parity_verifier_source, f"independent parity verifier does not enforce {symbol}", failures)
+    require("foreground_component_count" in parity_source, "parity producer lacks foreground component counting", failures)
+    require("foreground_component_count_independent" in parity_verifier_source, "independent parity verifier lacks component counting", failures)
+    require("parity_acceptance_passes_independent" in parity_verifier_source and "parity_report_failures_independent" in parity_verifier_source, "independent parity acceptance/report comparison helpers are missing", failures)
+    require("parity_report_failures_independent(report, metrics)" in verifier, "full CP02 validator does not apply the independent parity report/status gate", failures)
+    for fixture in (
+        "parity_boundary_extractors_use_foreground_edges",
+        "parity_rgb_without_alpha_rejected",
+        "parity_count_range_boundaries_are_inclusive",
+        "parity_bbox_tolerance_boundary_is_inclusive",
+        "parity_sparse_correct_bbox_corners_rejected",
+        "parity_synthetic_contract_envelope_passes",
+        "parity_exactly_one_component_gate_rejects_second_component",
+        "parity_forged_passed_report_wrong_masks_rejected",
+    ):
+        require(fixture in negative_source, f"non-vacuous parity fixture missing: {fixture}", failures)
 
     require("never launches Blender, Inkscape, or ictool" in toolchain, "verify_toolchain.py is not explicitly target-free", failures)
     require("native_command_result" in toolchain and "validate_target_results_inventory" in toolchain and "target-results path is not under a fresh native attempt directory" in toolchain, "toolchain validator does not bind exact native result inventory/path", failures)
-    require('out = target_results_path.parent / "toolchain-lock.validated.json"' in toolchain and 'CAL / "toolchain-lock.json"' not in toolchain, "toolchain validator can still dirty tracked toolchain-lock.json", failures)
+    require('expected_out = target_results_path.parent / "toolchain-lock.validated.json"' in toolchain and 'CAL / "toolchain-lock.json"' not in toolchain, "toolchain validator can still dirty tracked toolchain-lock.json", failures)
+    require('parser.add_argument("--output", required=True' in toolchain and "write_json_exclusive" in toolchain, "toolchain validator lacks explicit durable result artifact", failures)
     require("subprocess.run(argv" in toolchain and "/Applications/Blender.app/Contents/MacOS/Blender" not in re.sub(r'".*?"', '""', toolchain), "toolchain validator has suspicious target launch code", failures)
     require("require_cask_exact" in toolchain and 'platform.system() == "Darwin"' in toolchain and 'platform.machine() == "arm64"' in toolchain, "toolchain validator lacks strict platform/cask checks", failures)
 
     for wrapper in ("run_blender_background.sh", "run_inkscape_cli.sh", "run_ictool_headless.sh"):
         require("native cal02_stage0_launcher is the sole target-capable Stage 0 entrypoint" in files.get(wrapper, ""), f"{wrapper} is not a denial guard", failures)
 
-    require("arbitrary_argv_rejected_before_spawn" in negative_source, "negative tests do not reject arbitrary argv", failures)
-    require("direct_probe_rejected_before_spawn" in negative_source, "negative tests do not reject direct probe", failures)
-    require("fixture_vars_rejected_before_spawn" in negative_source, "negative tests do not reject fixture variables", failures)
+    require("parse-preflight-selftest-report-only" in negative_source and "production_launcher_invocations" in negative_source and "subprocess.run" not in negative_source, "negative tests are not pure fixtures over the preceding compile-separated self-test report", failures)
+    require(subprocess_call_heads(negative_source) == [], "negative tests contain a subprocess.run call", failures)
+    require('parser.add_argument("--output", required=True' in negative_source, "negative tests lack explicit bundle-owned output", failures)
     require("/Applications/Blender.app/Contents/MacOS/Blender" not in negative_source, "negative tests contain production Blender executable argv", failures)
     require("Icon Composer 2 Beta.app/Contents/Executables/ictool" not in negative_source, "negative tests contain production ictool executable argv", failures)
 
@@ -164,8 +340,8 @@ def main() -> int:
         require(symbol in files.get("cp02_contract.py", ""), f"contract missing {symbol}", failures)
     require("canonical_state_from_report" in files.get("cp02_contract.py", "") and "EXPECTED_ONE_HANDLE_DELTA" in files.get("cp02_contract.py", ""), "CP02 contract lacks shared canonical state/delta schema", failures)
     require("--state-label" in files.get("audit_cp02_blend.py", "") and "--previous-state-report" in files.get("audit_cp02_blend.py", ""), "Blender audit does not emit labeled canonical state/delta reports", failures)
-    require("validate_scene()" in files.get("serialize_cp02_svg.py", ""), "SVG serializer does not share CP02 validation", failures)
-    require("validate_scene()" in files.get("render_cp02_blend_mask.py", ""), "mask renderer does not share CP02 validation", failures)
+    require("validate_scene(" in files.get("serialize_cp02_svg.py", "") and "expected_fixture_state=" in files.get("serialize_cp02_svg.py", ""), "SVG serializer does not share state-scoped CP02 validation", failures)
+    require("validate_scene(" in files.get("render_cp02_blend_mask.py", "") and "expected_fixture_state=" in files.get("render_cp02_blend_mask.py", ""), "mask renderer does not share state-scoped CP02 validation", failures)
     require("vector_names = {obj.name for obj in objects}" in files.get("render_cp02_blend_mask.py", ""), "mask render does not isolate ICON_VECTOR", failures)
     require("delta_rotation_axis_angle" not in files.get("cp02_contract.py", ""), "Blender 5.2 unsupported delta_rotation_axis_angle remains", failures)
 
@@ -183,125 +359,87 @@ def main() -> int:
     require("BLENDER_EEVEE_NEXT" not in joined, "unsupported Blender render engine remains", failures)
     require(not re.search(r"\bGrok\b|\bgrok\b", joined), "non-Codex provider policy appears in operative scripts", failures)
 
-    production_hash = sha256(PRODUCTION_LAUNCHER)
-    test_hash = sha256(TEST_LAUNCHER)
-    require(production_hash is not None, f"missing native production launcher binary: {PRODUCTION_LAUNCHER}", failures)
-    require(test_hash is not None, f"missing native self-test launcher binary: {TEST_LAUNCHER}", failures)
-    if production_hash and PRODUCTION_HASH_FILE.exists():
-        require(PRODUCTION_HASH_FILE.read_text(encoding="utf-8").split()[0] == production_hash, "production launcher hash file drift", failures)
-    else:
-        require(False, f"production launcher hash file missing: {PRODUCTION_HASH_FILE}", failures)
-    if test_hash and TEST_HASH_FILE.exists():
-        require(TEST_HASH_FILE.read_text(encoding="utf-8").split()[0] == test_hash, "self-test launcher hash file drift", failures)
-    else:
-        require(False, f"self-test launcher hash file missing: {TEST_HASH_FILE}", failures)
-    require(COMPILE_TRANSCRIPT.exists(), f"compile transcript missing: {COMPILE_TRANSCRIPT}", failures)
+    production_hash = sha256(args.production_binary)
+    test_hash = sha256(args.test_binary)
+    try:
+        selftest = read_json(args.selftest_report.resolve(strict=True))
+    except Exception as error:
+        selftest = {}
+        failures.append(f"native self-test evidence is missing or malformed: {error}")
+    checks = selftest.get("checks", {}) if isinstance(selftest.get("checks"), dict) else {}
+    required_selftest_checks = (
+        "positive_exact_production_plan_parses",
+        "explicit_row_sets_prevent_self_reference",
+        "production_parser_rejects_arbitrary_argv",
+        "production_parser_rejects_fixture_argv",
+        "target_activation_fixture_fails_closed",
+        "target_window_fixture_fails_closed",
+        "session_sleep_fixture_fails_closed",
+        "api_failure_fixture_fails_closed",
+        "sample_gap_fixture_fails_on_first_resumed_sample",
+        "probe_stall_fixture_fails_closed",
+        "timeout_fixture_reaps_group",
+        "normal_exit_descendant_leak_fails_and_reaps_group",
+        "unrelated_pid_negative_test_survives_target_reaping",
+        "non_target_focus_transition_allowed",
+        "unique_per_command_logs",
+        "direct_probe_unavailable_in_production_binary",
+        "arbitrary_argv_unavailable_in_production_plan",
+        "production_fixture_code_absent_from_release_binary",
+        "python_compatible_canonical_json_paths",
+    )
+    for name in required_selftest_checks:
+        row = checks.get(name)
+        require(
+            isinstance(row, dict) and row.get("status") == "passed" and row.get("measured") is True,
+            f"native launcher self-test missing measured pass: {name}",
+            failures,
+        )
+    failure_scenarios = (
+        "target_activation_fixture_fails_closed",
+        "target_window_fixture_fails_closed",
+        "session_sleep_fixture_fails_closed",
+        "api_failure_fixture_fails_closed",
+        "sample_gap_fixture_fails_on_first_resumed_sample",
+        "probe_stall_fixture_fails_closed",
+        "timeout_fixture_reaps_group",
+        "normal_exit_descendant_leak_fails_and_reaps_group",
+    )
+    for name in failure_scenarios:
+        row = checks.get(name, {})
+        child_live = row.get("child_live", {}) if isinstance(row, dict) else {}
+        require(
+            isinstance(child_live, dict)
+            and isinstance(child_live.get("pid"), int)
+            and child_live.get("pid", -1) > 0
+            and isinstance(child_live.get("pgid"), int)
+            and child_live.get("pgid", -1) > 0
+            and child_live.get("cleanup_ownership_installed") is True,
+            f"native launcher self-test lacks live child/process-group ownership: {name}",
+            failures,
+        )
+        require(row.get("final_group_absent") is True and row.get("direct_child_pid_dead") is True, f"native launcher self-test lacks final group/child absence proof: {name}", failures)
+        require(isinstance(row.get("observed_violations"), list) and row.get("observed_violations"), f"native launcher self-test lacks an observed sentinel violation: {name}", failures)
+        require(isinstance(row.get("termination_chronology"), list) and row.get("termination_chronology"), f"native launcher self-test lacks termination chronology: {name}", failures)
+        require(isinstance(row.get("elapsed_seconds"), (int, float)) and 0 < row.get("elapsed_seconds", 99) <= 6.0, f"native launcher self-test is not bounded: {name}", failures)
+    for name in ("timeout_fixture_reaps_group", "normal_exit_descendant_leak_fails_and_reaps_group"):
+        deaths = checks.get(name, {}).get("descendant_pid_death", [])
+        require(isinstance(deaths, list) and deaths and all(row.get("dead") is True and row.get("identity_changed") is False for row in deaths), f"native launcher self-test lacks direct descendant death proof: {name}", failures)
+    executed_argv = selftest.get("executed_selftest_argv", [])
+    argv_text = json.dumps(executed_argv)
+    require(selftest.get("status") == "passed" and selftest.get("failures") == [], "native self-test did not pass cleanly", failures)
+    require(selftest.get("target_invocations_started") is False, "native self-test reports a target invocation", failures)
+    require(selftest.get("production_binary_sha256") == production_hash, "self-test production binary hash drift", failures)
+    require(selftest.get("binary_sha256") == test_hash, "self-test binary hash drift", failures)
+    require(production_hash is not None and test_hash is not None and production_hash != test_hash, "production and self-test binaries are missing or identical", failures)
+    require(checks.get("frozen_dag_hash") == (fixed_dag_sha256(fixed_plan) if fixed_plan else None), "native self-test fixed DAG hash drift", failures)
+    require(isinstance(executed_argv, list) and len(executed_argv) == 8 and len({json.dumps(row) for row in executed_argv}) == 8, "native self-test scenarios do not have eight distinct executed argv rows", failures)
+    require("/Applications/Blender.app" not in argv_text and "/Applications/Inkscape.app" not in argv_text and "Icon Composer 2 Beta.app" not in argv_text, "native self-test argv contains production target executable path", failures)
 
-    selftest = read_json(SELFTEST_JSON) if SELFTEST_JSON.exists() else {}
-    require(bool(selftest), f"native launcher self-test JSON missing: {SELFTEST_JSON}", failures)
-    if selftest:
-        checks = selftest.get("checks", {})
-        require(selftest.get("status") == "passed", "native launcher self-test did not pass", failures)
-        for name in (
-            "positive_exact_production_plan_parses",
-            "explicit_row_sets_prevent_self_reference",
-            "target_activation_fixture_fails_closed",
-            "target_window_fixture_fails_closed",
-            "session_sleep_fixture_fails_closed",
-            "api_failure_fixture_fails_closed",
-            "sample_gap_fixture_fails_on_first_resumed_sample",
-            "probe_stall_fixture_fails_closed",
-            "timeout_fixture_reaps_group",
-            "normal_exit_descendant_leak_fails_and_reaps_group",
-            "unrelated_pid_negative_test_survives_target_reaping",
-            "non_target_focus_transition_allowed",
-            "direct_probe_unavailable_in_production_binary",
-            "arbitrary_argv_unavailable_in_production_plan",
-        ):
-            row = checks.get(name)
-            require(isinstance(row, dict) and row.get("status") == "passed" and row.get("measured") is True, f"native launcher self-test missing measured pass: {name}", failures)
-        for name in (
-            "target_activation_fixture_fails_closed",
-            "target_window_fixture_fails_closed",
-            "session_sleep_fixture_fails_closed",
-            "api_failure_fixture_fails_closed",
-            "sample_gap_fixture_fails_on_first_resumed_sample",
-            "probe_stall_fixture_fails_closed",
-            "timeout_fixture_reaps_group",
-            "normal_exit_descendant_leak_fails_and_reaps_group",
-        ):
-            row = checks.get(name, {})
-            require(row.get("child_pid", 0) > 0 and row.get("pgid", 0) > 0 and row.get("grandchild_pid", 0) > 0, f"native launcher self-test lacks concrete child/grandchild IDs: {name}", failures)
-            require(row.get("final_group_absent") is True and row.get("direct_grandchild_pid_dead") is True, f"native launcher self-test lacks termination proof: {name}", failures)
-            require(row.get("violation_to_group_absent_latency_seconds", 99) <= 3.5, f"native launcher self-test termination latency too high: {name}", failures)
-        require(selftest.get("production_binary_sha256") == production_hash, "self-test production binary hash drift", failures)
-        argv_text = json.dumps(selftest.get("executed_selftest_argv", []))
-        require("/Applications/Blender.app" not in argv_text and "/Applications/Inkscape.app" not in argv_text and "Icon Composer 2 Beta.app" not in argv_text, "native self-test argv contains production target executable path", failures)
-
-    negative = read_json(NEGATIVE_REPORT) if NEGATIVE_REPORT.exists() else {}
-    require(bool(negative), f"static negative report missing: {NEGATIVE_REPORT}", failures)
-    if negative:
-        require(negative.get("status") == "passed", "static negative report did not pass", failures)
-        require(negative.get("target_invocations_started") is False, "static negative report launched targets", failures)
-        for name in (
-            "positive_exact_production_plan_parses_target_free",
-            "direct_blender_wrapper_fails_before_target",
-            "direct_inkscape_wrapper_fails_before_target",
-            "direct_ictool_wrapper_fails_before_target",
-            "standalone_verify_toolchain_fails_before_targets",
-            "standalone_verify_cp02_stage0_fails_before_targets",
-            "arbitrary_argv_rejected_before_spawn",
-            "direct_probe_rejected_before_spawn",
-            "fixture_vars_rejected_before_spawn",
-            "altered_dag_row_rejected_before_spawn",
-            "expired_authority_env_rejected_before_spawn",
-            "import_and_mint_forgery_fails_before_target",
-            "toolchain_row_set_exact_count",
-            "cp02_acceptance_row_set_excludes_self_validator",
-            "final_manifest_row_set_includes_self_validator",
-            "git_lsz_valid_record_accepted",
-            "git_lsz_missing_record_rejected",
-            "git_lsz_duplicate_record_rejected",
-            "git_lsz_malformed_record_rejected",
-            "git_lsz_tab_path_record_accepted",
-            "git_lsz_unexpected_path_rejected",
-            "svg_compound_valid_review_accepted",
-            "svg_open_compound_path_rejected",
-            "svg_extra_path_tokens_rejected",
-            "svg_nonfinite_path_coordinate_rejected",
-            "cubic_extrema_paper_bounds_match_contract",
-            "cubic_extrema_cover_bounds_match_contract",
-            "cubic_extrema_perturbed_bounds_rejected",
-            "parity_identical_masks_pass",
-            "parity_distant_one_pixel_defect_rejected",
-            "parity_adjacent_small_defect_measured",
-            "canonical_one_handle_delta_recomputed",
-            "canonical_extra_field_delta_rejected",
-            "svg_extra_allowed_empty_group_rejected",
-            "svg_wrong_semantic_group_value_rejected",
-            "svg_duplicate_id_rejected",
-            "svg_wrong_order_rejected",
-            "svg_wrong_per_group_mapping_rejected",
-            "frozen_proof_current_manifest_passes",
-            "frozen_proof_tampered_inventory_rejected",
-        ):
-            require(negative.get("checks", {}).get(name, {}).get("failed_before_target") is True, f"negative check missing/passing false: {name}", failures)
-
-    inventory = read_json(PROCESS_INVENTORY) if PROCESS_INVENTORY.exists() else {}
-    require(bool(inventory), f"target-free process inventory missing: {PROCESS_INVENTORY}", failures)
-    if inventory:
-        require(inventory.get("status") == "passed", "target-free process inventory did not pass", failures)
-        require(inventory.get("matching_target_processes") == [], "target-free process inventory found target process rows", failures)
-
-    repair_manifest = read_json(REPAIR_MANIFEST) if REPAIR_MANIFEST.exists() else {}
-    if repair_manifest:
-        require(repair_manifest.get("reviewed_checkpoint_repaired") == "ecd1e8a98ff55255988e6ec93d205ba56a998d79", "repair manifest does not bind rejected ecd1e8a checkpoint", failures)
-        require(repair_manifest.get("stage0_target_entrypoint") == "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift", "repair manifest does not bind native launcher as sole target entrypoint", failures)
-    content_manifest = read_json(CONTENT_MANIFEST) if CONTENT_MANIFEST.exists() else {}
-    if content_manifest:
-        require(content_manifest.get("production_launcher_source_sha256") == script_hashes.get("Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift"), "content manifest launcher source hash drift", failures)
-        require(content_manifest.get("production_launcher_binary_sha256") == production_hash, "content manifest launcher binary hash drift", failures)
-        require(content_manifest.get("frozen_proof_manifest_sha256") == sha256(FROZEN_PROOF_MANIFEST), "content manifest frozen proof hash drift", failures)
+    # Fresh process continuity, A1 namespace stability, command streams, and
+    # exact current HEAD/input hashes are verified from the enclosing nonce
+    # preflight bundle by check_static_gate.py. This source audit deliberately
+    # does not trust shared/stale .build reports or tracked status manifests.
 
     report = {
         "schema_version": 1,
@@ -309,34 +447,34 @@ def main() -> int:
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
-        "reviewed_checkpoint_repaired": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
+        "fixed_plan": {
+            "path": str(args.plan.resolve()),
+            "file_sha256": sha256(args.plan.resolve()),
+            "canonical_sha256": plan_sha256(fixed_plan) if fixed_plan else None,
+            "fixed_dag_sha256": fixed_dag_sha256(fixed_plan) if fixed_plan else None,
+            "command_count": len(fixed_plan.get("commands", [])) if fixed_plan else 0,
+        },
         "operative_script_sha256": script_hashes,
         "native_launcher": {
             "source": str(CAL / "scripts/stage0_launcher.swift"),
             "source_sha256": script_hashes.get("Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift"),
-            "production_binary": str(PRODUCTION_LAUNCHER),
+            "production_binary": str(args.production_binary),
             "production_binary_sha256": production_hash,
-            "test_binary": str(TEST_LAUNCHER),
+            "test_binary": str(args.test_binary),
             "test_binary_sha256": test_hash,
             "compile_transcript": str(COMPILE_TRANSCRIPT),
             "compile_transcript_sha256": sha256(COMPILE_TRANSCRIPT),
         },
         "native_launcher_selftest": {
-            "path": str(SELFTEST_JSON),
-            "sha256": sha256(SELFTEST_JSON),
+            "path": str(args.selftest_report),
+            "sha256": sha256(args.selftest_report),
             "status": selftest.get("status") if selftest else None,
             "frozen_dag_sha256": selftest.get("checks", {}).get("frozen_dag_hash") if selftest else None,
         },
-        "negative_gate_tests": {
-            "path": str(NEGATIVE_REPORT),
-            "sha256": sha256(NEGATIVE_REPORT),
-            "status": negative.get("status") if negative else None,
-            "target_invocations_started": negative.get("target_invocations_started") if negative else None,
-        },
-        "process_inventory": {
-            "path": str(PROCESS_INVENTORY),
-            "sha256": sha256(PROCESS_INVENTORY),
-            "status": inventory.get("status") if inventory else None,
+        "execution_evidence": {
+            "owner": "nonce-bound target-free preflight bundle",
+            "verification": "verified independently by check_static_gate.py",
+            "note": "This source audit does not trust or summarize mutable shared-.build negative-test or process-inventory reports.",
         },
         "frozen_proof_manifest": {
             "path": str(FROZEN_PROOF_MANIFEST),
@@ -349,12 +487,9 @@ def main() -> int:
         },
         "status_md_sha256": sha256(STATUS_MD),
         "workflow_sha256": sha256(WORKFLOW_LOG),
-        "target_launches_in_repair_turn": 0,
-        "cal02_a1_status": "unconsumed",
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(OUT)
+    write_json_exclusive(args.output, report)
+    print(args.output)
     return 0 if not failures else 1
 
 

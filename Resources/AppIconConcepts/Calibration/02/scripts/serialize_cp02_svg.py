@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from cp02_contract import CANVAS, validate_scene
+from cp02_geometry import EXPECTED_SVG_D_AFTER_EDIT
 
 
 def fmt(value: float) -> str:
@@ -62,7 +63,7 @@ def main() -> None:
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
 
     bpy.ops.wm.open_mainfile(filepath=args.input)
-    objects, report = validate_scene()
+    objects, report = validate_scene(expected_fixture_state="after", expected_probe_state="either")
     if report["failures"]:
         raise SystemExit("CP02 validation failed before serialization: " + "; ".join(report["failures"]))
     out_dir = Path(args.output_dir)
@@ -76,7 +77,14 @@ def main() -> None:
         group_order = int(obj.get("cal02_group_order"))
         path_order = int(obj.get("cal02_path_order"))
         fill_rule = html.escape(str(obj.get("cal02_svg_fill_rule")), quote=True)
-        path = html.escape(object_path(obj), quote=True)
+        raw_path = object_path(obj)
+        expected_path = EXPECTED_SVG_D_AFTER_EDIT.get(str(obj.get("cal02_path_semantic_id")))
+        if raw_path != expected_path:
+            raise SystemExit(
+                f"CP02 serialized cubic path differs from pure fixture authority for {obj.name}: "
+                f"expected={expected_path!r} observed={raw_path!r}"
+            )
+        path = html.escape(raw_path, quote=True)
         fill = html.escape(str(obj.get("cal02_srgb_fill_hex")), quote=True)
         element = (
             f'  <g id="{layer_id}" data-cal02-group="{group}" data-cal02-order="{group_order}">\n'

@@ -7,17 +7,22 @@ visible desktop is owned by OSRS work.
 
 ## Authority
 
-- Dispatch: `td1:6e02eab5cc95619f54060ef00bdb74967246091aee5a598f3832dfadfbc7e6a0`
-- Contract SHA-256: `29e4b166c6fc34b43a9ded25d46e11a6096a47deb93617b8350bbc336eb3c5b8`
-- Lane: `glean-icon-calibration-background-round-2`
+- Recovery owner: parent/orchestrator thread `019fe4e6-80ea-7d50-9371-97436a4b5492`
+- Lane: `glean-icon-calibration-background-recovery`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
-- Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
+- Repair mode: parent-owned integration with synchronous target-free sidecars
 - Superseded foreground child thread: `019fef62-c249-7820-a477-4488817f02b0`
-- Branch: `codex/icon-calibration-round-2`
-- Worktree: `/Users/miyawaki/tools/glean-mac`
+- Branch: `codex/icon-calibration-background-recovery`
+- Worktree: `/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery`
 - Current gate: `background_authoring_stack_setup`
-- Next allowed action: `verify_background_authoring_stack`
+- Next allowed action: finish a clean, immutable, sealed target-free checkpoint;
+  then obtain two independent read-only PASS verdicts
 - Vector authority: `blender_native_2d_curves`
+
+Earlier durable children and checkpoints remain historical evidence. They are
+not the current execution authority and must not be resumed merely because a
+sidebar session remains visible. The parent owns the active repair directly to
+avoid further ambiguous session names and runtime-registration drift.
 
 This calibration does not authorize a Glean icon candidate, palette work,
 material treatment, shipping icon replacement, app source changes, packaging
@@ -26,13 +31,16 @@ changes, or changes to `/Users/miyawaki/tools/apple-app-tools`.
 ## Background-Only Invariants
 
 - Do not activate, visibly launch, click, type into, or otherwise take foreground
-  control of Blender, Inkscape, Icon Composer, Chrome, Finder, Terminal, or any
-  GUI app.
+  control of Blender, Inkscape, or Icon Composer. Non-target foreground changes
+  are recorded and permitted.
 - Blender must run only with `--background`, `--disable-autoexec`,
   `--python-exit-code 1`, reduced priority, and no more than two render threads.
 - Inkscape is CLI-only.
 - Icon Composer GUI is forbidden until the parent explicitly schedules the final
   checkpoint. The bundled `ictool` may run headlessly.
+- Pre-existing user-owned Icon Composer processes are a frozen baseline. The
+  target-free gate neither launches nor terminates them and fails if their exact
+  process identities change.
 - No paid tools, accounts, browser canvases, Penpot, Paper.js, SVGEdit,
   Graphite, Krita, Figma, Blender add-ons, MCP tools, autotrace, raw-SVG
   authoritative geometry, aesthetic parameter sweeps, or candidate matrices.
@@ -42,9 +50,13 @@ changes, or changes to `/Users/miyawaki/tools/apple-app-tools`.
 
 The advertised Codex policy path
 `/Users/miyawaki/.codex/policies/apple-app-icon-design.md` is absent. This
-cache/policy gap is recorded in `toolchain-lock.json`. No other provider's
-policy copy is used or cited as operative Codex policy. Current Apple primary
-guidance was checked from Apple Developer sources on 2026-08-11:
+cache/policy gap is recorded in `toolchain-lock.json`. The `apple-app-build`
+skill's documented shared-provider fallback was applied from the matching
+`.grok/policies/apple-app-icon-design.md` and
+`.grok/policies/macos-app-building.md` copies; the Codex GUI testing policy was
+available at its advertised path. App/runtime owns repairing the missing Codex
+policy cache. Current Apple primary guidance was checked from Apple Developer
+sources on 2026-08-11:
 
 - https://developer.apple.com/design/human-interface-guidelines/app-icons
 - https://developer.apple.com/videos/play/wwdc2025/361/

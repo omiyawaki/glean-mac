@@ -1,0 +1,1240 @@
+{
+  "attempt_id": "CAL02-A1",
+  "commands": [
+    {
+      "argv": [
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--version"
+      ],
+      "depends_on": [],
+      "expected_outputs": [],
+      "id": "toolchain_blender_version",
+      "index": 0,
+      "report_path": "${ATTEMPT_DIR}/reports/toolchain-blender-version.json",
+      "target": "Blender",
+      "timeout_seconds": 180
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "--version"
+      ],
+      "depends_on": [
+        "toolchain_blender_version"
+      ],
+      "expected_outputs": [],
+      "id": "toolchain_inkscape_version",
+      "index": 1,
+      "report_path": "${ATTEMPT_DIR}/reports/toolchain-inkscape-version.json",
+      "target": "Inkscape",
+      "timeout_seconds": 120
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "--version"
+      ],
+      "depends_on": [
+        "toolchain_inkscape_version"
+      ],
+      "expected_outputs": [],
+      "id": "toolchain_ictool_version",
+      "index": 2,
+      "report_path": "${ATTEMPT_DIR}/reports/toolchain-ictool-version.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 120
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "--help"
+      ],
+      "depends_on": [
+        "toolchain_ictool_version"
+      ],
+      "expected_outputs": [],
+      "id": "toolchain_ictool_help",
+      "index": 3,
+      "report_path": "${ATTEMPT_DIR}/reports/toolchain-ictool-help.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 120
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py",
+        "--",
+        "--output",
+        "${ATTEMPT_DIR}/blender/cp02-control.blend"
+      ],
+      "depends_on": [
+        "toolchain_ictool_help"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/blender/cp02-control.blend"
+      ],
+      "id": "create_cp02_blend",
+      "index": 4,
+      "report_path": "${ATTEMPT_DIR}/reports/create-cp02-blend.json",
+      "target": "Blender",
+      "timeout_seconds": 600
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control.blend",
+        "--output",
+        "${ATTEMPT_DIR}/audits/cp02-audit-first.json",
+        "--state-label",
+        "before"
+      ],
+      "depends_on": [
+        "create_cp02_blend"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/audits/cp02-audit-first.json"
+      ],
+      "id": "audit_cp02_first",
+      "index": 5,
+      "report_path": "${ATTEMPT_DIR}/reports/audit-cp02-first.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control.blend",
+        "--output",
+        "${ATTEMPT_DIR}/audits/cp02-audit-reopen-before-edit.json",
+        "--state-label",
+        "reopened-before-edit"
+      ],
+      "depends_on": [
+        "audit_cp02_first"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/audits/cp02-audit-reopen-before-edit.json"
+      ],
+      "id": "audit_cp02_reopen_before_edit",
+      "index": 6,
+      "report_path": "${ATTEMPT_DIR}/reports/audit-cp02-reopen-before-edit.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control.blend",
+        "--output",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend"
+      ],
+      "depends_on": [
+        "audit_cp02_reopen_before_edit"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend"
+      ],
+      "id": "edit_cp02_one_handle",
+      "index": 7,
+      "report_path": "${ATTEMPT_DIR}/reports/edit-cp02-one-handle.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output",
+        "${ATTEMPT_DIR}/audits/cp02-audit-second.json",
+        "--state-label",
+        "after-one-handle-edit",
+        "--previous-state-report",
+        "${ATTEMPT_DIR}/audits/cp02-audit-reopen-before-edit.json"
+      ],
+      "depends_on": [
+        "edit_cp02_one_handle"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/audits/cp02-audit-second.json"
+      ],
+      "id": "audit_cp02_second",
+      "index": 8,
+      "report_path": "${ATTEMPT_DIR}/reports/audit-cp02-second.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output",
+        "${ATTEMPT_DIR}/audits/cp02-audit-reopen-after-edit.json",
+        "--state-label",
+        "reopened-after-edit"
+      ],
+      "depends_on": [
+        "audit_cp02_second"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/audits/cp02-audit-reopen-after-edit.json"
+      ],
+      "id": "audit_cp02_reopen_after_edit",
+      "index": 9,
+      "report_path": "${ATTEMPT_DIR}/reports/audit-cp02-reopen-after-edit.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/cp02-control-unrelated.blend"
+      ],
+      "depends_on": [
+        "audit_cp02_reopen_after_edit"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/unrelated-3d-edit/cp02-control-unrelated.blend"
+      ],
+      "id": "edit_cp02_unrelated_3d",
+      "index": 10,
+      "report_path": "${ATTEMPT_DIR}/reports/edit-cp02-unrelated-3d.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/cp02-control-unrelated.blend",
+        "--output",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/audit-after-unrelated-3d.json",
+        "--state-label",
+        "after-unrelated-3d-edit"
+      ],
+      "depends_on": [
+        "edit_cp02_unrelated_3d"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/unrelated-3d-edit/audit-after-unrelated-3d.json"
+      ],
+      "id": "audit_cp02_after_unrelated_3d",
+      "index": 11,
+      "report_path": "${ATTEMPT_DIR}/reports/audit-cp02-after-unrelated-3d.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/svg"
+      ],
+      "depends_on": [
+        "audit_cp02_after_unrelated_3d"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/svg/Paper.svg",
+        "${ATTEMPT_DIR}/svg/Cover.svg",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_primary",
+      "index": 12,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-primary.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/determinism/svg-pass-1"
+      ],
+      "depends_on": [
+        "serialize_cp02_primary"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/determinism/svg-pass-1/Paper.svg",
+        "${ATTEMPT_DIR}/determinism/svg-pass-1/Cover.svg",
+        "${ATTEMPT_DIR}/determinism/svg-pass-1/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_det_pass_1",
+      "index": 13,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-det-pass-1.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/determinism/svg-pass-2"
+      ],
+      "depends_on": [
+        "serialize_cp02_det_pass_1"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/determinism/svg-pass-2/Paper.svg",
+        "${ATTEMPT_DIR}/determinism/svg-pass-2/Cover.svg",
+        "${ATTEMPT_DIR}/determinism/svg-pass-2/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_det_pass_2",
+      "index": 14,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-det-pass-2.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-1"
+      ],
+      "depends_on": [
+        "serialize_cp02_det_pass_2"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-1/Paper.svg",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-1/Cover.svg",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-1/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_reopen_det_pass_1",
+      "index": 15,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-reopen-det-pass-1.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-2"
+      ],
+      "depends_on": [
+        "serialize_cp02_reopen_det_pass_1"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-2/Paper.svg",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-2/Cover.svg",
+        "${ATTEMPT_DIR}/determinism/reopened-svg-pass-2/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_reopen_det_pass_2",
+      "index": 16,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-reopen-det-pass-2.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/cp02-control-unrelated.blend",
+        "--output-dir",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/svg"
+      ],
+      "depends_on": [
+        "serialize_cp02_reopen_det_pass_2"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/unrelated-3d-edit/svg/Paper.svg",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/svg/Cover.svg",
+        "${ATTEMPT_DIR}/unrelated-3d-edit/svg/cp02-review.svg"
+      ],
+      "id": "serialize_cp02_unrelated_3d",
+      "index": 17,
+      "report_path": "${ATTEMPT_DIR}/reports/serialize-cp02-unrelated-3d.json",
+      "target": "Blender",
+      "timeout_seconds": 300
+    },
+    {
+      "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
+        "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
+        "--python",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py",
+        "--",
+        "--input",
+        "${ATTEMPT_DIR}/blender/cp02-control-edited.blend",
+        "--output",
+        "${ATTEMPT_DIR}/mask/blender-mask-4096.png",
+        "--resolution",
+        "4096"
+      ],
+      "depends_on": [
+        "serialize_cp02_unrelated_3d"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/mask/blender-mask-4096.png"
+      ],
+      "id": "render_cp02_blender_mask",
+      "index": 18,
+      "report_path": "${ATTEMPT_DIR}/reports/render-cp02-blender-mask.json",
+      "target": "Blender",
+      "timeout_seconds": 900
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg",
+        "--export-width=1024",
+        "--export-height=1024",
+        "--export-type=png",
+        "--export-filename=${ATTEMPT_DIR}/inkscape-exports/cp02-review-1024.png"
+      ],
+      "depends_on": [
+        "render_cp02_blender_mask"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-1024.png"
+      ],
+      "id": "inkscape_export_1024",
+      "index": 19,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-export-1024.json",
+      "target": "Inkscape",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg",
+        "--export-width=128",
+        "--export-height=128",
+        "--export-type=png",
+        "--export-filename=${ATTEMPT_DIR}/inkscape-exports/cp02-review-128.png"
+      ],
+      "depends_on": [
+        "inkscape_export_1024"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-128.png"
+      ],
+      "id": "inkscape_export_128",
+      "index": 20,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-export-128.json",
+      "target": "Inkscape",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg",
+        "--export-width=32",
+        "--export-height=32",
+        "--export-type=png",
+        "--export-filename=${ATTEMPT_DIR}/inkscape-exports/cp02-review-32.png"
+      ],
+      "depends_on": [
+        "inkscape_export_128"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-32.png"
+      ],
+      "id": "inkscape_export_32",
+      "index": 21,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-export-32.json",
+      "target": "Inkscape",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg",
+        "--export-width=16",
+        "--export-height=16",
+        "--export-type=png",
+        "--export-filename=${ATTEMPT_DIR}/inkscape-exports/cp02-review-16.png"
+      ],
+      "depends_on": [
+        "inkscape_export_32"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-16.png"
+      ],
+      "id": "inkscape_export_16",
+      "index": 22,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-export-16.json",
+      "target": "Inkscape",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg",
+        "--export-width=4096",
+        "--export-height=4096",
+        "--export-type=png",
+        "--export-filename=${ATTEMPT_DIR}/inkscape-exports/cp02-review-4096.png"
+      ],
+      "depends_on": [
+        "inkscape_export_16"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-4096.png"
+      ],
+      "id": "inkscape_export_4096",
+      "index": 23,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-export-4096.json",
+      "target": "Inkscape",
+      "timeout_seconds": 360
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py",
+        "--blender-mask",
+        "${ATTEMPT_DIR}/mask/blender-mask-4096.png",
+        "--inkscape-mask",
+        "${ATTEMPT_DIR}/inkscape-exports/cp02-review-4096.png",
+        "--output",
+        "${ATTEMPT_DIR}/parity/cp02-alpha-mask-parity.json"
+      ],
+      "depends_on": [
+        "inkscape_export_4096"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/parity/cp02-alpha-mask-parity.json"
+      ],
+      "id": "produce_cp02_alpha_parity",
+      "index": 24,
+      "report_path": "${ATTEMPT_DIR}/reports/produce-cp02-alpha-parity.json",
+      "target": "Validation",
+      "timeout_seconds": 180
+    },
+    {
+      "argv": [
+        "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+        "--query-all",
+        "${ATTEMPT_DIR}/svg/cp02-review.svg"
+      ],
+      "depends_on": [
+        "produce_cp02_alpha_parity"
+      ],
+      "expected_outputs": [],
+      "id": "inkscape_query_all",
+      "index": 25,
+      "report_path": "${ATTEMPT_DIR}/reports/inkscape-query-all.json",
+      "target": "Inkscape",
+      "timeout_seconds": 120
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-Default.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "Default",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "inkscape_query_all"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-Default.png"
+      ],
+      "id": "ictool_render_Default",
+      "index": 26,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-Default.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-Dark.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "Dark",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "ictool_render_Default"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-Dark.png"
+      ],
+      "id": "ictool_render_Dark",
+      "index": 27,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-Dark.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-ClearLight.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "ClearLight",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "ictool_render_Dark"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-ClearLight.png"
+      ],
+      "id": "ictool_render_ClearLight",
+      "index": 28,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-ClearLight.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-ClearDark.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "ClearDark",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "ictool_render_ClearLight"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-ClearDark.png"
+      ],
+      "id": "ictool_render_ClearDark",
+      "index": 29,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-ClearDark.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-TintedLight.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "TintedLight",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "ictool_render_ClearDark"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-TintedLight.png"
+      ],
+      "id": "ictool_render_TintedLight",
+      "index": 30,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-TintedLight.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+        "${REPO_ROOT}/Resources/AppIconConcepts/ArchivalPacket.icon",
+        "--export-image",
+        "--output-file",
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-TintedDark.png",
+        "--platform",
+        "macOS",
+        "--rendition",
+        "TintedDark",
+        "--width",
+        "1024",
+        "--height",
+        "1024",
+        "--scale",
+        "1",
+        "--design-generation",
+        "27"
+      ],
+      "depends_on": [
+        "ictool_render_TintedLight"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/ictool-renders/ArchivalPacket-TintedDark.png"
+      ],
+      "id": "ictool_render_TintedDark",
+      "index": 31,
+      "report_path": "${ATTEMPT_DIR}/reports/ictool-render-TintedDark.json",
+      "target": "Icon Composer",
+      "timeout_seconds": 240
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py",
+        "--target-results",
+        "${ATTEMPT_DIR}/validation/native-target-results.json",
+        "--output",
+        "${ATTEMPT_DIR}/validation/toolchain-lock.validated.json"
+      ],
+      "depends_on": [
+        "ictool_render_TintedDark"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/validation/toolchain-lock.validated.json"
+      ],
+      "id": "validate_toolchain_report",
+      "index": 32,
+      "report_path": "${ATTEMPT_DIR}/reports/validate-toolchain-report.json",
+      "target": "Validation",
+      "timeout_seconds": 180
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py",
+        "--report",
+        "${ATTEMPT_DIR}/validation/native-stage0-acceptance-input.json",
+        "--output",
+        "${ATTEMPT_DIR}/validation/cp02-acceptance.validated.json"
+      ],
+      "depends_on": [
+        "validate_toolchain_report"
+      ],
+      "expected_outputs": [
+        "${ATTEMPT_DIR}/validation/cp02-acceptance.validated.json"
+      ],
+      "id": "validate_cp02_full_report",
+      "index": 33,
+      "report_path": "${ATTEMPT_DIR}/reports/validate-cp02-full-report.json",
+      "target": "Validation",
+      "timeout_seconds": 240
+    }
+  ],
+  "placeholders": {
+    "attempt_dir": "${ATTEMPT_DIR}",
+    "build_root": "${BUILD_ROOT}",
+    "bundle_dir": "${BUNDLE_DIR}",
+    "repo_root": "${REPO_ROOT}"
+  },
+  "plan_id": "cal02-stage0-fixed-dag-v1",
+  "preflight": {
+    "commands": [
+      {
+        "argv": [
+          "/usr/bin/python3",
+          "-m",
+          "py_compile",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/cp02_geometry.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_parity.py"
+        ],
+        "expected_outputs": [],
+        "id": "python_compile",
+        "timeout_seconds": 120
+      },
+      {
+        "argv": [
+          "/usr/bin/swiftc",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+          "-o",
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher"
+        ],
+        "expected_outputs": [
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher"
+        ],
+        "id": "compile_production_launcher",
+        "timeout_seconds": 300
+      },
+      {
+        "argv": [
+          "/usr/bin/swiftc",
+          "-D",
+          "CAL02_SELFTEST",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+          "-o",
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher_selftest"
+        ],
+        "expected_outputs": [
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher_selftest"
+        ],
+        "id": "compile_selftest_launcher",
+        "timeout_seconds": 300
+      },
+      {
+        "argv": [
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher_selftest",
+          "--self-test",
+          "${BUNDLE_DIR}/artifacts/native-launcher-selftest.json"
+        ],
+        "expected_outputs": [
+          "${BUNDLE_DIR}/artifacts/native-launcher-selftest.json"
+        ],
+        "id": "native_launcher_selftest",
+        "timeout_seconds": 180
+      },
+      {
+        "argv": [
+          "/usr/bin/python3",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py",
+          "--plan",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json",
+          "--output",
+          "${BUNDLE_DIR}/artifacts/static-audit.json",
+          "--production-binary",
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher",
+          "--test-binary",
+          "${BUNDLE_DIR}/artifacts/cal02_stage0_launcher_selftest",
+          "--selftest-report",
+          "${BUNDLE_DIR}/artifacts/native-launcher-selftest.json"
+        ],
+        "expected_outputs": [
+          "${BUNDLE_DIR}/artifacts/static-audit.json"
+        ],
+        "id": "static_source_audit",
+        "timeout_seconds": 120
+      },
+      {
+        "argv": [
+          "/usr/bin/python3",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py",
+          "--output",
+          "${BUNDLE_DIR}/artifacts/static-gate-negative.json",
+          "--native-selftest-report",
+          "${BUNDLE_DIR}/artifacts/native-launcher-selftest.json"
+        ],
+        "expected_outputs": [
+          "${BUNDLE_DIR}/artifacts/static-gate-negative.json"
+        ],
+        "id": "static_negative_fixtures",
+        "timeout_seconds": 180
+      },
+      {
+        "argv": [
+          "/usr/bin/python3",
+          "${REPO_ROOT}/Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py"
+        ],
+        "expected_outputs": [],
+        "id": "preflight_unit_tests",
+        "timeout_seconds": 120
+      },
+      {
+        "argv": [
+          "/usr/bin/git",
+          "diff",
+          "--check"
+        ],
+        "expected_outputs": [],
+        "id": "git_diff_check",
+        "timeout_seconds": 120
+      },
+      {
+        "argv": [
+          "/usr/bin/swift",
+          "test"
+        ],
+        "expected_outputs": [],
+        "id": "swift_test",
+        "timeout_seconds": 900
+      }
+    ],
+    "max_sample_gap_seconds": 0.25,
+    "sample_interval_seconds": 0.05
+  },
+  "protected_paths": [
+    "APPLE_APP_MAP.md",
+    "AppleAppBlueprint.yaml",
+    "Package.swift",
+    "Resources/AppIcon.icon",
+    "Resources/AppIconConcepts/ArchivalPacket.icon",
+    "Resources/AppIconConcepts/Palettes",
+    "Sources",
+    "build-app.sh"
+  ],
+  "reviewed_inputs": [
+    "Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
+    "Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/compile_stage0_launcher_preflight.sh",
+    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_geometry.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+    "Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_parity.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py",
+    "Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json",
+    "Resources/AppIconConcepts/Calibration/02/toolchain-lock.json"
+  ],
+  "row_sets": {
+    "cp02_acceptance": [
+      "toolchain_blender_version",
+      "toolchain_inkscape_version",
+      "toolchain_ictool_version",
+      "toolchain_ictool_help",
+      "create_cp02_blend",
+      "audit_cp02_first",
+      "audit_cp02_reopen_before_edit",
+      "edit_cp02_one_handle",
+      "audit_cp02_second",
+      "audit_cp02_reopen_after_edit",
+      "edit_cp02_unrelated_3d",
+      "audit_cp02_after_unrelated_3d",
+      "serialize_cp02_primary",
+      "serialize_cp02_det_pass_1",
+      "serialize_cp02_det_pass_2",
+      "serialize_cp02_reopen_det_pass_1",
+      "serialize_cp02_reopen_det_pass_2",
+      "serialize_cp02_unrelated_3d",
+      "render_cp02_blender_mask",
+      "inkscape_export_1024",
+      "inkscape_export_128",
+      "inkscape_export_32",
+      "inkscape_export_16",
+      "inkscape_export_4096",
+      "produce_cp02_alpha_parity",
+      "inkscape_query_all",
+      "ictool_render_Default",
+      "ictool_render_Dark",
+      "ictool_render_ClearLight",
+      "ictool_render_ClearDark",
+      "ictool_render_TintedLight",
+      "ictool_render_TintedDark",
+      "validate_toolchain_report"
+    ],
+    "final_manifest": [
+      "toolchain_blender_version",
+      "toolchain_inkscape_version",
+      "toolchain_ictool_version",
+      "toolchain_ictool_help",
+      "create_cp02_blend",
+      "audit_cp02_first",
+      "audit_cp02_reopen_before_edit",
+      "edit_cp02_one_handle",
+      "audit_cp02_second",
+      "audit_cp02_reopen_after_edit",
+      "edit_cp02_unrelated_3d",
+      "audit_cp02_after_unrelated_3d",
+      "serialize_cp02_primary",
+      "serialize_cp02_det_pass_1",
+      "serialize_cp02_det_pass_2",
+      "serialize_cp02_reopen_det_pass_1",
+      "serialize_cp02_reopen_det_pass_2",
+      "serialize_cp02_unrelated_3d",
+      "render_cp02_blender_mask",
+      "inkscape_export_1024",
+      "inkscape_export_128",
+      "inkscape_export_32",
+      "inkscape_export_16",
+      "inkscape_export_4096",
+      "produce_cp02_alpha_parity",
+      "inkscape_query_all",
+      "ictool_render_Default",
+      "ictool_render_Dark",
+      "ictool_render_ClearLight",
+      "ictool_render_ClearDark",
+      "ictool_render_TintedLight",
+      "ictool_render_TintedDark",
+      "validate_toolchain_report",
+      "validate_cp02_full_report"
+    ],
+    "toolchain_validation": [
+      "toolchain_blender_version",
+      "toolchain_inkscape_version",
+      "toolchain_ictool_version",
+      "toolchain_ictool_help"
+    ]
+  },
+  "schema_version": 1,
+  "swift_sources": [
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift"
+  ],
+  "target_identity": {
+    "bundle_ids": [
+      "com.apple.IconComposer",
+      "org.blenderfoundation.blender",
+      "org.inkscape.Inkscape"
+    ],
+    "exact_executables": [
+      "/Applications/Blender.app/Contents/MacOS/Blender",
+      "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+      "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/MacOS/Icon Composer",
+      "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+      "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer"
+    ],
+    "process_names": [
+      "Blender",
+      "Icon Composer",
+      "ictool",
+      "inkscape"
+    ]
+  }
+}

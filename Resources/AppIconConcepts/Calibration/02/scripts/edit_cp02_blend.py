@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from cp02_contract import validate_scene
+from cp02_geometry import DECLARED_HANDLE_EDIT
 
 
 def main() -> None:
@@ -24,17 +25,19 @@ def main() -> None:
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
 
     bpy.ops.wm.open_mainfile(filepath=args.input)
-    _objects, before_report = validate_scene()
+    _objects, before_report = validate_scene(expected_fixture_state="before", expected_probe_state="before")
     if before_report["failures"]:
         raise SystemExit("CP02 validation failed before handle edit: " + "; ".join(before_report["failures"]))
     obj = bpy.data.objects["CP02_Cover_evenodd_compound"]
-    spline = obj.data.splines[0]
-    point = spline.bezier_points[1]
-    point.handle_right = point.handle_right + Vector((18.0, -24.0, 0.0))
-    _objects, after_report = validate_scene()
+    spline = obj.data.splines[int(DECLARED_HANDLE_EDIT["spline_index"])]
+    point = spline.bezier_points[int(DECLARED_HANDLE_EDIT["point_index"])]
+    point.handle_right = point.handle_right + Vector(DECLARED_HANDLE_EDIT["delta"])
+    _objects, after_report = validate_scene(expected_fixture_state="after", expected_probe_state="before")
     if after_report["failures"]:
         raise SystemExit("CP02 validation failed after handle edit: " + "; ".join(after_report["failures"]))
-    bpy.ops.wm.save_as_mainfile(filepath=str(Path(args.output)))
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(output))
 
 
 if __name__ == "__main__":

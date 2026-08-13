@@ -3,7 +3,7 @@ workflow_version: 1
 status: active
 current_phase: background_authoring_stack_setup
 gate_state: in_progress
-next_allowed_action: verify_background_authoring_stack
+next_allowed_action: complete_target_free_static_repair
 exploration_round: 1
 calibration_round: 2
 unsuccessful_rounds: 1
@@ -1052,3 +1052,29 @@ Every future icon-design session must:
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-13 — Post-2d09dd4 target-free recovery
+
+- **Phase:** Background authoring stack setup; mechanical repair in progress.
+- **Reviewed artifacts:** Rejected immutable checkpoint
+  `2d09dd4bdd2f9e99715368c2f6189466b8118f0d`, the two independent read-only
+  review reports, and the isolated recovery worktree on branch
+  `codex/icon-calibration-background-recovery`.
+- **Decision:** Continue autonomously on minor implementation and orchestration
+  choices. Reserve user interruption for material design review, source or
+  licensing changes, legal agreements, tool replacement, shipping-icon changes,
+  or the scheduled foreground Icon Composer checkpoint.
+- **Rationale:** The rejected checkpoint still had mechanical contradictions in
+  geometry-derived bounds, parity acceptance, immutable evidence binding,
+  native sentinel coverage, and report validation. These are engineering gates,
+  not aesthetic choices. The recovery therefore uses one pure geometry fixture,
+  a language-neutral fixed DAG, an independently checked target-free sealed
+  preflight, and a signed post-review authorization capsule before any target
+  execution.
+- **Safety:** No Blender, Inkscape, `ictool`, or Icon Composer target is launched
+  during repair. Two pre-existing user-owned Icon Composer processes are treated
+  as an exact frozen baseline and are not terminated. `CAL02-A1` and its focused
+  remediation budget remain unconsumed.
+- **Next action:** Complete and commit the target-free repair, push it, run a
+  clean nonce-bound sealed preflight, then obtain two independent PASS verdicts
+  on that exact commit before the parent authorizes `CAL02-A1`.

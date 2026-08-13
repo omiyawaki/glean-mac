@@ -25,7 +25,7 @@ def main() -> None:
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
 
     bpy.ops.wm.open_mainfile(filepath=args.input)
-    objects, report = validate_scene()
+    objects, report = validate_scene(expected_fixture_state="after", expected_probe_state="before")
     if report["failures"]:
         raise SystemExit("CP02 validation failed before Blender mask render: " + "; ".join(report["failures"]))
     scene = bpy.context.scene

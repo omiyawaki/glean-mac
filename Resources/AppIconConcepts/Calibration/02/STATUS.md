@@ -1,36 +1,33 @@
 # Calibration 02 Status
 
-Updated: 2026-08-13T05:44:22Z
+Updated: 2026-08-13
 
 ## Lane
 
-- Dispatch: `td1:1bf7d23eecf004920868ddc4e940f2b495223e7897355d675ffe06bbf29b3a34`
-- Contract SHA-256: `b50a4b5b0640f392e5e0234c1d8872b4b43cdf0753ff4dbe6c76ec90b9b2f0c4`
-- Lane: `glean-icon-calibration-background-round-2`
+- Recovery owner: parent/orchestrator thread `019fe4e6-80ea-7d50-9371-97436a4b5492`
+- Lane: `glean-icon-calibration-background-recovery`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
-- Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
+- Repair mode: parent-owned integration with synchronous target-free sidecars
 - Superseded foreground child thread: `019fef62-c249-7820-a477-4488817f02b0`
-- Branch: `codex/icon-calibration-round-2`
-- Worktree: `/Users/miyawaki/tools/glean-mac`
+- Branch: `codex/icon-calibration-background-recovery`
+- Worktree: `/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery`
 - Monitor ledger: `monitor-glean-icon-calibration`
-- Monitor row:
-  `/Users/miyawaki/.codex/state/terminal-handoffs/lane-registration-5117455b82f295d98cbf4ba23251601c8a1427e42d00bf5e2e37820522bd2b99.json`
+- Lifecycle note: historical runtime registration rows are preserved as
+  evidence but are not reconstructed or treated as current execution authority.
 
 ## Current State
 
 - Phase: `background_authoring_stack_setup`
 - Gate state: `in_progress`
-- Terminal status: `AUDIT_READY`
-- Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free repair of the eighth rejected
-  static checkpoint. The successor commit is intentionally not embedded here
-  because that would be self-referential; bind it through Git history, the
-  review/content manifests, and the terminal handoff.
-- Active substep: waiting for parent independent read-only review of the fresh
-  target-free native-launcher `AUDIT_READY` checkpoint. Do not launch Blender,
-  Inkscape,
-  `ictool`, or Icon Composer until the parent explicitly acknowledges an
-  independent PASS and authorizes `CAL02-A1`.
+- Terminal status: `TARGET_FREE_REPAIR_IN_PROGRESS`
+- Next allowed action: `complete_clean_immutable_target_free_checkpoint`
+- Active work interval: repairing the rejected `2d09dd4` checkpoint in the
+  isolated recovery worktree. The active changes are not target-execution
+  authority until committed, pushed, sealed by a clean nonce-bound preflight,
+  and independently reviewed twice.
+- Active substep: converge the pure geometry/parity acceptance, native sentinel,
+  fixed DAG, immutable evidence, and signed review-authorization gates. Do not
+  launch Blender, Inkscape, `ictool`, or Icon Composer.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -50,9 +47,10 @@ Updated: 2026-08-13T05:44:22Z
 - The visible foreground lane was stopped by user instruction because OSRS work
   owns the visible desktop.
 - Codex policy root gap: `/Users/miyawaki/.codex/policies/apple-app-icon-design.md`
-  is absent. No other provider's policy copy is used or cited as operative
-  Codex policy; the lane follows the repository workflow and current Apple
-  primary guidance named in the approved plan.
+  and `/Users/miyawaki/.codex/policies/macos-app-building.md` are absent. The
+  `apple-app-build` skill's documented matching `.grok/policies/` fallback was
+  applied; the Codex GUI-testing policy is present. App/runtime owns repairing
+  the missing Codex policy cache.
 - Pre-attempt hardening dispatch
   `td1:3b61df612e3d7f72cf9f6d84aa0441a84248538319384af66226e8563015b50b`
   requires the CP02 `.blend` contract, validator, serializer, sentinel, and
@@ -493,20 +491,20 @@ Updated: 2026-08-13T05:44:22Z
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: parent independent read-only review of the fresh target-free
-  `AUDIT_READY` checkpoint before
-  `CAL02-A1`; do not archive this task or delete evidence.
+- Archive blocker: the target-free repair is still being frozen into an
+  immutable checkpoint. Preserve all active evidence until that checkpoint has
+  a sealed preflight, two independent PASS verdicts, and an explicit parent
+  authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked until the parent acknowledges
-  an independent static PASS and explicitly authorizes `CAL02-A1`. The first
-  post-review target execution remains `CAL02-A1`; its focused-remediation
-  budget remains unconsumed.
+- Target-tool execution is intentionally blocked while the repaired source is
+  uncommitted. The first post-review target execution remains `CAL02-A1`; its
+  focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Parent independent read-only review of the pushed seventh-review target-free
-native-launcher `AUDIT_READY` checkpoint. Do not launch Blender, Inkscape,
-`ictool`, or Icon Composer until the parent acknowledges an independent PASS
-and explicitly authorizes `CAL02-A1`.
+Commit and push the target-free repair, run the clean nonce-bound sealed
+preflight from that exact immutable checkout, then obtain two independent PASS
+verdicts. Do not launch Blender, Inkscape, `ictool`, or Icon Composer until the
+parent verifies those exact bindings and explicitly authorizes `CAL02-A1`.

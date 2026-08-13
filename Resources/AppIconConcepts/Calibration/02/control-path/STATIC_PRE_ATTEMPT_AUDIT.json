@@ -1,68 +1,73 @@
 {
-  "cal02_a1_status": "unconsumed",
   "content_manifest_observed_before_audit_write": {
     "note": "The final native content manifest is regenerated after this audit so it can bind this audit's SHA-256 without a circular fixed point.",
-    "path": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
-    "sha256": "2102d7bf213347a2236b92f04af8f1bc81c414ebc39235b8abd7a1ec141a532d"
+    "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
+    "sha256": "9ad571ec18bd38228b1d600b20c96980903668f5a12bfdda0676a7b13ca8c26a"
+  },
+  "execution_evidence": {
+    "note": "This source audit does not trust or summarize mutable shared-.build negative-test or process-inventory reports.",
+    "owner": "nonce-bound target-free preflight bundle",
+    "verification": "verified independently by check_static_gate.py"
   },
   "failures": [],
+  "fixed_plan": {
+    "canonical_sha256": "0928029726b9fa382bcdcc2f73b9b10448cf248d1ed90bc6ac57874d19981f1a",
+    "command_count": 34,
+    "file_sha256": "00bd6bc760bd4fdbb7099457d1b4f06d2f3356a783d9d6dd27e0c949f95a176e",
+    "fixed_dag_sha256": "f982fe0af49cd5390763cf3c8eb8d455da98382f845f5b0edafbce9cce9159bc",
+    "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json"
+  },
   "frozen_proof_manifest": {
-    "path": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
+    "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
     "sha256": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d"
   },
-  "generated_at": "2026-08-13T05:49:14Z",
+  "generated_at": "2026-08-13T10:21:26Z",
   "native_launcher": {
-    "compile_transcript": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/stage0-launcher-compile.txt",
-    "compile_transcript_sha256": "e3e8ddcd248a5d469b4b1ff3528f1a87247b519dc2b89122c89ea287ec347231",
-    "production_binary": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/cal02_stage0_launcher",
-    "production_binary_sha256": "ab22e8ce908fa67b797a1806815cee30895efc39ac176e6f8076e85cca4c4d0d",
-    "source": "/Users/miyawaki/tools/glean-mac/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
-    "source_sha256": "e584c441e8c8fc461832abd165be00afaee231460fbcbaf47d705c13cb9f71cd",
-    "test_binary": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest",
-    "test_binary_sha256": "d964ea8fb2d003de540f0127d7b3c7ebe97a9694d7578bf551305c33376b6f0a"
+    "compile_transcript": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/logs/stage0-launcher-compile.txt",
+    "compile_transcript_sha256": "721c793e792d3a863a9382acde685fe0bd4955446bfc21fcdaa089e3605d1c49",
+    "production_binary": ".build/app-icon-calibration/02/bin/cal02_stage0_launcher",
+    "production_binary_sha256": "d0c06d603c2f2822448d13f8ac3e8a8cd7b5ca521c5b19efd5c0244afbf3e863",
+    "source": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+    "source_sha256": "539c2065508d00ac7b7b55abd4e53b151892c0f2b11914caa78307913b149729",
+    "test_binary": ".build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest",
+    "test_binary_sha256": "dda3ca9f0b57448dbe031d8320ae06f210f76ed5c9bbb0d8037294e0894049ae"
   },
   "native_launcher_selftest": {
-    "frozen_dag_sha256": "3d91384d5f882f28748e014dbbb1d7372228ca489b96f7f00bad5b042e811bbd",
-    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/native-launcher-selftest.json",
-    "sha256": "a7c17a7524ecbd66f208cd2b83abb4b7fcc1935ae754b01b2e9bcafcb6460a76",
+    "frozen_dag_sha256": "f982fe0af49cd5390763cf3c8eb8d455da98382f845f5b0edafbce9cce9159bc",
+    "path": ".build/app-icon-calibration/02/logs/native-launcher-selftest-current.json",
+    "sha256": "22588fd31ddc708310bbe67e0d87fab4995eca019090fcaafc16fe9c5ab77cff",
     "status": "passed"
   },
-  "negative_gate_tests": {
-    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/static-gate-negative.json",
-    "sha256": "e02458d8d35f3de879325dd7ceb4e965700c58d7ff4aaee9e6b596367ccf951d",
-    "status": "passed",
-    "target_invocations_started": false
-  },
   "operative_script_sha256": {
-    "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py": "fe93ce3d6f4ce1497dac8d6f9fe7c2d56fb273f25be5671bf620a93b4a464b8c",
-    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "51971cf6d05e32c515de7c78ae423bba5896c482aecdd7e5aa6c4af445af0909",
-    "Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py": "88c7964f161e52dc0bdf6a84f5654849bfa8cbc858710526d9d90f3c9e0efd19",
-    "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py": "d20b68835492f07cff819269616d3446e63239608f141655aa90f526a5d26f01",
-    "Resources/AppIconConcepts/Calibration/02/scripts/compile_stage0_launcher_preflight.sh": "60ee82d81344c04cc1a9dedc4879796f268577a4c0419d13989b05167052e0a8",
-    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py": "c2f00bd212e08d1159071615d42acd149382b27d8203c5ad3d7f7b065b646d9f",
-    "Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py": "9c0feb3970befee44675764d9a0e508e89bd32cc11e186ba18691f02214b6203",
-    "Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py": "bbc0496330ffce4062f843b2128826400a397988c200cbfc5a38b9546ff70f5c",
-    "Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py": "5a49df473268ee0542be9a3a322427510d3f59fa50fa59f87365442baff0afa7",
-    "Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py": "ddd7d07279a10108f847ed103cb069f486bb3d8efc8be679ea52230b971cd468",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py": "be5743c799597a7f34f77a701ba2d925f9ae88f7cd76a6f049f901d7a7cf09f8",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "0a9b290c23864948ca323837bcc71fb7a09afaa33ec4ba8047294a805829ca35",
+    "Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py": "7c0a58d1271d39f4836a474fc866e7fb39e7275858d34331a96bd82e5373aabc",
+    "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py": "f820b121b695bda449c4f2849529585632ae28ed68b7a3232bff35ced3d776db",
+    "Resources/AppIconConcepts/Calibration/02/scripts/compile_stage0_launcher_preflight.sh": "54b5702bced74ce6a12606b8f489de4e5b8b4bb6976a47ae8f6c7bfce1fb1668",
+    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py": "749fe99b2e81333474a8e8b0921e46c66425da7d1a6fa28332fe2037831154ef",
+    "Resources/AppIconConcepts/Calibration/02/scripts/cp02_geometry.py": "39145a5fa349844e1c2dfd7e146846b918116355f462969872bb1ed0d42f6c97",
+    "Resources/AppIconConcepts/Calibration/02/scripts/create_cp02_blend.py": "fa4f3f53b6c49dcb0942df3bef81072c59cd8fb71d5e0ab9b8e605f14abdaf54",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_cp02_blend.py": "518abc5b55d646e9fbe23c5c052aa810f420dc899a1a01ab8babf78fc7e53fbc",
+    "Resources/AppIconConcepts/Calibration/02/scripts/edit_unrelated_probe.py": "68edffcfbacdaaa92a9ba69b6d2607406d09926c3246b1b5ecf242661b1528c6",
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift": "a224e8604d4bbc78718157f2469a0c83252754368274b680cb3a181c342ecba8",
+    "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift": "945277846f1101ca20a4db8ce2b4474b95c3290cba114c59303a8539040c94fd",
+    "Resources/AppIconConcepts/Calibration/02/scripts/render_cp02_blend_mask.py": "0303feb05137dc2e252e3e846b2eb78fcc62e9621dc4308ff001593805752470",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh": "6206ce90ad78ff4b91a63d6b3d946c29a0ab939ee7e17785e52686c02ea2ee4f",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh": "11cf7188d6bb81df0b15ef0f837521bb2e5e70b74f84b29e0d1970864b76ac2b",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh": "92045fb149a499dc87cdfe3e17e29ee30f21ff240c1fb9faa2ab847fd3b5cbaa",
-    "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "dd29f43bb7410fabfc797dddf82712bcf9f1267184b53768a31a382e45f3a728",
-    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "e584c441e8c8fc461832abd165be00afaee231460fbcbaf47d705c13cb9f71cd",
-    "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py": "a831a7ba43ecd313e52a055f08e01c6c24acd90768bed8cba5d3236d649e58b4",
-    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py": "bcc597943bf534a527d310125eb23664cd36b0272236f38ffcbf4dc3886dea82",
-    "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py": "defe52437ee817af3a64b33c09a5ed6e1b0fe4f6e41a0edd3745fc9b9e0f7301"
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "69828bfb43e3de59afc28142589df7780e2c3c22630f3fd2a587c49c35a85418",
+    "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "55894007d29e7088532759b98e4e5599a6f1a7e9a8560825972a51ace48478c6",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "539c2065508d00ac7b7b55abd4e53b151892c0f2b11914caa78307913b149729",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py": "0434e567452db1e95fce018f8e8ec4a635571e16249af9c83d4a3d9a74d399c2",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py": "2efea4245c818b038f4bb6f7689b1174b67c1e8b26280e20182de037c30a494f",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "329497df61e2513a5aebb926182f350b8a6cdb6e8f2ff2c47c392b17485c1ac7",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_parity.py": "c797d5a73167c723f02e9f46722014e7cd1fd16c205867675422a5430439d4a1",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py": "f4c5b22e1521c8cbbe5827ab87bf4212574ba8096999d6c29db5ab95dc5b1459",
+    "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py": "68a484155c1b76905b0e7a51a5fb54d3912cc1ffc82c9201ba89ce46f5f791e4"
   },
-  "process_inventory": {
-    "path": "/Users/miyawaki/tools/glean-mac/.build/app-icon-calibration/02/logs/target-free-process-inventory.json",
-    "sha256": "0c0ade9dd1a8c9b1be048e72f1e63785de62c7c6636b6ba931b70b3060438153",
-    "status": "passed"
-  },
-  "reviewed_checkpoint_repaired": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
   "schema_version": 1,
   "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
   "status": "passed",
-  "status_md_sha256": "fdcfd4914d56e20ceacbcb8039fa83dc00b9ae284b810d7e77da3da41fc2a5ae",
-  "target_launches_in_repair_turn": 0,
-  "workflow_sha256": "54b09cb81773064cd217b4655409cdf75e22904811619552a44e3929d0a77eb8"
+  "status_md_sha256": "041ffdaa464ac765c25191d048f6cced212c6369d6a02c8a13c9ce2e9f10f8a1",
+  "workflow_sha256": "38a4a012218843eb6e5a90324f99c74ef721bab2de53206591c73a8d0ca5c794"
 }

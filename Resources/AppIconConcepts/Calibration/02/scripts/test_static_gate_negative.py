@@ -1,34 +1,33 @@
 #!/usr/bin/env python3
-"""Target-free negative tests for the native CP02 Stage 0 launcher.
+"""Pure parser/fixture tests for the target-free CP02 preflight bundle.
 
-The production launcher owns the future CAL02-A1 target DAG directly. These
-tests intentionally avoid target executable argv, attempt creation, and any
-fixture path reachable from production mode.
+This script never invokes the production launcher, a target wrapper, a target
+validator CLI, or a real attempt namespace. Native supervision behavior is
+covered by parsing the report emitted by the preceding compile-separated,
+harmless self-test preflight row.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
-import subprocess
+import struct
 import tempfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from verify_cp02_stage0 import (
-    CAL,
     CP02_ACCEPTANCE_INPUT_IDS,
     EXPECTED_GROUP_SVGS,
     EXPECTED_QUERY_BOUNDS,
     FINAL_MANIFEST_COMMAND_IDS,
     FROZEN_PROOF_MANIFEST,
-    PRODUCTION_LAUNCHER,
     ROOT,
-    TEST_LAUNCHER,
     TOOLCHAIN_VALIDATION_INPUT_IDS,
-    calculate_mask_metrics,
     canonical_state_delta,
     cubic_path_bounds,
     frozen_proof_inventory,
@@ -37,27 +36,41 @@ from verify_cp02_stage0 import (
     verify_cubic_path_data,
     verify_frozen_proof_gate,
 )
-
-
-OUT = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negative.json"
-LOG_DIR = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negatives-native"
-TARGET_PROCESS_NAMES = ("Blender", "Inkscape", "ictool", "Icon Composer")
-
-PAPER_D = (
-    "M 202 756 C 254 813 659 856 796 786 "
-    "C 863 692 718 159 842 260 "
-    "C 718 159 390 132 248 214 "
-    "C 128 363 168 712 202 756 Z"
+from calculate_cp02_parity import (
+    boundary as boundary_producer,
+    bbox_matches_contract as bbox_matches_contract_producer,
+    calculate_mask_metrics as calculate_mask_metrics_producer,
+    foreground_component_count as foreground_component_count_producer,
+    foreground_pixel_count_matches_contract as foreground_pixel_count_matches_contract_producer,
+    parity_acceptance_passes as parity_acceptance_passes_producer,
+    read_png_alpha as read_png_alpha_producer,
 )
-COVER_D = (
-    "M 130 812 C 202 904 492 936 684 844 "
-    "C 830 782 748 200 904 356 "
-    "C 748 200 546 86 340 144 "
-    "C 172 312 86 738 130 812 Z "
-    "M 462 566 C 516 614 594 594 646 530 "
-    "C 704 456 482 376 556 388 "
-    "C 482 376 410 528 462 566 Z"
+from verify_cp02_parity import (
+    REQUIRED_IOU as REQUIRED_IOU_INDEPENDENT,
+    REQUIRED_OUTPUT_PIXEL_BOUNDARY_DISCREPANCY_MAX as REQUIRED_BOUNDARY_DISTANCE_INDEPENDENT,
+    _boundary as boundary_independent,
+    bbox_matches_contract_independent,
+    calculate_mask_metrics_independent,
+    expected_parity_status_independent,
+    foreground_component_count_independent,
+    foreground_pixel_count_matches_contract_independent,
+    parity_acceptance_passes_independent,
+    parity_report_failures_independent,
+    read_png_alpha_independent,
 )
+from cp02_geometry import (
+    COVER_SVG_D_AFTER_EDIT,
+    EXPECTED_FOREGROUND_BBOX,
+    EXPECTED_FOREGROUND_COMPONENT_COUNT,
+    EXPECTED_FOREGROUND_PIXEL_COUNT_RANGE,
+    EXPECTED_SEGMENTS,
+    FOREGROUND_BBOX_TOLERANCE,
+    PAPER_SVG_D,
+)
+
+
+PAPER_D = PAPER_SVG_D
+COVER_D = COVER_SVG_D_AFTER_EDIT
 
 
 def utc_now() -> str:
@@ -74,57 +87,9 @@ def sha256(path: Path) -> str | None:
     return h.hexdigest()
 
 
-def target_process_rows() -> list[str]:
-    proc = subprocess.run(["/bin/ps", "-axo", "pid=,comm=,args="], text=True, capture_output=True, timeout=10)
-    rows: list[str] = []
-    for line in proc.stdout.splitlines():
-        if any(name in line for name in TARGET_PROCESS_NAMES):
-            rows.append(line.strip())
-    return rows
-
-
-def run(argv: list[str], extra_env: dict[str, str] | None = None) -> dict[str, Any]:
-    before = target_process_rows()
-    env = os.environ.copy()
-    for key in list(env):
-        if key.startswith("CAL02"):
-            env.pop(key, None)
-    if extra_env:
-        env.update(extra_env)
-    proc = subprocess.run(argv, text=True, capture_output=True, timeout=30, env=env)
-    after = target_process_rows()
-    combined = "\n".join([proc.stdout, proc.stderr])
-    return {
-        "argv": argv,
-        "exit_code": proc.returncode,
-        "stdout": proc.stdout.strip(),
-        "stderr": proc.stderr.strip(),
-        "combined": combined,
-        "target_rows_before": before,
-        "target_rows_after": after,
-        "target_spawn_count": max(0, len(after) - len(before)),
-        "target_invocations_started": max(0, len(after) - len(before)) > 0,
-    }
-
-
-def expected_failure(argv: list[str], needle: str, *, env: dict[str, str] | None = None, run_dir: Path | None = None) -> dict[str, Any]:
-    result = run(argv, extra_env=env)
-    result["expected_needle"] = needle
-    result["child_pid_present"] = False
-    result["spawn_counter_measured"] = True
-    result["run_dir_created"] = run_dir.exists() if run_dir else False
-    result["rejection_reason"] = needle
-    result["failed_before_target"] = (
-        result["exit_code"] != 0
-        and needle in result["combined"]
-        and result["target_spawn_count"] == 0
-        and not result["run_dir_created"]
-    )
-    return result
-
-
-def svg_negative_fixtures() -> dict[str, Any]:
-    tmp = Path(tempfile.mkdtemp(prefix="cal02-svg-negative-native-", dir=str(ROOT / ".build/app-icon-calibration/02/logs")))
+def svg_negative_fixtures(scratch: Path) -> dict[str, Any]:
+    tmp = scratch / "svg-negative"
+    tmp.mkdir()
     ns = "http://www.w3.org/2000/svg"
     base = f'<svg xmlns="{ns}" width="1024" height="1024" viewBox="0 0 1024 1024"><g id="LAYER_PAPER" data-cal02-group="Paper" data-cal02-order="1"><path id="PATH_PAPER_OUTER" data-cal02-order="1" d="M 0 0 Z" fill="#ebe6d1" fill-rule="nonzero"/></g><g id="LAYER_COVER" data-cal02-group="Cover" data-cal02-order="2"><path id="PATH_COVER_COMPOUND" data-cal02-order="2" d="M 0 0 Z" fill="#2e3847" fill-rule="evenodd"/></g></svg>'
     cases = {
@@ -141,9 +106,6 @@ def svg_negative_fixtures() -> dict[str, Any]:
         checks[name] = {
             "failed_before_target": bool(report["failures"]),
             "failures": report["failures"],
-            "target_spawn_count": 0,
-            "child_pid_present": False,
-            "spawn_counter_measured": True,
         }
     wrong_group = tmp / "Paper.svg"
     wrong_group.write_text(base, encoding="utf-8")
@@ -152,9 +114,6 @@ def svg_negative_fixtures() -> dict[str, Any]:
         "failed_before_target": bool(report["failures"]),
         "failures": report["failures"],
         "expected_group_specs": sorted(EXPECTED_GROUP_SVGS),
-        "target_spawn_count": 0,
-        "child_pid_present": False,
-        "spawn_counter_measured": True,
     }
     return checks
 
@@ -168,14 +127,10 @@ def frozen_proof_negative_fixture() -> dict[str, Any]:
         "frozen_proof_current_manifest_passes": {
             "failed_before_target": current["status"] == "passed",
             "status": current["status"],
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "frozen_proof_tampered_inventory_rejected": {
             "failed_before_target": tampered.get("inventory_sha256") != inventory.get("inventory_sha256"),
             "current_inventory_sha256": inventory.get("inventory_sha256"),
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
     }
 
@@ -197,7 +152,7 @@ def git_ls_tree_parser_fixtures() -> dict[str, Any]:
         "git_lsz_unexpected_path_rejected": f"100644 blob {oid}\tother/path\0".encode(),
     }
     checks = {
-        name: {"failed_before_target": passed, "target_spawn_count": 0, "child_pid_present": False}
+        name: {"failed_before_target": passed}
         for name, passed in cases.items()
     }
     for name, payload in negative_cases.items():
@@ -206,12 +161,13 @@ def git_ls_tree_parser_fixtures() -> dict[str, Any]:
             rejected = False
         except ValueError:
             rejected = True
-        checks[name] = {"failed_before_target": rejected, "target_spawn_count": 0, "child_pid_present": False}
+        checks[name] = {"failed_before_target": rejected}
     return checks
 
 
-def svg_compound_and_bounds_fixtures() -> dict[str, Any]:
-    tmp = Path(tempfile.mkdtemp(prefix="cal02-svg-positive-native-", dir=str(ROOT / ".build/app-icon-calibration/02/logs")))
+def svg_compound_and_bounds_fixtures(scratch: Path) -> dict[str, Any]:
+    tmp = scratch / "svg-positive"
+    tmp.mkdir()
     ns = "http://www.w3.org/2000/svg"
     valid = (
         f'<svg xmlns="{ns}" width="1024" height="1024" viewBox="0 0 1024 1024">'
@@ -224,9 +180,11 @@ def svg_compound_and_bounds_fixtures() -> dict[str, Any]:
     valid_path = tmp / "cp02-review.svg"
     valid_path.write_text(valid, encoding="utf-8")
     valid_report = validate_svg(valid_path)
-    open_path_failures = verify_cubic_path_data(COVER_D.replace(" Z M", " M"), 2)
-    extra_token_failures = verify_cubic_path_data(COVER_D + " L 0 0", 2)
-    nan_failures = verify_cubic_path_data(COVER_D.replace("830", "NaN", 1), 2)
+    open_path_failures = verify_cubic_path_data(COVER_D.replace(" Z M", " M"), EXPECTED_SEGMENTS["PATH_COVER_COMPOUND"])
+    extra_token_failures = verify_cubic_path_data(COVER_D + " L 0 0", EXPECTED_SEGMENTS["PATH_COVER_COMPOUND"])
+    nan_failures = verify_cubic_path_data(COVER_D.replace("830", "NaN", 1), EXPECTED_SEGMENTS["PATH_COVER_COMPOUND"])
+    off_canvas_failures = verify_cubic_path_data(COVER_D.replace("830", "1030", 1), EXPECTED_SEGMENTS["PATH_COVER_COMPOUND"])
+    wrong_close_failures = verify_cubic_path_data(COVER_D.replace("C 172 312 86 738 130 812 Z", "C 172 312 86 738 131 812 Z", 1), EXPECTED_SEGMENTS["PATH_COVER_COMPOUND"])
     perturbed = tuple(value + 2.0 for value in cubic_path_bounds(PAPER_D))
     expected_paper = EXPECTED_QUERY_BOUNDS["PATH_PAPER_OUTER"]
     expected_cover = EXPECTED_QUERY_BOUNDS["PATH_COVER_COMPOUND"]
@@ -235,37 +193,48 @@ def svg_compound_and_bounds_fixtures() -> dict[str, Any]:
             "failed_before_target": not valid_report["failures"],
             "failures": valid_report["failures"],
             "path_bounds": valid_report.get("path_bounds"),
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
-        "svg_open_compound_path_rejected": {"failed_before_target": bool(open_path_failures), "failures": open_path_failures, "target_spawn_count": 0, "child_pid_present": False},
-        "svg_extra_path_tokens_rejected": {"failed_before_target": bool(extra_token_failures), "failures": extra_token_failures, "target_spawn_count": 0, "child_pid_present": False},
-        "svg_nonfinite_path_coordinate_rejected": {"failed_before_target": bool(nan_failures), "failures": nan_failures, "target_spawn_count": 0, "child_pid_present": False},
+        "svg_open_compound_path_rejected": {"failed_before_target": bool(open_path_failures), "failures": open_path_failures},
+        "svg_extra_path_tokens_rejected": {"failed_before_target": bool(extra_token_failures), "failures": extra_token_failures},
+        "svg_nonfinite_path_coordinate_rejected": {"failed_before_target": bool(nan_failures), "failures": nan_failures},
+        "svg_off_canvas_coordinate_rejected": {"failed_before_target": bool(off_canvas_failures), "failures": off_canvas_failures},
+        "svg_cyclic_endpoint_mismatch_rejected": {"failed_before_target": bool(wrong_close_failures), "failures": wrong_close_failures},
         "cubic_extrema_paper_bounds_match_contract": {
             "failed_before_target": cubic_path_bounds(PAPER_D) == expected_paper,
             "observed": cubic_path_bounds(PAPER_D),
             "expected": expected_paper,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "cubic_extrema_cover_bounds_match_contract": {
             "failed_before_target": cubic_path_bounds(COVER_D) == expected_cover,
             "observed": cubic_path_bounds(COVER_D),
             "expected": expected_cover,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "cubic_extrema_perturbed_bounds_rejected": {
             "failed_before_target": perturbed != expected_paper,
             "observed": perturbed,
             "expected": expected_paper,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
     }
 
 
-def parity_and_state_fixtures() -> dict[str, Any]:
+def write_rgb_png_fixture(path: Path, width: int = 2, height: int = 2) -> None:
+    """Write a valid color-type-2 PNG for no-alpha rejection fixtures."""
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    scanlines = b"".join(b"\x00" + bytes((31, 63, 127)) * width for _ in range(height))
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(scanlines))
+        + chunk(b"IEND", b"")
+    )
+
+
+def parity_and_state_fixtures(scratch: Path) -> dict[str, Any]:
     size = 32
     base = [False] * (size * size)
     shifted = [False] * (size * size)
@@ -278,10 +247,148 @@ def parity_and_state_fixtures() -> dict[str, Any]:
     shifted[11 * size + 11] = False
     shifted[12 * size + 12] = True
     distant[24 * size + 24] = True
-    positive_metrics = calculate_mask_metrics(base, base, size)
-    shifted_metrics = calculate_mask_metrics(base, shifted, size)
-    distant_metrics = calculate_mask_metrics(base, distant, size)
+    positive_metrics = calculate_mask_metrics_independent(base, base, size)
+    shifted_metrics = calculate_mask_metrics_independent(base, shifted, size)
+    distant_metrics = calculate_mask_metrics_independent(base, distant, size)
+    producer_positive = calculate_mask_metrics_producer(base, base, size)
+    producer_shifted = calculate_mask_metrics_producer(base, shifted, size)
+    producer_distant = calculate_mask_metrics_producer(base, distant, size)
+
+    boundary_size = 4
+    empty_boundary_mask = [False] * (boundary_size * boundary_size)
+    full_boundary_mask = [True] * (boundary_size * boundary_size)
+    expected_full_boundary = {
+        y * boundary_size + x
+        for y in range(boundary_size)
+        for x in range(boundary_size)
+        if x in (0, boundary_size - 1) or y in (0, boundary_size - 1)
+    }
+    boundary_semantics_pass = (
+        boundary_producer(empty_boundary_mask, boundary_size) == set()
+        and boundary_independent(empty_boundary_mask, boundary_size) == set()
+        and boundary_producer(full_boundary_mask, boundary_size) == expected_full_boundary
+        and boundary_independent(full_boundary_mask, boundary_size) == expected_full_boundary
+    )
+
+    vacuous_results: dict[str, bool] = {}
+    for label, mask in (
+        ("empty", [False] * (size * size)),
+        ("full", [True] * (size * size)),
+    ):
+        for implementation, calculate in (
+            ("producer", calculate_mask_metrics_producer),
+            ("independent", calculate_mask_metrics_independent),
+        ):
+            try:
+                calculate(mask, mask, size)
+            except ValueError:
+                vacuous_results[f"{label}_{implementation}"] = True
+            else:
+                vacuous_results[f"{label}_{implementation}"] = False
+
+    rgb_path = scratch / "rgb-without-alpha.png"
+    write_rgb_png_fixture(rgb_path)
+    rgb_rejections: dict[str, bool] = {}
+    for implementation, reader in (
+        ("producer", read_png_alpha_producer),
+        ("independent", read_png_alpha_independent),
+    ):
+        try:
+            reader(rgb_path)
+        except ValueError as exc:
+            rgb_rejections[implementation] = "alpha-bearing" in str(exc)
+        else:
+            rgb_rejections[implementation] = False
+
+    contract_size = 1024
+    sparse = [False] * (contract_size * contract_size)
+    for x, y in ((119, 129), (912, 129), (119, 898), (912, 898)):
+        sparse[y * contract_size + x] = True
+    sparse_producer = calculate_mask_metrics_producer(sparse, sparse, contract_size)
+    sparse_independent = calculate_mask_metrics_independent(sparse, sparse, contract_size)
+
+    synthetic_contract_envelope = [False] * (contract_size * contract_size)
+    envelope_row = [True] * (913 - 119)
+    for y in range(129, 899):
+        row_start = y * contract_size
+        synthetic_contract_envelope[row_start + 119 : row_start + 913] = envelope_row
+    envelope_producer = calculate_mask_metrics_producer(
+        synthetic_contract_envelope,
+        synthetic_contract_envelope,
+        contract_size,
+    )
+    envelope_independent = calculate_mask_metrics_independent(
+        synthetic_contract_envelope,
+        synthetic_contract_envelope,
+        contract_size,
+    )
+
+    lower_count, upper_count = EXPECTED_FOREGROUND_PIXEL_COUNT_RANGE
+    count_boundary_pass = all(
+        predicate(lower_count)
+        and predicate(upper_count)
+        and not predicate(lower_count - 1)
+        and not predicate(upper_count + 1)
+        for predicate in (
+            foreground_pixel_count_matches_contract_producer,
+            foreground_pixel_count_matches_contract_independent,
+        )
+    )
+    bbox_at_tolerance = [
+        EXPECTED_FOREGROUND_BBOX[0] - FOREGROUND_BBOX_TOLERANCE,
+        EXPECTED_FOREGROUND_BBOX[1] + FOREGROUND_BBOX_TOLERANCE,
+        EXPECTED_FOREGROUND_BBOX[2] - FOREGROUND_BBOX_TOLERANCE,
+        EXPECTED_FOREGROUND_BBOX[3] + FOREGROUND_BBOX_TOLERANCE,
+    ]
+    bbox_outside_tolerance = list(bbox_at_tolerance)
+    bbox_outside_tolerance[0] -= 0.000001
+    bbox_boundary_pass = (
+        bbox_matches_contract_producer(bbox_at_tolerance)
+        and bbox_matches_contract_independent(bbox_at_tolerance)
+        and not bbox_matches_contract_producer(bbox_outside_tolerance)
+        and not bbox_matches_contract_independent(bbox_outside_tolerance)
+    )
+
+    component_only_failure_producer = dict(envelope_producer)
+    component_only_failure_producer["inkscape_foreground_component_count"] = 2
+    component_only_failure_independent = dict(envelope_independent)
+    component_only_failure_independent["inkscape_foreground_component_count"] = 2
+    contract_metadata = {
+        "required_iou": REQUIRED_IOU_INDEPENDENT,
+        "required_output_pixel_boundary_discrepancy_max": REQUIRED_BOUNDARY_DISTANCE_INDEPENDENT,
+        "expected_foreground_bbox": list(EXPECTED_FOREGROUND_BBOX),
+        "foreground_bbox_tolerance": FOREGROUND_BBOX_TOLERANCE,
+        "expected_foreground_pixel_count_range": list(EXPECTED_FOREGROUND_PIXEL_COUNT_RANGE),
+        "expected_foreground_component_count": EXPECTED_FOREGROUND_COMPONENT_COUNT,
+        "foreground_component_connectivity": 4,
+    }
+    envelope_passed_report = {
+        **envelope_producer,
+        **contract_metadata,
+        "status": "passed",
+    }
+    envelope_report_failures = parity_report_failures_independent(
+        envelope_passed_report,
+        envelope_independent,
+        contract_size,
+    )
+    forged_passed_report = {
+        **sparse_producer,
+        **contract_metadata,
+        "status": "passed",
+    }
+    independently_recomputed_sparse_status = expected_parity_status_independent(sparse_independent, contract_size)
+    forged_report_failures = parity_report_failures_independent(
+        forged_passed_report,
+        sparse_independent,
+        contract_size,
+    )
+
     before_state = {
+        "schema": "cal02-canonical-icon-vector-state-v1",
+        "canvas": 1024,
+        "contract": "CP02 - CONTROL PATH, NOT ARTWORK",
+        "icon_vector_only": True,
         "objects": [
             {
                 "semantic_object_id": "PATH_COVER_COMPOUND",
@@ -294,42 +401,126 @@ def parity_and_state_fixtures() -> dict[str, Any]:
                     }
                 ],
             }
-        ]
+        ],
     }
     after_state = json.loads(json.dumps(before_state))
     after_state["objects"][0]["splines"][0]["points"][0]["handle_right"] = [830.0, 242.0, 0.0]
     extra_state = json.loads(json.dumps(after_state))
     extra_state["objects"][0]["splines"][0]["points"][0]["handle_right_type"] = "ALIGNED"
+    reordered_state = json.loads(json.dumps(after_state))
+    reordered_state["objects"][0]["splines"][0]["points"].append(
+        {"semantic_point_id": "PATH_COVER_COMPOUND:spline0:point2", "handle_right": [0.0, 0.0, 0.0], "handle_right_type": "FREE"}
+    )
     return {
         "parity_identical_masks_pass": {
-            "failed_before_target": positive_metrics["iou"] == 1.0 and positive_metrics["output_pixel_boundary_discrepancy"] == 0,
+            "failed_before_target": positive_metrics == producer_positive and positive_metrics["iou"] == 1.0 and positive_metrics["output_pixel_boundary_discrepancy"] == 0,
             "metrics": positive_metrics,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "parity_distant_one_pixel_defect_rejected": {
-            "failed_before_target": distant_metrics["output_pixel_boundary_discrepancy"] > 1,
+            "failed_before_target": (
+                distant_metrics == producer_distant
+                and distant_metrics["output_pixel_boundary_discrepancy"] > 1
+                and distant_metrics["inkscape_foreground_component_count"] == 2
+            ),
             "metrics": distant_metrics,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "parity_adjacent_small_defect_measured": {
-            "failed_before_target": shifted_metrics["output_pixel_boundary_discrepancy"] >= 1,
+            "failed_before_target": (
+                shifted_metrics == producer_shifted
+                and shifted_metrics["output_pixel_boundary_discrepancy"] == 1
+                and shifted_metrics["inkscape_foreground_component_count"] == 2
+            ),
             "metrics": shifted_metrics,
-            "target_spawn_count": 0,
-            "child_pid_present": False,
+        },
+        "parity_boundary_extractors_use_foreground_edges": {
+            "failed_before_target": boundary_semantics_pass,
+            "expected_full_boundary_count": len(expected_full_boundary),
+        },
+        "parity_empty_masks_rejected": {
+            "failed_before_target": vacuous_results["empty_producer"] and vacuous_results["empty_independent"],
+            "implementations": vacuous_results,
+        },
+        "parity_full_canvas_masks_rejected": {
+            "failed_before_target": vacuous_results["full_producer"] and vacuous_results["full_independent"],
+            "implementations": vacuous_results,
+        },
+        "parity_identical_wrong_geometry_rejected": {
+            "failed_before_target": (
+                not bbox_matches_contract_producer(producer_positive["blender_foreground_bbox"])
+                and not bbox_matches_contract_independent(positive_metrics["blender_foreground_bbox"])
+            ),
+            "producer_bbox": producer_positive["blender_foreground_bbox"],
+            "independent_bbox": positive_metrics["blender_foreground_bbox"],
+        },
+        "parity_rgb_without_alpha_rejected": {
+            "failed_before_target": all(rgb_rejections.values()),
+            "implementations": rgb_rejections,
+        },
+        "parity_count_range_boundaries_are_inclusive": {
+            "failed_before_target": count_boundary_pass,
+            "expected_range": list(EXPECTED_FOREGROUND_PIXEL_COUNT_RANGE),
+        },
+        "parity_bbox_tolerance_boundary_is_inclusive": {
+            "failed_before_target": bbox_boundary_pass,
+            "at_tolerance": bbox_at_tolerance,
+            "outside_tolerance": bbox_outside_tolerance,
+        },
+        "parity_sparse_correct_bbox_corners_rejected": {
+            "failed_before_target": (
+                sparse_producer == sparse_independent
+                and bbox_matches_contract_producer(sparse_producer["blender_foreground_bbox"])
+                and bbox_matches_contract_independent(sparse_independent["blender_foreground_bbox"])
+                and sparse_producer["blender_foreground_component_count"] == 4
+                and not parity_acceptance_passes_producer(sparse_producer, contract_size)
+                and not parity_acceptance_passes_independent(sparse_independent, contract_size)
+            ),
+            "metrics": sparse_independent,
+        },
+        "parity_synthetic_contract_envelope_passes": {
+            "failed_before_target": (
+                envelope_producer == envelope_independent
+                and envelope_producer["blender_foreground_component_count"]
+                == EXPECTED_FOREGROUND_COMPONENT_COUNT
+                and parity_acceptance_passes_producer(envelope_producer, contract_size)
+                and parity_acceptance_passes_independent(envelope_independent, contract_size)
+                and not envelope_report_failures
+            ),
+            "metrics": envelope_independent,
+            "report_failures": envelope_report_failures,
+        },
+        "parity_exactly_one_component_gate_rejects_second_component": {
+            "failed_before_target": (
+                foreground_component_count_producer(base, size) == 1
+                and foreground_component_count_independent(base, size) == 1
+                and foreground_component_count_producer(distant, size) == 2
+                and foreground_component_count_independent(distant, size) == 2
+                and not parity_acceptance_passes_producer(component_only_failure_producer, contract_size)
+                and not parity_acceptance_passes_independent(component_only_failure_independent, contract_size)
+            ),
+        },
+        "parity_forged_passed_report_wrong_masks_rejected": {
+            "failed_before_target": (
+                forged_passed_report["status"] == "passed"
+                and independently_recomputed_sparse_status == "failed"
+                and forged_passed_report["status"] != independently_recomputed_sparse_status
+                and len(forged_report_failures) == 1
+                and "status disagrees" in forged_report_failures[0]
+            ),
+            "claimed_status": forged_passed_report["status"],
+            "independently_recomputed_status": independently_recomputed_sparse_status,
+            "failures": forged_report_failures,
         },
         "canonical_one_handle_delta_recomputed": {
             "failed_before_target": canonical_state_delta(before_state, after_state)["status"] == "passed",
             "delta": canonical_state_delta(before_state, after_state),
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "canonical_extra_field_delta_rejected": {
             "failed_before_target": canonical_state_delta(before_state, extra_state)["status"] == "failed",
             "delta": canonical_state_delta(before_state, extra_state),
-            "target_spawn_count": 0,
-            "child_pid_present": False,
+        },
+        "canonical_collection_shape_delta_rejected": {
+            "failed_before_target": canonical_state_delta(before_state, reordered_state)["status"] == "failed",
+            "delta": canonical_state_delta(before_state, reordered_state),
         },
     }
 
@@ -339,30 +530,44 @@ def row_set_fixtures() -> dict[str, Any]:
         "toolchain_row_set_exact_count": {
             "failed_before_target": len(TOOLCHAIN_VALIDATION_INPUT_IDS) == 4,
             "count": len(TOOLCHAIN_VALIDATION_INPUT_IDS),
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "cp02_acceptance_row_set_excludes_self_validator": {
             "failed_before_target": len(CP02_ACCEPTANCE_INPUT_IDS) == 33 and "validate_cp02_full_report" not in CP02_ACCEPTANCE_INPUT_IDS,
             "count": len(CP02_ACCEPTANCE_INPUT_IDS),
             "last": CP02_ACCEPTANCE_INPUT_IDS[-1],
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
         "final_manifest_row_set_includes_self_validator": {
             "failed_before_target": len(FINAL_MANIFEST_COMMAND_IDS) == 34 and FINAL_MANIFEST_COMMAND_IDS[-1] == "validate_cp02_full_report",
             "count": len(FINAL_MANIFEST_COMMAND_IDS),
             "last": FINAL_MANIFEST_COMMAND_IDS[-1],
-            "target_spawn_count": 0,
-            "child_pid_present": False,
         },
     }
 
 
-def selftest_positive_fixture() -> dict[str, Any]:
-    out = LOG_DIR / "native-launcher-selftest.json"
-    result = run([str(TEST_LAUNCHER), "--self-test", str(out)])
-    report = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
+REQUIRED_NATIVE_SELFTEST_CHECKS = {
+    "positive_exact_production_plan_parses",
+    "explicit_row_sets_prevent_self_reference",
+    "production_parser_rejects_arbitrary_argv",
+    "production_parser_rejects_fixture_argv",
+    "target_activation_fixture_fails_closed",
+    "target_window_fixture_fails_closed",
+    "session_sleep_fixture_fails_closed",
+    "api_failure_fixture_fails_closed",
+    "sample_gap_fixture_fails_on_first_resumed_sample",
+    "probe_stall_fixture_fails_closed",
+    "timeout_fixture_reaps_group",
+    "normal_exit_descendant_leak_fails_and_reaps_group",
+    "unrelated_pid_negative_test_survives_target_reaping",
+    "non_target_focus_transition_allowed",
+    "unique_per_command_logs",
+    "direct_probe_unavailable_in_production_binary",
+    "arbitrary_argv_unavailable_in_production_plan",
+    "production_fixture_code_absent_from_release_binary",
+}
+
+
+def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
+    report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
     executed_argv_text = json.dumps(report.get("executed_selftest_argv", []))
     fragments = [
         "/Applications/" + "Blender.app",
@@ -370,81 +575,95 @@ def selftest_positive_fixture() -> dict[str, Any]:
         "Icon Composer 2 Beta.app/Contents/Executables/" + "ictool",
     ]
     contains_target_executable = any(fragment in executed_argv_text for fragment in fragments)
+    native_checks = report.get("checks") if isinstance(report.get("checks"), dict) else {}
+    missing_checks = sorted(REQUIRED_NATIVE_SELFTEST_CHECKS - set(native_checks))
+    failed_checks = sorted(
+        name
+        for name in REQUIRED_NATIVE_SELFTEST_CHECKS & set(native_checks)
+        if not isinstance(native_checks[name], dict) or native_checks[name].get("status") != "passed" or native_checks[name].get("measured") is not True
+    )
+    executed_argv = report.get("executed_selftest_argv")
+    harmless_argv = (
+        isinstance(executed_argv, list)
+        and len(executed_argv) >= 8
+        and all(isinstance(argv, list) and len(argv) >= 2 and argv[0:2] == ["/bin/sh", "-c"] for argv in executed_argv)
+    )
     return {
-        "failed_before_target": result["exit_code"] == 0 and report.get("status") == "passed" and not contains_target_executable,
-        "result": result,
-        "report_path": str(out),
-        "report_sha256": sha256(out),
-        "report": report,
+        "failed_before_target": (
+            report.get("status") == "passed"
+            and report.get("target_invocations_started") is False
+            and report.get("selftest_argv_policy") == "target-free self-tests execute only harmless non-target fixture argv"
+            and not contains_target_executable
+            and harmless_argv
+            and not missing_checks
+            and not failed_checks
+        ),
+        "evidence_mode": "parse-preflight-selftest-report-only",
+        "production_launcher_invoked": False,
+        "report_path": str(report_path),
+        "report_sha256": sha256(report_path),
+        "native_report_status": report.get("status"),
+        "native_check_count": len(native_checks),
+        "missing_required_checks": missing_checks,
+        "failed_required_checks": failed_checks,
+        "executed_selftest_argv": executed_argv,
+        "harmless_argv_only": harmless_argv,
         "contains_target_executable_in_selftest_argv": contains_target_executable,
-        "target_spawn_count": result["target_spawn_count"],
-        "child_pid_present": False,
     }
 
 
 def main() -> int:
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    invalid_run_dir = ROOT / ".build/app-icon-calibration/02/attempts/NEGATIVE-SHOULD-NOT-EXIST"
-    if invalid_run_dir.exists():
-        raise SystemExit(f"refusing to reuse negative run dir: {invalid_run_dir}")
-    checks: dict[str, Any] = {
-        "positive_exact_production_plan_parses_target_free": selftest_positive_fixture(),
-        "direct_blender_wrapper_fails_before_target": expected_failure([str(CAL / "scripts/run_blender_background.sh"), "--version"], "native cal02_stage0_launcher is the sole target-capable Stage 0 entrypoint"),
-        "direct_inkscape_wrapper_fails_before_target": expected_failure([str(CAL / "scripts/run_inkscape_cli.sh"), "--version"], "native cal02_stage0_launcher is the sole target-capable Stage 0 entrypoint"),
-        "direct_ictool_wrapper_fails_before_target": expected_failure([str(CAL / "scripts/run_ictool_headless.sh"), "--version"], "native cal02_stage0_launcher is the sole target-capable Stage 0 entrypoint"),
-        "standalone_verify_toolchain_fails_before_targets": expected_failure(["/usr/bin/python3", str(CAL / "scripts/verify_toolchain.py"), "--target-results", str(LOG_DIR / "missing-target-results.json")], "verify_toolchain target-results JSON is missing"),
-        "standalone_verify_cp02_stage0_fails_before_targets": expected_failure(["/usr/bin/python3", str(CAL / "scripts/verify_cp02_stage0.py")], "pure validator"),
-        "arbitrary_argv_rejected_before_spawn": expected_failure([str(PRODUCTION_LAUNCHER), "--", "/usr/bin/true"], "production launcher accepts only --attempt-id and --output-root"),
-        "direct_probe_rejected_before_spawn": expected_failure([str(PRODUCTION_LAUNCHER), "--probe"], "production launcher accepts only --attempt-id and --output-root"),
-        "fixture_vars_rejected_before_spawn": expected_failure(
-            [str(PRODUCTION_LAUNCHER), "--attempt-id", "CAL02-A1", "--output-root", str(invalid_run_dir)],
-            "production launcher rejects fixture/authorization environment variable",
-            env={"CAL02_LAUNCHER_FIXTURE": "target_window"},
-            run_dir=invalid_run_dir,
-        ),
-        "replay_or_reused_attempt_path_rejected_before_spawn": expected_failure(
-            [str(PRODUCTION_LAUNCHER), "--attempt-id", "CAL02-A1", "--output-root", "/tmp"],
-            "output root must be under",
-            run_dir=invalid_run_dir,
-        ),
-        "altered_dag_row_rejected_before_spawn": expected_failure([str(PRODUCTION_LAUNCHER), "--attempt-id", "CAL02-A1", "--output-root", str(LOG_DIR), "--command-index", "0"], "production launcher accepts only --attempt-id and --output-root"),
-        "expired_authority_env_rejected_before_spawn": expected_failure([str(PRODUCTION_LAUNCHER), "--attempt-id", "CAL02-A1", "--output-root", str(invalid_run_dir)], "production launcher rejects fixture/authorization environment variable", env={"CAL02_STAGE0_EXPIRES_AT": "0"}, run_dir=invalid_run_dir),
-        "direct_binary_supervisor_bypass_absent": {
-            "failed_before_target": not (CAL / "scripts/focus_supervisor.swift").exists() and not (CAL / "scripts/run_focus_supervisor.sh").exists(),
-            "rejection_reason": "production focus_supervisor entrypoint removed from source graph; stale .build binaries are ignored by static audit",
-            "target_spawn_count": 0,
-            "child_pid_present": False,
-        },
-    }
-    checks["env_only_authorization_forgery_fails_before_target"] = checks["expired_authority_env_rejected_before_spawn"]
-    checks["import_and_mint_forgery_fails_before_target"] = {
-        "failed_before_target": not (CAL / "scripts/stage0_authorization.py").exists(),
-        "rejection_reason": "stage0_authorization.py removed; no public importer/mint path remains",
-        "target_spawn_count": 0,
-        "child_pid_present": False,
-    }
-    checks.update(row_set_fixtures())
-    checks.update(git_ls_tree_parser_fixtures())
-    checks.update(svg_negative_fixtures())
-    checks.update(svg_compound_and_bounds_fixtures())
-    checks.update(parity_and_state_fixtures())
-    checks.update(frozen_proof_negative_fixture())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--native-selftest-report", required=True, type=Path)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    native_selftest_report = args.native_selftest_report.resolve()
+    attempt_root = (ROOT / ".build/app-icon-calibration/02/attempts").resolve()
+    try:
+        output.relative_to(attempt_root)
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("static parser/self-test report must not use a real attempt namespace")
+    try:
+        native_selftest_report.relative_to(attempt_root)
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("native self-test evidence must not use a real attempt namespace")
+    if not native_selftest_report.is_file():
+        raise SystemExit(f"native self-test report is missing: {native_selftest_report}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cal02-static-fixtures-", dir=str(output.parent)) as temporary:
+        scratch = Path(temporary)
+        checks: dict[str, Any] = {
+            "compile_separated_native_selftest_passes": selftest_positive_fixture(native_selftest_report),
+        }
+        checks.update(row_set_fixtures())
+        checks.update(git_ls_tree_parser_fixtures())
+        checks.update(svg_negative_fixtures(scratch))
+        checks.update(svg_compound_and_bounds_fixtures(scratch))
+        checks.update(parity_and_state_fixtures(scratch))
+        checks.update(frozen_proof_negative_fixture())
 
-    failures = [name for name, result in checks.items() if not result.get("failed_before_target") or result.get("target_spawn_count", 0) != 0]
-    measured_target_started = any(result.get("target_invocations_started") or result.get("target_spawn_count", 0) > 0 for result in checks.values())
+    failures = [name for name, result in checks.items() if not result.get("failed_before_target")]
     report = {
         "schema_version": 1,
         "generated_at": utc_now(),
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "checks": checks,
-        "target_invocations_started": measured_target_started,
-        "target_process_rows_after": target_process_rows(),
-        "architecture": "one native production launcher owns the fixed CAL02-A1 DAG; Python validators cannot mint or consume target authority",
+        "production_launcher_invocations": 0,
+        "execution_scope": "pure Python parsers plus compile-separated harmless native self-test entrypoint",
+        "target_observation_owner": "continuous outer target-free preflight",
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(OUT)
+    payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    with output.open("x", encoding="utf-8") as handle:
+        handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
+    print(output)
     return 0 if not failures else 1
 
 

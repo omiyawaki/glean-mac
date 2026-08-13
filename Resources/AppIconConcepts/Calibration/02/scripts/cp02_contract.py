@@ -5,10 +5,17 @@ from __future__ import annotations
 import json
 import math
 import re
+from copy import deepcopy
 from typing import Any
 
 import bpy
 from mathutils import Matrix
+
+from cp02_geometry import (
+    DECLARED_HANDLE_EDIT,
+    FIXTURE_PROBE_VERTICES,
+    FIXTURE_SPLINES,
+)
 
 
 CANVAS = 1024
@@ -56,13 +63,13 @@ EXPECTED_PROBE = {
     "semantic_id": "REFERENCE_3D_PROBE_01",
 }
 EXPECTED_ONE_HANDLE_DELTA = {
-    "semantic_handle_id": "PATH_COVER_COMPOUND:spline0:point1:handle_right",
+    "semantic_handle_id": DECLARED_HANDLE_EDIT["semantic_handle_id"],
     "path_semantic_id": "PATH_COVER_COMPOUND",
-    "spline_index": 0,
-    "point_index": 1,
-    "handle": "handle_right",
-    "before": [812.0, 266.0, 0.0],
-    "after": [830.0, 242.0, 0.0],
+    "spline_index": DECLARED_HANDLE_EDIT["spline_index"],
+    "point_index": DECLARED_HANDLE_EDIT["point_index"],
+    "handle": DECLARED_HANDLE_EDIT["handle"],
+    "before": list(DECLARED_HANDLE_EDIT["before"]),
+    "after": list(DECLARED_HANDLE_EDIT["after"]),
 }
 SVG_FILL_FOR_BLENDER = {"NONZERO": "nonzero", "EVEN_ODD": "evenodd"}
 ALLOWED_HANDLE_TYPES = {"FREE", "ALIGNED", "VECTOR"}
@@ -357,7 +364,11 @@ def _validate_scene_render_state(failures: list[str]) -> None:
         failures.append(f"scene view exposure/gamma mismatch: {scene.view_settings.exposure}/{scene.view_settings.gamma}")
 
 
-def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str]) -> dict:
+def _validate_probe(
+    roots: dict[str, bpy.types.Collection],
+    failures: list[str],
+    allowed_vertices: tuple[tuple[tuple[float, float, float], ...], ...],
+) -> dict:
     report: dict[str, Any] = {"expected": EXPECTED_PROBE, "status": "missing"}
     reference = roots.get("REFERENCE_3D")
     if reference is None:
@@ -399,6 +410,15 @@ def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str])
         co = vertex.co
         if not (_finite(co.x) and _finite(co.y) and _finite(co.z)):
             failures.append(f"{obj.name} has nonfinite mesh vertex {vertex.index}: {tuple(co)}")
+    observed_vertices = tuple(
+        (_round(vertex.co.x), _round(vertex.co.y), _round(vertex.co.z))
+        for vertex in obj.data.vertices
+    )
+    if observed_vertices not in allowed_vertices:
+        failures.append(
+            f"{obj.name} exact sanctioned probe geometry mismatch: "
+            f"allowed={allowed_vertices!r} observed={observed_vertices!r}"
+        )
     report["vertex_count"] = len(obj.data.vertices)
     report["vertices"] = [
         {"index": vertex.index, "co": [_round(vertex.co.x), _round(vertex.co.y), _round(vertex.co.z)]}
@@ -426,7 +446,13 @@ def _validate_empty_root(roots: dict[str, bpy.types.Collection], failures: list[
     _check_view_layer_collection(collection, failures, name)
 
 
-def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collection, spec: dict, failures: list[str]) -> dict:
+def _validate_curve_object(
+    obj: bpy.types.Object,
+    collection: bpy.types.Collection,
+    spec: dict,
+    expected_splines: tuple,
+    failures: list[str],
+) -> dict:
     owner = obj.name
     if owner != spec["object_name"]:
         failures.append(f"{collection.name} object name mismatch: expected {spec['object_name']} observed {owner}")
@@ -518,7 +544,12 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
     splines = list(curve.splines)
     if not splines:
         failures.append(f"{owner} has no splines")
-    expected_counts = spec["spline_point_counts"]
+    expected_counts = [len(spline) for spline in expected_splines]
+    if expected_counts != spec["spline_point_counts"]:
+        failures.append(
+            f"{owner} internal fixture/spec topology mismatch: "
+            f"fixture={expected_counts} spec={spec['spline_point_counts']}"
+        )
     observed_counts = [len(spline.bezier_points) for spline in splines]
     if observed_counts != expected_counts:
         failures.append(f"{owner} spline topology mismatch: expected {expected_counts} observed {observed_counts}")
@@ -538,6 +569,9 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
             failures.append(f"{owner}[{spline_index}] must have at least three Bezier points")
         point_reports = []
         for point_index, point in enumerate(spline.bezier_points):
+            expected_point = None
+            if spline_index < len(expected_splines) and point_index < len(expected_splines[spline_index]):
+                expected_point = expected_splines[spline_index][point_index]
             for attr_name in ("co", "handle_left", "handle_right"):
                 value = getattr(point, attr_name)
                 if not _finite_canvas(value.x) or not _finite_canvas(value.y) or not _is_zero(value.z):
@@ -545,6 +579,16 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
                         f"{owner}[{spline_index}][{point_index}] {attr_name} out of contract: "
                         f"({_round(value.x)}, {_round(value.y)}, {_round(value.z)})"
                     )
+                if expected_point is not None:
+                    expected_index = {"co": 0, "handle_left": 1, "handle_right": 2}[attr_name]
+                    expected_xy = expected_point[expected_index]
+                    observed_xyz = (_round(value.x), _round(value.y), _round(value.z))
+                    expected_xyz = (float(expected_xy[0]), float(expected_xy[1]), 0.0)
+                    if observed_xyz != expected_xyz:
+                        failures.append(
+                            f"{owner}[{spline_index}][{point_index}] exact {attr_name} mismatch: "
+                            f"expected={expected_xyz!r} observed={observed_xyz!r}"
+                        )
             if point.handle_left_type not in ALLOWED_HANDLE_TYPES or point.handle_right_type not in ALLOWED_HANDLE_TYPES:
                 failures.append(
                     f"{owner}[{spline_index}][{point_index}] unsupported handle types: "
@@ -552,6 +596,11 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
                 )
             if "AUTO" in {point.handle_left_type, point.handle_right_type}:
                 failures.append(f"{owner}[{spline_index}][{point_index}] AUTO handles are forbidden")
+            if point.handle_left_type != "FREE" or point.handle_right_type != "FREE":
+                failures.append(
+                    f"{owner}[{spline_index}][{point_index}] fixture handle types must be FREE/FREE: "
+                    f"{point.handle_left_type}/{point.handle_right_type}"
+                )
             point_reports.append(
                 {
                     "index": point_index,
@@ -588,8 +637,16 @@ def _validate_curve_object(obj: bpy.types.Object, collection: bpy.types.Collecti
     }
 
 
-def validate_scene() -> tuple[list[bpy.types.Object], dict]:
+def validate_scene(
+    *,
+    expected_fixture_state: str,
+    expected_probe_state: str = "before",
+) -> tuple[list[bpy.types.Object], dict]:
     failures: list[str] = []
+    if expected_fixture_state not in FIXTURE_SPLINES:
+        raise ValueError(f"unsupported CP02 fixture state: {expected_fixture_state!r}")
+    if expected_probe_state not in {*FIXTURE_PROBE_VERTICES, "either"}:
+        raise ValueError(f"unsupported CP02 probe state: {expected_probe_state!r}")
     if bpy.context.scene.get("cal02_contract") != CONTROL_LABEL:
         failures.append("scene contract label mismatch")
     if bpy.context.scene.get("cal02_vector_authority") != "blender_native_2d_curves":
@@ -600,7 +657,12 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
     _validate_scene_render_state(failures)
     roots = _validate_scene_roots(failures)
     _validate_empty_root(roots, failures, "CAMERAS_AND_LANDMARKS")
-    probe_report = _validate_probe(roots, failures)
+    allowed_probe_vertices = (
+        tuple(FIXTURE_PROBE_VERTICES.values())
+        if expected_probe_state == "either"
+        else (FIXTURE_PROBE_VERTICES[expected_probe_state],)
+    )
+    probe_report = _validate_probe(roots, failures, allowed_probe_vertices)
     _validate_materials(failures)
     _validate_datablocks(failures)
 
@@ -664,7 +726,13 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
             continue
         obj = objects[0]
         ordered_objects.append(obj)
-        report = _validate_curve_object(obj, collection, expected, failures)
+        report = _validate_curve_object(
+            obj,
+            collection,
+            expected,
+            FIXTURE_SPLINES[expected_fixture_state][expected["path_id"]],
+            failures,
+        )
         object_reports.append(report)
         for value, target, field in (
             (obj.get("cal02_layer_semantic_id"), layer_ids, "layer"),
@@ -693,6 +761,8 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
         "schema_version": 1,
         "contract": CONTROL_LABEL,
         "canvas": CANVAS,
+        "fixture_state": expected_fixture_state,
+        "probe_state": expected_probe_state,
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "hierarchy": {
@@ -767,24 +837,53 @@ def canonical_state_from_report(report: dict) -> dict:
     }
 
 
+_SEMANTIC_ID_KEYS = ("semantic_object_id", "semantic_spline_id", "semantic_point_id")
+
+
+def _semantic_list_item_path(item: Any, index: int, parent_path: str) -> str:
+    if isinstance(item, dict):
+        for key in _SEMANTIC_ID_KEYS:
+            value = item.get(key)
+            if isinstance(value, str) and value:
+                return value
+    return f"{parent_path}:{index}"
+
+
+def _flatten_state_value(value: Any, path: str, flat: dict[str, Any]) -> None:
+    """Flatten every canonical-state field without losing collection shape.
+
+    Semantic object/spline/point IDs remain the stable path anchors. Numeric
+    coordinate triples are atomic values so the declared handle movement is
+    represented as exactly one changed semantic field.
+    """
+
+    if isinstance(value, dict):
+        flat[f"{path}:@keys"] = sorted(value.keys())
+        for key in sorted(value.keys()):
+            _flatten_state_value(value[key], f"{path}:{key}", flat)
+        return
+    if isinstance(value, list):
+        if all(not isinstance(item, (dict, list)) for item in value):
+            flat[path] = value
+            return
+        flat[f"{path}:@length"] = len(value)
+        for index, item in enumerate(value):
+            _flatten_state_value(item, _semantic_list_item_path(item, index, path), flat)
+        return
+    flat[path] = value
+
+
 def _flatten_state(state: dict) -> dict[str, Any]:
     flat: dict[str, Any] = {}
-    for obj in state.get("objects", []):
-        object_id = obj.get("semantic_object_id")
-        for key, value in obj.items():
-            if key != "splines":
-                flat[f"{object_id}:{key}"] = value
-        for spline in obj.get("splines", []):
-            spline_id = spline.get("semantic_spline_id")
-            for key, value in spline.items():
-                if key != "points":
-                    flat[f"{spline_id}:{key}"] = value
-            for point in spline.get("points", []):
-                point_id = point.get("semantic_point_id")
-                for key, value in point.items():
-                    if key != "semantic_point_id":
-                        flat[f"{point_id}:{key}"] = value
+    _flatten_state_value(state, "$", flat)
     return flat
+
+
+def _item_with_id(items: Any, key: str, identifier: str) -> dict[str, Any] | None:
+    if not isinstance(items, list):
+        return None
+    matches = [item for item in items if isinstance(item, dict) and item.get(key) == identifier]
+    return matches[0] if len(matches) == 1 else None
 
 
 def diff_canonical_states(before: dict, after: dict) -> dict:
@@ -802,8 +901,29 @@ def diff_canonical_states(before: dict, after: dict) -> dict:
     ]
     expected = EXPECTED_ONE_HANDLE_DELTA
     expected_field = expected["semantic_handle_id"]
+    expected_after = deepcopy(before)
+    expected_object = _item_with_id(
+        expected_after.get("objects"),
+        "semantic_object_id",
+        expected["path_semantic_id"],
+    )
+    expected_spline = _item_with_id(
+        expected_object.get("splines") if expected_object else None,
+        "semantic_spline_id",
+        f"{expected['path_semantic_id']}:spline{expected['spline_index']}",
+    )
+    expected_point = _item_with_id(
+        expected_spline.get("points") if expected_spline else None,
+        "semantic_point_id",
+        f"{expected['path_semantic_id']}:spline{expected['spline_index']}:point{expected['point_index']}",
+    )
+    exact_target = expected_point is not None and expected_point.get(expected["handle"]) == expected["before"]
+    if exact_target:
+        expected_point[expected["handle"]] = expected["after"]
     exact = (
-        len(changes) == 1
+        exact_target
+        and expected_after == after
+        and len(changes) == 1
         and changes[0]["field"] == expected_field
         and changes[0]["before"] == expected["before"]
         and changes[0]["after"] == expected["after"]

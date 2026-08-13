@@ -14,6 +14,13 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from cp02_geometry import COVER_SPLINES_BEFORE_EDIT, PAPER_SPLINES
+from cp02_contract import validate_scene
+
 
 ROOT_COLLECTIONS = ("REFERENCE_3D", "CAMERAS_AND_LANDMARKS", "ICON_VECTOR")
 CONTROL_LABEL = "CP02 - CONTROL PATH, NOT ARTWORK"
@@ -219,14 +226,7 @@ def main() -> None:
         "NONZERO",
         "CDT",
         "#ebe6d1",
-        [
-            [
-                ((202, 268), (168, 312), (254, 211)),
-                ((796, 238), (659, 168), (863, 332)),
-                ((842, 764), (876, 608), (718, 865)),
-                ((248, 810), (390, 892), (128, 661)),
-            ]
-        ],
+        [list(spline) for spline in PAPER_SPLINES],
         paper_mat,
     )
     cover = make_curve_object(
@@ -240,23 +240,15 @@ def main() -> None:
         "EVEN_ODD",
         "CDT",
         "#2e3847",
-        [
-            [
-                ((130, 212), (86, 286), (202, 120)),
-                ((684, 180), (492, 88), (812, 266)),
-                ((904, 668), (946, 488), (748, 824)),
-                ((340, 880), (546, 938), (172, 712)),
-            ],
-            [
-                ((462, 458), (410, 496), (516, 410)),
-                ((646, 494), (594, 430), (704, 568)),
-                ((556, 636), (632, 632), (482, 648)),
-            ],
-        ],
+        [list(spline) for spline in COVER_SPLINES_BEFORE_EDIT],
         cover_mat,
     )
     paper_collection.objects.link(paper)
     cover_collection.objects.link(cover)
+
+    _objects, report = validate_scene(expected_fixture_state="before", expected_probe_state="before")
+    if report["failures"]:
+        raise SystemExit("CP02 exact fixture validation failed before first save: " + "; ".join(report["failures"]))
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

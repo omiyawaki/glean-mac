@@ -6,16 +6,30 @@ import Foundation
 
 let schemaVersion = 1
 let launcherName = "cal02-native-stage0-launcher"
-let repoRoot = "/Users/miyawaki/tools/glean-mac"
+let repoRoot: String = {
+    // The compile wrapper passes this source as an absolute path. Deriving the
+    // repository from that reviewed source location keeps a worktree build
+    // bound to its own checkout instead of silently operating on the primary
+    // checkout.
+    let sourcePath = #filePath
+    let sourceURL = sourcePath.hasPrefix("/")
+        ? URL(fileURLWithPath: sourcePath)
+        : URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(sourcePath)
+    var url = sourceURL.standardizedFileURL.deletingLastPathComponent()
+    for _ in 0..<5 { url.deleteLastPathComponent() }
+    return url.standardizedFileURL.path
+}()
 let calibrationRoot = "\(repoRoot)/Resources/AppIconConcepts/Calibration/02"
 let attemptRoot = "\(repoRoot)/.build/app-icon-calibration/02/attempts"
 let staticAuditPath = "\(calibrationRoot)/control-path/STATIC_PRE_ATTEMPT_AUDIT.json"
 let contentManifestPath = "\(calibrationRoot)/review/native-stage0-content-manifest.json"
 let frozenProofManifestPath = "\(calibrationRoot)/review/frozen-proof-manifest.json"
+let fixedDAGPath = "\(calibrationRoot)/stage0-fixed-dag.json"
+let reviewAllowedSignersPath = "\(calibrationRoot)/review/stage0-review-allowed-signers"
+let reviewAuthorizationNamespace = "glean-cal02-stage0-review-v1"
+let reviewAuthorizationPrincipal = "glean-cal02-review"
 let productionSourcePath = "\(calibrationRoot)/scripts/stage0_launcher.swift"
-let productionBinaryPath = "\(repoRoot)/.build/app-icon-calibration/02/bin/cal02_stage0_launcher"
 let productionHashPath = "\(calibrationRoot)/review/stage0-launcher.sha256"
-let testBinaryPath = "\(repoRoot)/.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest"
 let testHashPath = "\(calibrationRoot)/review/stage0-launcher-selftest.sha256"
 let roundLockRoot = "\(repoRoot)/.build/app-icon-calibration/02/locks"
 let pollIntervalUsec: useconds_t = 50_000
@@ -27,14 +41,160 @@ let targetBundleIDs = ["org.blenderfoundation.blender", "org.inkscape.Inkscape",
 let targetExecutableFragments = [
     "/Applications/Blender.app/Contents/",
     "/Applications/Inkscape.app/Contents/",
+    "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/",
     "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/",
 ]
+let exactTargetExecutables = Set([
+    "/Applications/Blender.app/Contents/MacOS/Blender",
+    "/Applications/Inkscape.app/Contents/MacOS/inkscape",
+    "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/MacOS/Icon Composer",
+    "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+    "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer",
+])
+let targetProcessNames = Set(["Blender", "Icon Composer", "ictool", "inkscape"])
 let forbiddenProductionEnvPrefixes = [
     "CAL02_STAGE0",
     "CAL02_SUPERVISOR",
     "CAL02_LAUNCHER_FIXTURE",
     "CAL02_TEST",
 ]
+
+let currentExecutablePath: String = {
+    var size: UInt32 = 0
+    _ = _NSGetExecutablePath(nil, &size)
+    guard size > 0 else { fatalError("cannot size current executable path") }
+    var buffer = [CChar](repeating: 0, count: Int(size) + 1)
+    guard _NSGetExecutablePath(&buffer, &size) == 0 else {
+        fatalError("cannot resolve current executable path")
+    }
+    let raw = String(cString: buffer)
+    let absolute = raw.hasPrefix("/")
+        ? raw
+        : URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(raw).path
+    var resolved = [CChar](repeating: 0, count: Int(PATH_MAX))
+    guard realpath(absolute, &resolved) != nil else {
+        fatalError("cannot canonicalize current executable path: \(absolute)")
+    }
+    return String(cString: resolved)
+}()
+
+#if CAL02_SELFTEST
+let testBinaryPath = currentExecutablePath
+let productionBinaryPath = URL(fileURLWithPath: currentExecutablePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("cal02_stage0_launcher")
+    .path
+#else
+let productionBinaryPath = currentExecutablePath
+let testBinaryPath = URL(fileURLWithPath: currentExecutablePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("cal02_stage0_launcher_selftest")
+    .path
+#endif
+
+struct ReviewAuthorizationCapsule: Codable {
+    let schemaVersion: Int
+    let authorizationID: String
+    let attemptID: String
+    let gitCommit: String
+    let gitTree: String
+    let upstreamCommit: String
+    let fixedPlanSHA256: String
+    let fixedDAGSHA256: String
+    let swiftSourceSHA256: [String: String]
+    let productionBinarySHA256: String
+    let sealedPreflightSHA256: String
+    let sealedPreflightStatus: String
+    let sealedPreflightBundlePath: String
+    let sealedPreflightBundleManifestSHA256: String
+    let sealedPreflightProcessInventorySHA256: String
+    let sealedPreflightLauncherBinarySHA256: String
+    let sealedPreflightSelftestSHA256: String
+    let sealedPreflightStaticAuditSHA256: String
+    let contractReviewVerdictSHA256: String
+    let contractReviewVerdictPath: String
+    let contractReviewStatus: String
+    let contractReviewerIdentity: String
+    let nativeReviewVerdictSHA256: String
+    let nativeReviewVerdictPath: String
+    let nativeReviewStatus: String
+    let nativeReviewerIdentity: String
+    let oneUseNonce: String
+    let issuedAt: String
+    let expiresAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case authorizationID = "authorization_id"
+        case attemptID = "attempt_id"
+        case gitCommit = "git_commit"
+        case gitTree = "git_tree"
+        case upstreamCommit = "upstream_commit"
+        case fixedPlanSHA256 = "fixed_plan_sha256"
+        case fixedDAGSHA256 = "fixed_dag_sha256"
+        case swiftSourceSHA256 = "swift_source_sha256"
+        case productionBinarySHA256 = "production_binary_sha256"
+        case sealedPreflightSHA256 = "sealed_preflight_sha256"
+        case sealedPreflightStatus = "sealed_preflight_status"
+        case sealedPreflightBundlePath = "sealed_preflight_bundle_path"
+        case sealedPreflightBundleManifestSHA256 = "sealed_preflight_bundle_manifest_sha256"
+        case sealedPreflightProcessInventorySHA256 = "sealed_preflight_process_inventory_sha256"
+        case sealedPreflightLauncherBinarySHA256 = "sealed_preflight_launcher_binary_sha256"
+        case sealedPreflightSelftestSHA256 = "sealed_preflight_selftest_sha256"
+        case sealedPreflightStaticAuditSHA256 = "sealed_preflight_static_audit_sha256"
+        case contractReviewVerdictSHA256 = "contract_review_verdict_sha256"
+        case contractReviewVerdictPath = "contract_review_verdict_path"
+        case contractReviewStatus = "contract_review_status"
+        case contractReviewerIdentity = "contract_reviewer_identity"
+        case nativeReviewVerdictSHA256 = "native_review_verdict_sha256"
+        case nativeReviewVerdictPath = "native_review_verdict_path"
+        case nativeReviewStatus = "native_review_status"
+        case nativeReviewerIdentity = "native_reviewer_identity"
+        case oneUseNonce = "one_use_nonce"
+        case issuedAt = "issued_at"
+        case expiresAt = "expires_at"
+    }
+}
+
+struct IndependentReviewVerdict: Codable {
+    let schemaVersion: Int
+    let verdictID: String
+    let reviewerIdentity: String
+    let status: String
+    let gitCommit: String
+    let gitTree: String
+    let fixedPlanSHA256: String
+    let fixedDAGSHA256: String
+    let productionBinarySHA256: String
+    let sealedPreflightSHA256: String
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case verdictID = "verdict_id"
+        case reviewerIdentity = "reviewer_identity"
+        case status
+        case gitCommit = "git_commit"
+        case gitTree = "git_tree"
+        case fixedPlanSHA256 = "fixed_plan_sha256"
+        case fixedDAGSHA256 = "fixed_dag_sha256"
+        case productionBinarySHA256 = "production_binary_sha256"
+        case sealedPreflightSHA256 = "sealed_preflight_sha256"
+    }
+}
+
+struct SealedPreflightSeal: Codable {
+    let schemaVersion: Int
+    let nonce: String
+    let bundleJSONSHA256: String
+    let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case nonce
+        case bundleJSONSHA256 = "bundle_json_sha256"
+        case status
+    }
+}
 
 let toolchainValidationInputIDs = [
     "toolchain_blender_version",
@@ -88,6 +248,48 @@ struct CommandSpec: Codable {
     let argv: [String]
     let timeoutSeconds: Int
     let reportPath: String
+    let dependsOn: [String]
+    let expectedOutputs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case index, id, target, argv
+        case timeoutSeconds = "timeout_seconds"
+        case reportPath = "report_path"
+        case dependsOn = "depends_on"
+        case expectedOutputs = "expected_outputs"
+    }
+}
+
+struct FixedDAGRowSets: Codable {
+    let toolchainValidation: [String]
+    let cp02Acceptance: [String]
+    let finalManifest: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case toolchainValidation = "toolchain_validation"
+        case cp02Acceptance = "cp02_acceptance"
+        case finalManifest = "final_manifest"
+    }
+}
+
+struct FixedDAGContract: Codable {
+    let schemaVersion: Int
+    let planID: String
+    let attemptID: String
+    let commands: [CommandSpec]
+    let rowSets: FixedDAGRowSets
+    let reviewedInputs: [String]
+    let swiftSources: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case planID = "plan_id"
+        case attemptID = "attempt_id"
+        case commands
+        case rowSets = "row_sets"
+        case reviewedInputs = "reviewed_inputs"
+        case swiftSources = "swift_sources"
+    }
 }
 
 struct TargetSpec {
@@ -110,6 +312,9 @@ struct LaunchPlan: Codable {
     let attemptDir: String
     let logPath: String
     let dagHash: String
+    let fixedPlanHash: String
+    let reviewedInputs: [String]
+    let swiftSources: [String]
     let commands: [CommandSpec]
 }
 
@@ -117,6 +322,8 @@ struct ProcessDiscovery {
     let descendants: [pid_t]
     let childPath: String
     let descendantPaths: [String: String]
+    let childIdentity: StableProcessIdentity
+    let descendantIdentities: [StableProcessIdentity]
 }
 
 struct SpawnedChild {
@@ -124,6 +331,132 @@ struct SpawnedChild {
     let pgid: pid_t
     let stdoutPath: String
     let stderrPath: String
+}
+
+#if CAL02_SELFTEST
+protocol SupervisionFaultProvider {
+    func beforeProbe(sampleIndex: Int, elapsedSeconds: Double)
+    func beforeGraceProbe(sampleIndex: Int, elapsedSeconds: Double)
+    func frontmostUnavailable(sampleIndex: Int, elapsedSeconds: Double) -> Bool
+    func activationRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]]
+    func sessionRows(sampleIndex: Int, elapsedSeconds: Double) -> [[String: Any]]
+    func windowRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]]?
+}
+
+extension SupervisionFaultProvider {
+    func beforeProbe(sampleIndex: Int, elapsedSeconds: Double) {}
+    func beforeGraceProbe(sampleIndex: Int, elapsedSeconds: Double) {}
+    func frontmostUnavailable(sampleIndex: Int, elapsedSeconds: Double) -> Bool { false }
+    func activationRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]] { [] }
+    func sessionRows(sampleIndex: Int, elapsedSeconds: Double) -> [[String: Any]] { [] }
+    func windowRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]]? { nil }
+}
+#endif
+
+/// The production build compiles only the parameterless live-probe behavior.
+/// Synthetic detector inputs and delay hooks exist solely in CAL02_SELFTEST.
+struct SupervisionProbeController {
+#if CAL02_SELFTEST
+    private let faultProvider: SupervisionFaultProvider?
+    let allowedKnownTargetWindowOwnerPIDs: Set<pid_t>
+
+    init(
+        faultProvider: SupervisionFaultProvider? = nil,
+        allowedKnownTargetWindowOwnerPIDs: Set<pid_t> = []
+    ) {
+        self.faultProvider = faultProvider
+        self.allowedKnownTargetWindowOwnerPIDs = allowedKnownTargetWindowOwnerPIDs
+    }
+#else
+    let allowedKnownTargetWindowOwnerPIDs = Set<pid_t>()
+
+    init() {}
+#endif
+
+    func beforeProbe(sampleIndex: Int, elapsedSeconds: Double) {
+#if CAL02_SELFTEST
+        faultProvider?.beforeProbe(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds)
+#endif
+    }
+
+    func beforeGraceProbe(sampleIndex: Int, elapsedSeconds: Double) {
+#if CAL02_SELFTEST
+        faultProvider?.beforeGraceProbe(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds)
+#endif
+    }
+
+    func sampledFrontmostIdentity(sampleIndex: Int, elapsedSeconds: Double) -> [String: Any]? {
+#if CAL02_SELFTEST
+        if faultProvider?.frontmostUnavailable(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds) == true {
+            return nil
+        }
+#endif
+        return frontmostIdentity()
+    }
+
+    func activationRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]] {
+#if CAL02_SELFTEST
+        return faultProvider?.activationRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds, childPID: childPID) ?? []
+#else
+        return []
+#endif
+    }
+
+    func sessionRows(sampleIndex: Int, elapsedSeconds: Double) -> [[String: Any]] {
+#if CAL02_SELFTEST
+        return faultProvider?.sessionRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds) ?? []
+#else
+        return []
+#endif
+    }
+
+    func windowRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]]? {
+#if CAL02_SELFTEST
+        return faultProvider?.windowRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds, childPID: childPID)
+#else
+        return nil
+#endif
+    }
+}
+
+struct SupervisionProbeSample {
+    let frontmost: [String: Any]
+    let activations: [[String: Any]]
+    let sessions: [[String: Any]]
+    let windowFailures: [String]
+    let windowRows: [[String: Any]]
+}
+
+func collectSupervisionProbeSample(
+    recorder: SentinelEventRecorder,
+    childPID: pid_t,
+    descendants: [pid_t],
+    target: TargetSpec,
+    sampleIndex: Int,
+    elapsedSeconds: Double,
+    probeController: SupervisionProbeController
+) throws -> SupervisionProbeSample {
+    probeController.beforeProbe(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds)
+    guard let frontmost = probeController.sampledFrontmostIdentity(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds) else {
+        throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "NSWorkspace frontmost identity is nil"])
+    }
+    let recorded = recorder.snapshot()
+    let activations = recorded.activations + probeController.activationRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds, childPID: childPID)
+    let sessions = recorded.sessions + probeController.sessionRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds)
+    let windows = sampleWindowViolation(
+        childPID: childPID,
+        descendants: descendants,
+        target: target,
+        allowedKnownTargetWindowOwnerPIDs: probeController.allowedKnownTargetWindowOwnerPIDs,
+        suppliedWindowRows: probeController.windowRows(sampleIndex: sampleIndex, elapsedSeconds: elapsedSeconds, childPID: childPID)
+    )
+    return SupervisionProbeSample(
+        frontmost: frontmost,
+        activations: activations,
+        sessions: sessions,
+        windowFailures: windows.failures,
+        windowRows: windows.rows
+    )
 }
 
 final class SentinelEventRecorder {
@@ -169,17 +502,22 @@ func sha256Data(_ data: Data) -> String {
 }
 
 func sha256File(_ path: String) throws -> String {
-    try sha256Data(Data(contentsOf: URL(fileURLWithPath: path)))
+    if path == repoRoot || path.hasPrefix(repoRoot + "/") {
+        return try sha256Data(secureEvidenceRoot().readExistingFile(absolutePath: path))
+    }
+    return try sha256Data(Data(contentsOf: URL(fileURLWithPath: path)))
 }
 
 func canonicalJSONData<T: Encodable>(_ value: T) throws -> Data {
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return try encoder.encode(value)
 }
 
 func jsonObject(_ path: String) throws -> [String: Any] {
-    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    let data = path.hasPrefix(repoRoot + "/")
+        ? try secureEvidenceRoot().readExistingFile(absolutePath: path)
+        : try Data(contentsOf: URL(fileURLWithPath: path))
     guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
         throw NSError(domain: "cal02", code: 1, userInfo: [NSLocalizedDescriptionKey: "JSON root is not an object: \(path)"])
     }
@@ -196,93 +534,27 @@ func wallStamp() -> String {
     ISO8601DateFormatter().string(from: Date())
 }
 
+func secureEvidenceRoot() throws -> SecureEvidenceRoot {
+    try SecureEvidenceRoot(rootPath: repoRoot)
+}
+
 func writeAtomicJSON(_ value: Any, to path: String) throws {
-    let url = URL(fileURLWithPath: path)
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .prettyPrinted])
-    let tmp = url.appendingPathExtension("tmp.\(getpid()).\(UUID().uuidString)")
-    try data.write(to: tmp, options: [.atomic])
-    if rename(tmp.path, url.path) != 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "rename(\(tmp.path), \(url.path)) failed"])
-    }
-    try fsyncParentDirectory(of: path)
+    try secureEvidenceRoot().replaceFileDurably(absolutePath: path, data: data + Data("\n".utf8))
 }
 
 func writeExclusiveJSON(_ value: Any, to path: String) throws {
-    let url = URL(fileURLWithPath: path)
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .prettyPrinted]) + Data("\n".utf8)
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-    if fd < 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive create failed for \(path)"])
-    }
-    try data.withUnsafeBytes { buffer in
-        guard let base = buffer.baseAddress else { return }
-        var written = 0
-        while written < buffer.count {
-            let count = write(fd, base.advanced(by: written), buffer.count - written)
-            if count < 0 {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "write failed for \(path)"])
-            }
-            written += count
-        }
-    }
-    if fsync(fd) != 0 {
-        let saved = errno
-        close(fd)
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(saved), userInfo: [NSLocalizedDescriptionKey: "fsync failed for \(path)"])
-    }
-    if close(fd) != 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "close failed for \(path)"])
-    }
-    try fsyncParentDirectory(of: path)
+    try secureEvidenceRoot().createExclusiveFile(absolutePath: path, data: data)
 }
 
 func createExclusiveEmptyFile(_ path: String) throws {
-    try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-    if fd < 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive create failed for \(path)"])
-    }
-    if fsync(fd) != 0 {
-        let saved = errno
-        close(fd)
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(saved), userInfo: [NSLocalizedDescriptionKey: "fsync failed for \(path)"])
-    }
-    close(fd)
-    try fsyncParentDirectory(of: path)
-}
-
-func fsyncParentDirectory(of path: String) throws {
-    let parent = URL(fileURLWithPath: path).deletingLastPathComponent().path
-    let fd = open(parent, O_RDONLY | O_DIRECTORY)
-    if fd < 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "open parent directory failed for \(path)"])
-    }
-    defer { close(fd) }
-    if fsync(fd) != 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "fsync parent directory failed for \(path)"])
-    }
+    try secureEvidenceRoot().createExclusiveFile(absolutePath: path)
 }
 
 func appendJSONLine(_ value: Any, to path: String) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) + Data("\n".utf8)
-    let fd = open(path, O_WRONLY | O_APPEND)
-    if fd < 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "append open failed for \(path)"])
-    }
-    defer { close(fd) }
-    try data.withUnsafeBytes { buffer in
-        guard let base = buffer.baseAddress else { return }
-        var written = 0
-        while written < buffer.count {
-            let count = write(fd, base.advanced(by: written), buffer.count - written)
-            if count < 0 {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "append write failed for \(path)"])
-            }
-            written += count
-        }
-    }
+    try secureEvidenceRoot().appendExistingFile(absolutePath: path, data: data)
 }
 
 func canonicalExistingPath(_ path: String) throws -> String {
@@ -302,9 +574,11 @@ func ensureNoForbiddenProductionEnvironment() throws {
     }
 }
 
-func parseProductionArguments(_ args: [String]) throws -> (String, String) {
+func parseProductionArguments(_ args: [String]) throws -> (attemptID: String, outputRoot: String, authorizationPath: String, signaturePath: String) {
     var attemptID: String?
     var outputRoot: String?
+    var authorizationPath: String?
+    var signaturePath: String?
     var index = 0
     while index < args.count {
         let arg = args[index]
@@ -317,13 +591,21 @@ func parseProductionArguments(_ args: [String]) throws -> (String, String) {
             index += 1
             guard index < args.count else { throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "--output-root requires a value"]) }
             outputRoot = args[index]
+        case "--review-authorization":
+            index += 1
+            guard index < args.count else { throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "--review-authorization requires a value"]) }
+            authorizationPath = args[index]
+        case "--review-signature":
+            index += 1
+            guard index < args.count else { throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "--review-signature requires a value"]) }
+            signaturePath = args[index]
         default:
-            throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "production launcher accepts only --attempt-id and --output-root, not \(arg)"])
+            throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "production launcher accepts only --attempt-id, --output-root, --review-authorization, and --review-signature, not \(arg)"])
         }
         index += 1
     }
-    guard let attemptID, let outputRoot else {
-        throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "missing --attempt-id or --output-root"])
+    guard let attemptID, let outputRoot, let authorizationPath, let signaturePath else {
+        throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "missing --attempt-id, --output-root, --review-authorization, or --review-signature"])
     }
     guard attemptID == "CAL02-A1" else {
         throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "unsupported attempt id \(attemptID); only CAL02-A1 is currently authorized"])
@@ -333,73 +615,162 @@ func parseProductionArguments(_ args: [String]) throws -> (String, String) {
     guard resolved == canonicalAttemptRoot || resolved.hasPrefix(canonicalAttemptRoot + "/") else {
         throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "output root must be under \(canonicalAttemptRoot) and must not escape by symlink"])
     }
-    return (attemptID, resolved)
+    for (label, path) in [("review authorization", authorizationPath), ("review signature", signaturePath)] {
+        guard path.hasPrefix("/") else {
+            throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "\(label) path must be absolute"])
+        }
+        var statBuffer = stat()
+        guard lstat(path, &statBuffer) == 0, (statBuffer.st_mode & S_IFMT) == S_IFREG else {
+            throw NSError(domain: "cal02", code: 64, userInfo: [NSLocalizedDescriptionKey: "\(label) must be an existing regular no-follow file"])
+        }
+    }
+    return (attemptID, resolved, authorizationPath, signaturePath)
+}
+
+func validateExactFixedDAGObject(_ root: [String: Any], contract: FixedDAGContract) throws {
+    let rootKeys: Set<String> = [
+        "attempt_id", "commands", "placeholders", "plan_id", "preflight",
+        "protected_paths", "reviewed_inputs", "row_sets", "schema_version",
+        "swift_sources", "target_identity",
+    ]
+    guard Set(root.keys) == rootKeys else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG root field set mismatch"])
+    }
+    guard let placeholders = root["placeholders"] as? [String: String], placeholders == [
+        "attempt_dir": "${ATTEMPT_DIR}",
+        "build_root": "${BUILD_ROOT}",
+        "bundle_dir": "${BUNDLE_DIR}",
+        "repo_root": "${REPO_ROOT}",
+    ] else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG placeholder contract mismatch"])
+    }
+    guard let rawCommands = root["commands"] as? [[String: Any]], rawCommands.count == contract.commands.count else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG command inventory is malformed"])
+    }
+    let commandKeys: Set<String> = ["argv", "depends_on", "expected_outputs", "id", "index", "report_path", "target", "timeout_seconds"]
+    let allowedPlaceholders = ["${ATTEMPT_DIR}", "${REPO_ROOT}"]
+    for (index, raw) in rawCommands.enumerated() {
+        let row = contract.commands[index]
+        guard Set(raw.keys) == commandKeys,
+              row.index == index,
+              !row.id.isEmpty,
+              targets[row.target] != nil,
+              !row.argv.isEmpty,
+              row.argv.allSatisfy({ !$0.isEmpty }),
+              (1...900).contains(row.timeoutSeconds),
+              row.reportPath.hasPrefix("${ATTEMPT_DIR}/reports/"),
+              row.expectedOutputs.allSatisfy({ $0.hasPrefix("${ATTEMPT_DIR}/") }),
+              Set(row.expectedOutputs).count == row.expectedOutputs.count,
+              row.argv.allSatisfy({ value in
+                  var residue = value
+                  for placeholder in allowedPlaceholders { residue = residue.replacingOccurrences(of: placeholder, with: "") }
+                  return !residue.contains("${")
+              }) else {
+            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG command row \(index) failed exact native validation"])
+        }
+    }
+    guard Set(contract.reviewedInputs).count == contract.reviewedInputs.count,
+          Set(contract.swiftSources).count == contract.swiftSources.count,
+          Set(contract.swiftSources).isSubset(of: Set(contract.reviewedInputs)),
+          contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json"),
+          contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers"),
+          Set(contract.swiftSources) == Set([
+              "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
+              "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
+              "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
+          ]),
+          (contract.reviewedInputs + contract.swiftSources).allSatisfy({ value in
+              !value.isEmpty && !value.hasPrefix("/") && !value.split(separator: "/").contains("..")
+          }) else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG reviewed-input/native-source inventory mismatch"])
+    }
+    guard let preflight = root["preflight"] as? [String: Any],
+          Set(preflight.keys) == ["commands", "max_sample_gap_seconds", "sample_interval_seconds"],
+          (preflight["max_sample_gap_seconds"] as? NSNumber)?.doubleValue == maxSampleGapSeconds,
+          let sampleInterval = (preflight["sample_interval_seconds"] as? NSNumber)?.doubleValue,
+          sampleInterval > 0,
+          sampleInterval <= 0.1 else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG preflight timing contract mismatch"])
+    }
+    guard let targetIdentity = root["target_identity"] as? [String: Any],
+          Set(targetIdentity.keys) == ["bundle_ids", "exact_executables", "process_names"],
+          Set(targetIdentity["bundle_ids"] as? [String] ?? []) == Set(targetBundleIDs),
+          Set(targetIdentity["exact_executables"] as? [String] ?? []) == exactTargetExecutables,
+          Set(targetIdentity["process_names"] as? [String] ?? []) == targetProcessNames else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG target identity contract differs from the native classifier"])
+    }
 }
 
 func buildPlan(attemptID: String, outputRoot: String) throws -> LaunchPlan {
     let stamp = wallStamp().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
     let attemptDir = "\(outputRoot)/\(attemptID)-\(stamp)-\(getpid())"
     let logPath = "\(attemptDir)/logs/native-stage0-launcher.jsonl"
-    let svg = "\(attemptDir)/svg/cp02-review.svg"
-    let supersample = 4096
-    var rows: [CommandSpec] = []
-    func add(_ id: String, _ target: String, _ argv: [String], _ timeout: Int, _ report: String) {
-        rows.append(CommandSpec(index: rows.count, id: id, target: target, argv: argv, timeoutSeconds: timeout, reportPath: report))
+    let raw = try secureEvidenceRoot().readExistingFile(absolutePath: fixedDAGPath)
+    let contract = try JSONDecoder().decode(FixedDAGContract.self, from: raw)
+    guard let rawObject = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "tracked fixed-DAG JSON root is malformed"])
     }
-    func blender(_ script: String, _ args: [String]) -> [String] {
-        ["/usr/bin/nice", "-n", "10", "/Applications/Blender.app/Contents/MacOS/Blender", "--background", "--disable-autoexec", "--python-exit-code", "1", "--threads", "2", "--python", "\(calibrationRoot)/scripts/\(script)", "--"] + args
+    try validateExactFixedDAGObject(rawObject, contract: contract)
+    guard contract.schemaVersion == 1,
+          contract.planID == "cal02-stage0-fixed-dag-v1",
+          contract.attemptID == attemptID,
+          contract.commands.count == finalManifestValidationIDs.count,
+          contract.rowSets.toolchainValidation == toolchainValidationInputIDs,
+          contract.rowSets.cp02Acceptance == cp02AcceptanceInputIDs,
+          contract.rowSets.finalManifest == finalManifestValidationIDs,
+          contract.commands.map(\.id) == finalManifestValidationIDs,
+          contract.commands.enumerated().allSatisfy({ index, row in
+              row.index == index && row.dependsOn == (index == 0 ? [] : [contract.commands[index - 1].id])
+          }),
+          contract.swiftSources.contains("Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift") else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "tracked fixed-DAG contract failed native structural validation"])
     }
-    add("toolchain_blender_version", "Blender", ["/Applications/Blender.app/Contents/MacOS/Blender", "--version"], 180, "\(attemptDir)/reports/toolchain-blender-version.json")
-    add("toolchain_inkscape_version", "Inkscape", ["/Applications/Inkscape.app/Contents/MacOS/inkscape", "--version"], 120, "\(attemptDir)/reports/toolchain-inkscape-version.json")
-    add("toolchain_ictool_version", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "--version"], 120, "\(attemptDir)/reports/toolchain-ictool-version.json")
-    add("toolchain_ictool_help", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "--help"], 120, "\(attemptDir)/reports/toolchain-ictool-help.json")
-    add("create_cp02_blend", "Blender", blender("create_cp02_blend.py", ["--output", "\(attemptDir)/blender/cp02-control.blend"]), 600, "\(attemptDir)/reports/create-cp02-blend.json")
-    add("audit_cp02_first", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-first.json", "--state-label", "before"]), 300, "\(attemptDir)/reports/audit-cp02-first.json")
-    add("audit_cp02_reopen_before_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-before-edit.json", "--state-label", "reopened-before-edit"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-before-edit.json")
-    add("edit_cp02_one_handle", "Blender", blender("edit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/blender/cp02-control-edited.blend"]), 300, "\(attemptDir)/reports/edit-cp02-one-handle.json")
-    add("audit_cp02_second", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-second.json", "--state-label", "after-one-handle-edit", "--previous-state-report", "\(attemptDir)/audits/cp02-audit-reopen-before-edit.json"]), 300, "\(attemptDir)/reports/audit-cp02-second.json")
-    add("audit_cp02_reopen_after_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-after-edit.json", "--state-label", "reopened-after-edit"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-after-edit.json")
-    add("edit_cp02_unrelated_3d", "Blender", blender("edit_unrelated_probe.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend"]), 300, "\(attemptDir)/reports/edit-cp02-unrelated-3d.json")
-    add("audit_cp02_after_unrelated_3d", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend", "--output", "\(attemptDir)/unrelated-3d-edit/audit-after-unrelated-3d.json", "--state-label", "after-unrelated-3d-edit"]), 300, "\(attemptDir)/reports/audit-cp02-after-unrelated-3d.json")
-    add("serialize_cp02_primary", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/svg"]), 300, "\(attemptDir)/reports/serialize-cp02-primary.json")
-    add("serialize_cp02_det_pass_1", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/svg-pass-1"]), 300, "\(attemptDir)/reports/serialize-cp02-det-pass-1.json")
-    add("serialize_cp02_det_pass_2", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/svg-pass-2"]), 300, "\(attemptDir)/reports/serialize-cp02-det-pass-2.json")
-    add("serialize_cp02_reopen_det_pass_1", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/reopened-svg-pass-1"]), 300, "\(attemptDir)/reports/serialize-cp02-reopen-det-pass-1.json")
-    add("serialize_cp02_reopen_det_pass_2", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/reopened-svg-pass-2"]), 300, "\(attemptDir)/reports/serialize-cp02-reopen-det-pass-2.json")
-    add("serialize_cp02_unrelated_3d", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend", "--output-dir", "\(attemptDir)/unrelated-3d-edit/svg"]), 300, "\(attemptDir)/reports/serialize-cp02-unrelated-3d.json")
-    add("render_cp02_blender_mask", "Blender", blender("render_cp02_blend_mask.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/mask/blender-mask-\(supersample).png", "--resolution", "\(supersample)"]), 900, "\(attemptDir)/reports/render-cp02-blender-mask.json")
-    for size in [1024, 128, 32, 16, supersample] {
-        add("inkscape_export_\(size)", "Inkscape", ["/Applications/Inkscape.app/Contents/MacOS/inkscape", svg, "--export-width=\(size)", "--export-height=\(size)", "--export-type=png", "--export-filename=\(attemptDir)/inkscape-exports/cp02-review-\(size).png"], size == supersample ? 360 : 240, "\(attemptDir)/reports/inkscape-export-\(size).json")
+    func expand(_ value: String) throws -> String {
+        let expanded = value
+            .replacingOccurrences(of: "${ATTEMPT_DIR}", with: attemptDir)
+            .replacingOccurrences(of: "${REPO_ROOT}", with: repoRoot)
+        guard !expanded.contains("${") else {
+            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "unexpanded or unsupported fixed-DAG placeholder in \(value)"])
+        }
+        return expanded
     }
-    add("produce_cp02_alpha_parity", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/calculate_cp02_parity.py", "--blender-mask", "\(attemptDir)/mask/blender-mask-\(supersample).png", "--inkscape-mask", "\(attemptDir)/inkscape-exports/cp02-review-\(supersample).png", "--output", "\(attemptDir)/parity/cp02-alpha-mask-parity.json"], 180, "\(attemptDir)/reports/produce-cp02-alpha-parity.json")
-    add("inkscape_query_all", "Inkscape", ["/Applications/Inkscape.app/Contents/MacOS/inkscape", "--query-all", svg], 120, "\(attemptDir)/reports/inkscape-query-all.json")
-    for rendition in ["Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"] {
-        add("ictool_render_\(rendition)", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "\(repoRoot)/Resources/AppIconConcepts/ArchivalPacket.icon", "--export-image", "--output-file", "\(attemptDir)/ictool-renders/ArchivalPacket-\(rendition).png", "--platform", "macOS", "--rendition", rendition, "--width", "1024", "--height", "1024", "--scale", "1", "--design-generation", "27"], 240, "\(attemptDir)/reports/ictool-render-\(rendition).json")
-    }
-    add("validate_toolchain_report", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/verify_toolchain.py", "--target-results", "\(attemptDir)/validation/native-target-results.json"], 180, "\(attemptDir)/reports/validate-toolchain-report.json")
-    add("validate_cp02_full_report", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/verify_cp02_stage0.py", "--report", "\(attemptDir)/validation/native-stage0-acceptance-input.json"], 240, "\(attemptDir)/reports/validate-cp02-full-report.json")
-    let planWithoutHash = LaunchPlan(attemptID: attemptID, attemptDir: attemptDir, logPath: logPath, dagHash: "", commands: rows)
-    let normalizedRows = rows.map { row in
+    let rows = try contract.commands.map { row in
         CommandSpec(
             index: row.index,
             id: row.id,
             target: row.target,
-            argv: row.argv.map { $0.replacingOccurrences(of: attemptDir, with: "${ATTEMPT_DIR}") },
+            argv: try row.argv.map(expand),
             timeoutSeconds: row.timeoutSeconds,
-            reportPath: row.reportPath.replacingOccurrences(of: attemptDir, with: "${ATTEMPT_DIR}")
+            reportPath: try expand(row.reportPath),
+            dependsOn: row.dependsOn,
+            expectedOutputs: try row.expectedOutputs.map(expand)
         )
     }
-    let dagData = try canonicalJSONData(normalizedRows)
-    return LaunchPlan(attemptID: planWithoutHash.attemptID, attemptDir: planWithoutHash.attemptDir, logPath: planWithoutHash.logPath, dagHash: sha256Data(dagData), commands: planWithoutHash.commands)
+    guard rows.allSatisfy({ row in
+        row.reportPath.hasPrefix(attemptDir + "/reports/")
+            && row.expectedOutputs.allSatisfy({ $0.hasPrefix(attemptDir + "/") })
+    }) else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "expanded fixed-DAG evidence path escapes the attempt directory"])
+    }
+    guard let rawRows = rawObject["commands"] as? [[String: Any]] else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "tracked fixed-DAG JSON command inventory is malformed"])
+    }
+    let dagData = try JSONSerialization.data(withJSONObject: rawRows, options: [.sortedKeys, .withoutEscapingSlashes])
+    let planData = try JSONSerialization.data(withJSONObject: rawObject, options: [.sortedKeys, .withoutEscapingSlashes])
+    return LaunchPlan(
+        attemptID: attemptID,
+        attemptDir: attemptDir,
+        logPath: logPath,
+        dagHash: sha256Data(dagData),
+        fixedPlanHash: sha256Data(planData),
+        reviewedInputs: contract.reviewedInputs,
+        swiftSources: contract.swiftSources,
+        commands: rows
+    )
 }
 
 func makeFreshAttemptDirectory(_ path: String) throws {
-    let parent = URL(fileURLWithPath: path).deletingLastPathComponent().path
-    try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
-    if mkdir(path, S_IRWXU) != 0 {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive attempt directory create failed: \(path)"])
-    }
-    try fsyncParentDirectory(of: path)
+    try secureEvidenceRoot().createExclusiveDirectory(absolutePath: path)
 }
 
 func validateStaticEvidenceManifest(plan: LaunchPlan) throws {
@@ -416,6 +787,16 @@ func validateStaticEvidenceManifest(plan: LaunchPlan) throws {
     guard manifest["frozen_dag_sha256"] as? String == plan.dagHash else {
         throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "native launcher DAG hash drift"])
     }
+    guard manifest["fixed_plan_sha256"] as? String == plan.fixedPlanHash else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "native fixed plan hash drift"])
+    }
+    guard let sourceHashes = manifest["swift_source_sha256"] as? [String: String],
+          Set(sourceHashes.keys) == Set(plan.swiftSources),
+          try plan.swiftSources.allSatisfy({ relative in
+              sourceHashes[relative] == (try sha256File("\(repoRoot)/\(relative)"))
+          }) else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "native Swift source inventory/hash drift"])
+    }
     let audit = try jsonObject(staticAuditPath)
     guard audit["status"] as? String == "passed" else {
         throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "static audit is not passed"])
@@ -429,25 +810,8 @@ func validateStaticEvidenceManifest(plan: LaunchPlan) throws {
 }
 
 func runOutput(_ argv: [String], timeout: TimeInterval = 30) throws -> (Int32, String, String) {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: argv[0])
-    process.arguments = Array(argv.dropFirst())
-    let out = Pipe()
-    let err = Pipe()
-    process.standardOutput = out
-    process.standardError = err
-    try process.run()
-    let deadline = Date().addingTimeInterval(timeout)
-    while process.isRunning && Date() < deadline {
-        usleep(20_000)
-    }
-    if process.isRunning {
-        process.terminate()
-    }
-    process.waitUntilExit()
-    let stdout = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    let stderr = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    return (process.terminationStatus, stdout, stderr)
+    let result = try runBoundedCommand(argv, timeout: timeout)
+    return (result.exitCode, result.stdout, result.stderr)
 }
 
 func gitHeadCommit() throws -> String {
@@ -467,9 +831,9 @@ func gitHeadTree() throws -> String {
 }
 
 func gitBranchTip() throws -> String {
-    let (status, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "rev-parse", "origin/codex/icon-calibration-round-2"], timeout: 30)
+    let (status, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "rev-parse", "@{upstream}"], timeout: 30)
     if status != 0 {
-        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git origin branch tip lookup failed: \(stderr)"])
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git upstream branch tip lookup failed: \(stderr)"])
     }
     return stdout.trimmingCharacters(in: .whitespacesAndNewlines)
 }
@@ -572,28 +936,18 @@ func relativeToRepo(_ path: String) throws -> String {
 }
 
 func gitBlobForRepoPath(_ rel: String) throws -> String {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    process.arguments = ["-C", repoRoot, "ls-tree", "-z", "HEAD", "--", rel]
-    let out = Pipe()
-    let err = Pipe()
-    process.standardOutput = out
-    process.standardError = err
-    try process.run()
-    process.waitUntilExit()
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    let stderr = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    let code = process.terminationStatus
+    let (code, stdout, stderr) = try runOutput(
+        ["/usr/bin/git", "-C", repoRoot, "ls-tree", "-z", "HEAD", "--", rel],
+        timeout: 30
+    )
     if code != 0 {
         throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree failed for \(rel): \(stderr)"])
     }
-    let records = data.split(separator: 0, omittingEmptySubsequences: true)
+    let records = stdout.split(separator: "\0", omittingEmptySubsequences: true)
     guard records.count == 1 else {
         throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree expected exactly one record for \(rel), observed \(records.count)"])
     }
-    guard let record = String(data: Data(records[0]), encoding: .utf8) else {
-        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree record is not UTF-8 for \(rel)"])
-    }
+    let record = String(records[0])
     guard let tab = record.firstIndex(of: "\t") else {
         throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree malformed record without TAB for \(rel): \(record)"])
     }
@@ -607,6 +961,633 @@ func gitBlobForRepoPath(_ rel: String) throws -> String {
         throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree malformed blob header for \(rel): \(header)"])
     }
     return String(headerParts[2])
+}
+
+func validateReviewedInputTree(_ plan: LaunchPlan) throws -> [[String: String]] {
+    var rows: [[String: String]] = []
+    for relative in plan.reviewedInputs.sorted() {
+        let absolute = "\(repoRoot)/\(relative)"
+        let canonical = try canonicalExistingPath(absolute)
+        guard canonical == absolute else {
+            throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "reviewed input is a symlink or alias: \(relative)"])
+        }
+        var statBuffer = stat()
+        guard lstat(absolute, &statBuffer) == 0, (statBuffer.st_mode & S_IFMT) == S_IFREG else {
+            throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "reviewed input is not a regular file: \(relative)"])
+        }
+        let expectedBlob = try gitBlobForRepoPath(relative)
+        let (hashCode, observedBlob, hashError) = try runOutput(["/usr/bin/git", "-C", repoRoot, "hash-object", "--", relative], timeout: 30)
+        guard hashCode == 0, observedBlob.trimmingCharacters(in: .whitespacesAndNewlines) == expectedBlob else {
+            throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "reviewed input differs from HEAD: \(relative): \(hashError)"])
+        }
+        rows.append([
+            "path": relative,
+            "sha256": try sha256File(absolute),
+            "git_blob": expectedBlob,
+        ])
+    }
+    return rows
+}
+
+func strictSHA256(_ value: String, label: String) throws -> String {
+    let valid = value.count == 64 && value.utf8.allSatisfy { byte in
+        (48...57).contains(byte) || (97...102).contains(byte)
+    }
+    guard valid else {
+        throw NSError(domain: "cal02.review-authorization", code: 40, userInfo: [NSLocalizedDescriptionKey: "\(label) is not a lowercase SHA-256"])
+    }
+    return value
+}
+
+func decodeCanonicalJSON<T: Codable>(_ type: T.Type, from data: Data, label: String) throws -> T {
+    let value = try JSONDecoder().decode(type, from: data)
+    let canonical = try canonicalJSONData(value)
+    guard data == canonical || data == canonical + Data("\n".utf8) else {
+        throw NSError(
+            domain: "cal02.review-authorization",
+            code: 40,
+            userInfo: [NSLocalizedDescriptionKey: "\(label) is not exact canonical JSON"]
+        )
+    }
+    return value
+}
+
+func requireString(_ object: [String: Any], _ key: String, equals expected: String, label: String) throws {
+    guard object[key] as? String == expected else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label).\(key) mismatch"])
+    }
+}
+
+func requireEmptyFailures(_ object: [String: Any], label: String) throws {
+    guard let failures = object["failures"] as? [Any], failures.isEmpty else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) does not contain an empty failures array"])
+    }
+}
+
+func readExternalRegularFile(_ path: String, maximumBytes: Int) throws -> Data {
+    let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+    guard fd >= 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "open external review evidence failed for \(path)"])
+    }
+    defer { close(fd) }
+    var statBuffer = stat()
+    guard fstat(fd, &statBuffer) == 0,
+          (statBuffer.st_mode & S_IFMT) == S_IFREG,
+          statBuffer.st_size >= 0,
+          statBuffer.st_size <= maximumBytes else {
+        throw NSError(domain: "cal02.review-authorization", code: 41, userInfo: [NSLocalizedDescriptionKey: "external review evidence is not a bounded regular file: \(path)"])
+    }
+    var output = Data()
+    var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+    while true {
+        let count = Darwin.read(fd, &buffer, buffer.count)
+        if count < 0 {
+            if errno == EINTR { continue }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "read external review evidence failed for \(path)"])
+        }
+        if count == 0 { break }
+        output.append(contentsOf: buffer.prefix(count))
+        guard output.count <= maximumBytes else {
+            throw NSError(domain: "cal02.review-authorization", code: 41, userInfo: [NSLocalizedDescriptionKey: "external review evidence grew beyond its bound: \(path)"])
+        }
+    }
+    return output
+}
+
+func parseUTCDate(_ value: String, label: String) throws -> Date {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = formatter.date(from: value) { return date }
+    formatter.formatOptions = [.withInternetDateTime]
+    guard let date = formatter.date(from: value) else {
+        throw NSError(domain: "cal02.review-authorization", code: 42, userInfo: [NSLocalizedDescriptionKey: "\(label) is not an ISO-8601 timestamp"])
+    }
+    return date
+}
+
+func verifyReviewSignature(authorizationPath: String, signaturePath: String) throws -> (authorization: Data, signature: Data, allowedSignersSHA256: String) {
+    let authorizationData = try readExternalRegularFile(authorizationPath, maximumBytes: 1024 * 1024)
+    let signatureData = try readExternalRegularFile(signaturePath, maximumBytes: 1024 * 1024)
+    guard String(data: signatureData, encoding: .utf8)?.contains("BEGIN SSH SIGNATURE") == true else {
+        throw NSError(domain: "cal02.review-authorization", code: 43, userInfo: [NSLocalizedDescriptionKey: "review signature is not an armored SSH signature"])
+    }
+    let snapshotRoot = "\(repoRoot)/.build/app-icon-calibration/02/review-authorization-snapshots"
+    try secureEvidenceRoot().ensureDirectory(absolutePath: snapshotRoot)
+    let snapshotID = "\(getpid())-\(UUID().uuidString)"
+    let authorizationSnapshotPath = "\(snapshotRoot)/authorization-\(snapshotID).json"
+    let signatureSnapshotPath = "\(snapshotRoot)/signature-\(snapshotID).sig"
+    let allowedSignersSnapshotPath = "\(snapshotRoot)/allowed-signers-\(snapshotID)"
+    let allowedSignersData = try secureEvidenceRoot().readExistingFile(absolutePath: reviewAllowedSignersPath, maximumBytes: 1024 * 1024)
+    try secureEvidenceRoot().createExclusiveFile(absolutePath: authorizationSnapshotPath, data: authorizationData)
+    try secureEvidenceRoot().createExclusiveFile(absolutePath: signatureSnapshotPath, data: signatureData)
+    try secureEvidenceRoot().createExclusiveFile(absolutePath: allowedSignersSnapshotPath, data: allowedSignersData)
+    let signerRelative = "Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers"
+    let expectedSignerBlob = try gitBlobForRepoPath(signerRelative)
+    let signerBlobResult = try runBoundedCommand(
+        ["/usr/bin/git", "-C", repoRoot, "hash-object", "--", allowedSignersSnapshotPath],
+        timeout: 15,
+        outputLimitBytes: 1024 * 1024
+    )
+    guard signerBlobResult.exitCode == 0,
+          signerBlobResult.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == expectedSignerBlob else {
+        throw NSError(domain: "cal02.review-authorization", code: 43, userInfo: [NSLocalizedDescriptionKey: "snapshotted allowed-signers bytes differ from the reviewed Git blob"])
+    }
+    let command = [
+        "/usr/bin/ssh-keygen", "-Y", "verify",
+        "-f", allowedSignersSnapshotPath,
+        "-I", reviewAuthorizationPrincipal,
+        "-n", reviewAuthorizationNamespace,
+        "-s", signatureSnapshotPath,
+    ]
+    let result = try runBoundedCommand(
+        command,
+        timeout: 15,
+        outputLimitBytes: 1024 * 1024,
+        standardInputPath: authorizationSnapshotPath
+    )
+    guard result.exitCode == 0, (result.stdout + result.stderr).contains("Good") else {
+        throw NSError(domain: "cal02.review-authorization", code: 43, userInfo: [NSLocalizedDescriptionKey: "external review signature verification failed: \(result.stdout) \(result.stderr)"])
+    }
+    return (authorizationData, signatureData, sha256Data(allowedSignersData))
+}
+
+func validateTargetObserver(_ observer: [String: Any], label: String) throws -> [[String: Any]] {
+    try requireEmptyFailures(observer, label: label)
+    guard let baseline = observer["baseline"] as? [[String: Any]],
+          let sampleCount = (observer["sample_count"] as? NSNumber)?.intValue, sampleCount > 0,
+          let samples = observer["samples"] as? [[String: Any]], samples.count == sampleCount,
+          let maxGap = (observer["max_observed_gap_seconds"] as? NSNumber)?.doubleValue,
+          let allowedGap = (observer["max_sample_gap_seconds"] as? NSNumber)?.doubleValue,
+          allowedGap > 0, allowedGap <= maxSampleGapSeconds,
+          maxGap <= allowedGap else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) does not prove a continuous exact-baseline interval"])
+    }
+    guard let baselineHash = observer["baseline_sha256"] as? String else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) lacks its baseline digest"])
+    }
+    _ = try strictSHA256(baselineHash, label: "\(label).baseline_sha256")
+    let baselineBytes = try JSONSerialization.data(withJSONObject: baseline, options: [.sortedKeys, .withoutEscapingSlashes])
+    guard sha256Data(baselineBytes) == baselineHash,
+          samples.allSatisfy({ row in
+              row["matches_baseline"] as? Bool == true
+                  && row["observed_sha256"] as? String == baselineHash
+                  && row["error"] == nil
+          }) else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) observed target-process baseline drift or an unresolved identity sample"])
+    }
+    return baseline
+}
+
+func validateBoundStream(
+    _ stream: [String: Any],
+    expectedRelativePath: String,
+    bundlePath: String,
+    label: String
+) throws {
+    guard stream["path"] as? String == expectedRelativePath,
+          let expectedHash = stream["sha256"] as? String,
+          let expectedSize = (stream["size"] as? NSNumber)?.intValue,
+          expectedSize >= 0 else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) stream metadata mismatch"])
+    }
+    _ = try strictSHA256(expectedHash, label: "\(label).sha256")
+    let bytes = try secureEvidenceRoot().readExistingFile(
+        absolutePath: "\(bundlePath)/\(expectedRelativePath)",
+        maximumBytes: 64 * 1024 * 1024
+    )
+    guard bytes.count == expectedSize, sha256Data(bytes) == expectedHash else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(label) stream bytes do not match bundle.json"])
+    }
+}
+
+func expandedPreflightRows(bundlePath: String) throws -> [[String: Any]] {
+    let root = try jsonObject(fixedDAGPath)
+    guard let preflight = root["preflight"] as? [String: Any],
+          let rows = preflight["commands"] as? [[String: Any]], !rows.isEmpty else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "tracked preflight command plan is missing"])
+    }
+    return try rows.map { row in
+        guard Set(row.keys) == ["argv", "expected_outputs", "id", "timeout_seconds"],
+              let id = row["id"] as? String,
+              let argv = row["argv"] as? [String],
+              let expectedOutputs = row["expected_outputs"] as? [String],
+              let timeout = (row["timeout_seconds"] as? NSNumber)?.intValue else {
+            throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "tracked preflight command row is malformed"])
+        }
+        func expand(_ value: String) throws -> String {
+            let expanded = value
+                .replacingOccurrences(of: "${REPO_ROOT}", with: repoRoot)
+                .replacingOccurrences(of: "${BUNDLE_DIR}", with: bundlePath)
+            guard !expanded.contains("${") else {
+                throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "unsupported preflight placeholder in \(value)"])
+            }
+            return expanded
+        }
+        return [
+            "id": id,
+            "argv": try argv.map(expand),
+            "timeout_seconds": timeout,
+            "expected_outputs": try expectedOutputs.map(expand),
+        ]
+    }
+}
+
+func validatePreflightCommandEvidence(_ bundle: [String: Any], bundlePath: String) throws {
+    let expectedRows = try expandedPreflightRows(bundlePath: bundlePath)
+    guard let commandPlan = bundle["command_plan"] as? [[String: Any]],
+          let resultRows = bundle["commands"] as? [[String: Any]],
+          commandPlan.count == expectedRows.count,
+          resultRows.count == expectedRows.count else {
+        throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "sealed preflight command coverage is incomplete"])
+    }
+    for index in expectedRows.indices {
+        let expected = expectedRows[index]
+        let planRow = commandPlan[index]
+        let result = resultRows[index]
+        guard planRow["id"] as? String == expected["id"] as? String,
+              planRow["argv"] as? [String] == expected["argv"] as? [String],
+              (planRow["timeout_seconds"] as? NSNumber)?.intValue == expected["timeout_seconds"] as? Int,
+              planRow["expected_outputs"] as? [String] == expected["expected_outputs"] as? [String],
+              result["id"] as? String == expected["id"] as? String,
+              result["argv"] as? [String] == expected["argv"] as? [String],
+              (result["timeout_seconds"] as? NSNumber)?.intValue == expected["timeout_seconds"] as? Int,
+              result["status"] as? String == "passed",
+              (result["exit_code"] as? NSNumber)?.intValue == 0,
+              result["timed_out"] as? Bool == false,
+              let commandID = expected["id"] as? String,
+              let stdout = result["stdout"] as? [String: Any],
+              let stderr = result["stderr"] as? [String: Any] else {
+            throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "sealed preflight command row \(index) does not exactly match the tracked plan"])
+        }
+        try validateBoundStream(stdout, expectedRelativePath: "streams/\(commandID).stdout", bundlePath: bundlePath, label: "\(commandID).stdout")
+        try validateBoundStream(stderr, expectedRelativePath: "streams/\(commandID).stderr", bundlePath: bundlePath, label: "\(commandID).stderr")
+        let expectedOutputPaths = expected["expected_outputs"] as? [String] ?? []
+        let outputRows = result["outputs"] as? [[String: Any]] ?? []
+        guard outputRows.count == expectedOutputPaths.count else {
+            throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(commandID) output evidence count mismatch"])
+        }
+        for (outputIndex, absolutePath) in expectedOutputPaths.enumerated() {
+            guard absolutePath.hasPrefix(bundlePath + "/"),
+                  absolutePath.count > bundlePath.count + 1 else {
+                throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(commandID) expected output escapes bundle"])
+            }
+            let relative = String(absolutePath.dropFirst(bundlePath.count + 1))
+            let row = outputRows[outputIndex]
+            guard row["path"] as? String == relative,
+                  row["safe_regular_file"] as? Bool == true,
+                  let expectedHash = row["sha256"] as? String,
+                  let expectedSize = (row["size"] as? NSNumber)?.intValue,
+                  expectedSize >= 0 else {
+                throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(commandID) output evidence is malformed"])
+            }
+            let bytes = try secureEvidenceRoot().readExistingFile(absolutePath: absolutePath, maximumBytes: 512 * 1024 * 1024)
+            guard bytes.count == expectedSize, sha256Data(bytes) == expectedHash else {
+                throw NSError(domain: "cal02.review-authorization", code: 45, userInfo: [NSLocalizedDescriptionKey: "\(commandID) output bytes do not match bundle evidence"])
+            }
+        }
+    }
+}
+
+func validateIndependentVerdict(
+    path: String,
+    expectedPath: String,
+    expectedSHA256: String,
+    expectedVerdictID: String,
+    expectedReviewer: String,
+    capsule: ReviewAuthorizationCapsule
+) throws -> IndependentReviewVerdict {
+    guard path == expectedPath else {
+        throw NSError(domain: "cal02.review-authorization", code: 46, userInfo: [NSLocalizedDescriptionKey: "review verdict path is not the canonical nonce-bound path for \(expectedReviewer)"])
+    }
+    let bytes = try secureEvidenceRoot().readExistingFile(absolutePath: path, maximumBytes: 1024 * 1024)
+    guard sha256Data(bytes) == expectedSHA256 else {
+        throw NSError(domain: "cal02.review-authorization", code: 46, userInfo: [NSLocalizedDescriptionKey: "review verdict bytes do not match signed hash for \(expectedReviewer)"])
+    }
+    let verdict = try decodeCanonicalJSON(IndependentReviewVerdict.self, from: bytes, label: "\(expectedReviewer) verdict")
+    guard verdict.schemaVersion == 1,
+          verdict.verdictID == expectedVerdictID,
+          verdict.reviewerIdentity == expectedReviewer,
+          verdict.status == "PASS",
+          verdict.gitCommit == capsule.gitCommit,
+          verdict.gitTree == capsule.gitTree,
+          verdict.fixedPlanSHA256 == capsule.fixedPlanSHA256,
+          verdict.fixedDAGSHA256 == capsule.fixedDAGSHA256,
+          verdict.productionBinarySHA256 == capsule.productionBinarySHA256,
+          verdict.sealedPreflightSHA256 == capsule.sealedPreflightSHA256 else {
+        throw NSError(domain: "cal02.review-authorization", code: 46, userInfo: [NSLocalizedDescriptionKey: "review verdict does not name the exact PASS state for \(expectedReviewer)"])
+    }
+    return verdict
+}
+
+func validateExternalDependencySnapshot(_ snapshot: [String: Any], label: String) throws {
+    let expectedKeys: Set<String> = [
+        "root", "head", "tree", "status_porcelain_z_sha256", "dirty_paths",
+        "dirty_entries", "policy", "snapshot_sha256",
+    ]
+    guard Set(snapshot.keys) == expectedKeys,
+          snapshot["root"] as? String == "/Users/miyawaki/tools/apple-app-tools",
+          let head = snapshot["head"] as? String, head.count == 40,
+          let tree = snapshot["tree"] as? String, tree.count == 40,
+          let statusHash = snapshot["status_porcelain_z_sha256"] as? String,
+          let dirtyPaths = snapshot["dirty_paths"] as? [String],
+          let dirtyEntries = snapshot["dirty_entries"] as? [[String: Any]],
+          dirtyPaths.count == dirtyEntries.count,
+          snapshot["policy"] as? String == "user-owned dirty checkout; read-only provenance for swift test",
+          let snapshotHash = snapshot["snapshot_sha256"] as? String else {
+        throw NSError(domain: "cal02.review-authorization", code: 48, userInfo: [NSLocalizedDescriptionKey: "\(label) has an invalid external-dependency snapshot shape"])
+    }
+    _ = try strictSHA256(statusHash, label: "\(label).status_porcelain_z_sha256")
+    _ = try strictSHA256(snapshotHash, label: "\(label).snapshot_sha256")
+    guard dirtyPaths == dirtyPaths.sorted(),
+          Set(dirtyPaths).count == dirtyPaths.count else {
+        throw NSError(domain: "cal02.review-authorization", code: 48, userInfo: [NSLocalizedDescriptionKey: "\(label) dirty path inventory is not exact and ordered"])
+    }
+    for (index, entry) in dirtyEntries.enumerated() {
+        guard Set(entry.keys) == ["path", "kind", "size", "sha256", "symlink_target"],
+              entry["path"] as? String == dirtyPaths[index],
+              let kind = entry["kind"] as? String,
+              ["file", "symlink", "missing"].contains(kind) else {
+            throw NSError(domain: "cal02.review-authorization", code: 48, userInfo: [NSLocalizedDescriptionKey: "\(label) dirty entry \(index) is malformed"])
+        }
+        if kind == "file" {
+            guard let hash = entry["sha256"] as? String,
+                  (entry["size"] as? NSNumber)?.intValue ?? -1 >= 0,
+                  entry["symlink_target"] is NSNull else {
+                throw NSError(domain: "cal02.review-authorization", code: 48, userInfo: [NSLocalizedDescriptionKey: "\(label) dirty file entry \(index) is malformed"])
+            }
+            _ = try strictSHA256(hash, label: "\(label).dirty_entries[\(index)].sha256")
+        }
+    }
+    var unhashed = snapshot
+    unhashed.removeValue(forKey: "snapshot_sha256")
+    let bytes = try JSONSerialization.data(withJSONObject: unhashed, options: [.sortedKeys, .withoutEscapingSlashes])
+    guard sha256Data(bytes) == snapshotHash else {
+        throw NSError(domain: "cal02.review-authorization", code: 48, userInfo: [NSLocalizedDescriptionKey: "\(label) snapshot digest does not recompute"])
+    }
+}
+
+func validateSealedPreflight(
+    capsule: ReviewAuthorizationCapsule,
+    plan: LaunchPlan
+) throws -> [String: Any] {
+    let expectedBundlePath = "\(repoRoot)/.build/app-icon-calibration/02/preflight-bundles/preflight-\(capsule.oneUseNonce)"
+    guard capsule.sealedPreflightBundlePath == expectedBundlePath,
+          try canonicalExistingPath(expectedBundlePath) == expectedBundlePath else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight bundle is not the canonical nonce-bound directory"])
+    }
+    let sealPath = "\(expectedBundlePath)/SEAL.json"
+    let bundleJSONPath = "\(expectedBundlePath)/bundle.json"
+    let processInventoryPath = "\(expectedBundlePath)/artifacts/target-process-inventory.json"
+    let launcherCopyPath = "\(expectedBundlePath)/artifacts/cal02_stage0_launcher"
+    let selftestPath = "\(expectedBundlePath)/artifacts/native-launcher-selftest.json"
+    let staticAuditCopyPath = "\(expectedBundlePath)/artifacts/static-audit.json"
+    let sealBytes = try secureEvidenceRoot().readExistingFile(absolutePath: sealPath, maximumBytes: 1024 * 1024)
+    let bundleBytes = try secureEvidenceRoot().readExistingFile(absolutePath: bundleJSONPath, maximumBytes: 64 * 1024 * 1024)
+    let inventoryBytes = try secureEvidenceRoot().readExistingFile(absolutePath: processInventoryPath, maximumBytes: 64 * 1024 * 1024)
+    let launcherBytes = try secureEvidenceRoot().readExistingFile(absolutePath: launcherCopyPath, maximumBytes: 512 * 1024 * 1024)
+    let selftestBytes = try secureEvidenceRoot().readExistingFile(absolutePath: selftestPath, maximumBytes: 64 * 1024 * 1024)
+    let staticAuditBytes = try secureEvidenceRoot().readExistingFile(absolutePath: staticAuditCopyPath, maximumBytes: 64 * 1024 * 1024)
+    guard sha256Data(sealBytes) == capsule.sealedPreflightSHA256,
+          sha256Data(bundleBytes) == capsule.sealedPreflightBundleManifestSHA256,
+          sha256Data(inventoryBytes) == capsule.sealedPreflightProcessInventorySHA256,
+          sha256Data(launcherBytes) == capsule.sealedPreflightLauncherBinarySHA256,
+          sha256Data(selftestBytes) == capsule.sealedPreflightSelftestSHA256,
+          sha256Data(staticAuditBytes) == capsule.sealedPreflightStaticAuditSHA256,
+          sha256Data(launcherBytes) == capsule.productionBinarySHA256,
+          try sha256File(productionBinaryPath) == capsule.productionBinarySHA256,
+          productionBinaryPath == launcherCopyPath else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight artifacts do not match the signed hashes or current executable"])
+    }
+    let seal = try decodeCanonicalJSON(SealedPreflightSeal.self, from: sealBytes, label: "preflight SEAL.json")
+    guard seal.schemaVersion == 1,
+          seal.nonce == capsule.oneUseNonce,
+          seal.status == "passed",
+          seal.bundleJSONSHA256 == capsule.sealedPreflightBundleManifestSHA256 else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "preflight seal is not a passed seal for the signed bundle"])
+    }
+    guard let bundle = try JSONSerialization.jsonObject(with: bundleBytes) as? [String: Any],
+          (bundle["schema_version"] as? NSNumber)?.intValue == 1,
+          bundle["bundle_kind"] as? String == "cal02-target-free-preflight-v1",
+          bundle["nonce"] as? String == capsule.oneUseNonce,
+          bundle["status"] as? String == "passed",
+          bundle["production_launcher_executed"] as? Bool == false else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight bundle is not a passed target-free bundle"])
+    }
+    try requireEmptyFailures(bundle, label: "sealed preflight bundle")
+    guard let repo = bundle["repo"] as? [String: Any],
+          repo["root"] as? String == repoRoot,
+          repo["head"] as? String == capsule.gitCommit,
+          repo["tree"] as? String == capsule.gitTree,
+          repo["upstream"] as? String == capsule.upstreamCommit,
+          let bundlePlan = bundle["plan"] as? [String: Any],
+          bundlePlan["path"] as? String == "Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json",
+          bundlePlan["file_sha256"] as? String == (try sha256File(fixedDAGPath)),
+          bundlePlan["canonical_sha256"] as? String == plan.fixedPlanHash,
+          bundlePlan["fixed_dag_sha256"] as? String == plan.dagHash else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight repository/plan binding mismatch"])
+    }
+    guard let reviewedInputs = bundle["reviewed_inputs"] as? [[String: Any]],
+          reviewedInputs.count == plan.reviewedInputs.count,
+          Set(reviewedInputs.compactMap({ $0["path"] as? String })) == Set(plan.reviewedInputs),
+          try reviewedInputs.allSatisfy({ row in
+              guard let relative = row["path"] as? String,
+                    let hash = row["sha256"] as? String,
+                    let size = (row["size"] as? NSNumber)?.intValue else { return false }
+              let bytes = try secureEvidenceRoot().readExistingFile(absolutePath: "\(repoRoot)/\(relative)", maximumBytes: 512 * 1024 * 1024)
+              return bytes.count == size && sha256Data(bytes) == hash
+          }) else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight reviewed-input inventory mismatch"])
+    }
+    guard let a1 = bundle["a1_namespace"] as? [String: Any], a1["unchanged"] as? Bool == true,
+          let externalDependencies = bundle["external_dependencies"] as? [String: Any],
+          Set(externalDependencies.keys) == ["apple_app_tools"],
+          let appleAppTools = externalDependencies["apple_app_tools"] as? [String: Any],
+          Set(appleAppTools.keys) == ["before", "after", "unchanged"],
+          appleAppTools["unchanged"] as? Bool == true,
+          let appleAppToolsBefore = appleAppTools["before"] as? [String: Any],
+          let appleAppToolsAfter = appleAppTools["after"] as? [String: Any],
+          let state = bundle["repository_state"] as? [String: Any],
+          (state["dirty_paths_before"] as? [Any])?.isEmpty == true,
+          (state["dirty_paths_after"] as? [Any])?.isEmpty == true,
+          (state["protected_diff_before"] as? [Any])?.isEmpty == true,
+          (state["protected_diff_after"] as? [Any])?.isEmpty == true,
+          let observer = bundle["target_observer"] as? [String: Any] else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed preflight repository/A1/observer evidence is incomplete"])
+    }
+    try validateExternalDependencySnapshot(appleAppToolsBefore, label: "apple-app-tools before")
+    try validateExternalDependencySnapshot(appleAppToolsAfter, label: "apple-app-tools after")
+    let appleBeforeBytes = try JSONSerialization.data(withJSONObject: appleAppToolsBefore, options: [.sortedKeys, .withoutEscapingSlashes])
+    let appleAfterBytes = try JSONSerialization.data(withJSONObject: appleAppToolsAfter, options: [.sortedKeys, .withoutEscapingSlashes])
+    guard appleBeforeBytes == appleAfterBytes else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "user-owned apple-app-tools provenance changed during sealed preflight"])
+    }
+    let signedTargetBaseline = try validateTargetObserver(observer, label: "sealed preflight target observer")
+    guard let inventory = try JSONSerialization.jsonObject(with: inventoryBytes) as? [String: Any],
+          (inventory["schema_version"] as? NSNumber)?.intValue == 1,
+          inventory["status"] as? String == "passed" else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "target process inventory artifact is malformed"])
+    }
+    let inventoryTargetBaseline = try validateTargetObserver(inventory, label: "sealed target process inventory")
+    // The standalone artifact adds only its envelope fields. Compare the exact
+    // observer payload on both sides, including both sampling-contract values;
+    // otherwise validation above can require max_sample_gap_seconds and this
+    // equality check can make every valid sealed bundle impossible to accept.
+    let inventoryComparable = inventory.filter { $0.key != "schema_version" && $0.key != "status" }
+    let inventoryObserverBytes = try JSONSerialization.data(withJSONObject: inventoryComparable, options: [.sortedKeys, .withoutEscapingSlashes])
+    let observerComparable = observer
+    let observerComparableBytes = try JSONSerialization.data(withJSONObject: observerComparable, options: [.sortedKeys, .withoutEscapingSlashes])
+    guard observerComparableBytes == inventoryObserverBytes,
+          signedTargetBaseline.count == inventoryTargetBaseline.count else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "standalone target process inventory differs from bundle observer evidence"])
+    }
+    guard let selftest = try JSONSerialization.jsonObject(with: selftestBytes) as? [String: Any],
+          (selftest["schema_version"] as? NSNumber)?.intValue == 1,
+          selftest["status"] as? String == "passed",
+          selftest["target_invocations_started"] as? Bool == false,
+          selftest["production_binary_sha256"] as? String == capsule.productionBinarySHA256,
+          let selftestBinaryHash = selftest["binary_sha256"] as? String,
+          selftestBinaryHash == (try sha256File(testBinaryPath)) else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed native selftest does not bind the sibling test-only binary and production binary"])
+    }
+    try requireEmptyFailures(selftest, label: "sealed native selftest")
+    guard let staticAudit = try JSONSerialization.jsonObject(with: staticAuditBytes) as? [String: Any],
+          (staticAudit["schema_version"] as? NSNumber)?.intValue == 1,
+          staticAudit["status"] as? String == "passed" else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "sealed static audit is not passed"])
+    }
+    try requireEmptyFailures(staticAudit, label: "sealed static audit")
+    try validatePreflightCommandEvidence(bundle, bundlePath: expectedBundlePath)
+    return [
+        "bundle_path": expectedBundlePath,
+        "seal_path": sealPath,
+        "seal_sha256": capsule.sealedPreflightSHA256,
+        "bundle_json_path": bundleJSONPath,
+        "bundle_json_sha256": capsule.sealedPreflightBundleManifestSHA256,
+        "process_inventory_path": processInventoryPath,
+        "process_inventory_sha256": capsule.sealedPreflightProcessInventorySHA256,
+        "launcher_copy_path": launcherCopyPath,
+        "launcher_copy_sha256": capsule.sealedPreflightLauncherBinarySHA256,
+        "selftest_path": selftestPath,
+        "selftest_sha256": capsule.sealedPreflightSelftestSHA256,
+        "static_audit_path": staticAuditCopyPath,
+        "static_audit_sha256": capsule.sealedPreflightStaticAuditSHA256,
+        "target_process_baseline": signedTargetBaseline,
+    ]
+}
+
+func validateReviewAuthorization(
+    plan: LaunchPlan,
+    authorizationPath: String,
+    signaturePath: String,
+    gitCommit: String,
+    gitTree: String,
+    upstreamCommit: String
+) throws -> [String: Any] {
+    let verified = try verifyReviewSignature(authorizationPath: authorizationPath, signaturePath: signaturePath)
+    let raw = verified.authorization
+    let capsule = try decodeCanonicalJSON(ReviewAuthorizationCapsule.self, from: raw, label: "review authorization capsule")
+    let now = Date()
+    let issued = try parseUTCDate(capsule.issuedAt, label: "issued_at")
+    let expires = try parseUTCDate(capsule.expiresAt, label: "expires_at")
+    guard capsule.schemaVersion == 1,
+          capsule.authorizationID == "cal02-stage0-review-authorization-v1",
+          capsule.attemptID == plan.attemptID,
+          capsule.gitCommit == gitCommit,
+          capsule.gitTree == gitTree,
+          capsule.upstreamCommit == upstreamCommit,
+          capsule.fixedPlanSHA256 == plan.fixedPlanHash,
+          capsule.fixedDAGSHA256 == plan.dagHash,
+          capsule.productionBinarySHA256 == (try sha256File(productionBinaryPath)),
+          capsule.sealedPreflightStatus == "PASS",
+          capsule.contractReviewStatus == "PASS",
+          capsule.nativeReviewStatus == "PASS",
+          capsule.contractReviewerIdentity == "cal02_contract_reaudit",
+          capsule.nativeReviewerIdentity == "cal02_native_reaudit",
+          Set(capsule.swiftSourceSHA256.keys) == Set(plan.swiftSources),
+          try plan.swiftSources.allSatisfy({ capsule.swiftSourceSHA256[$0] == (try sha256File("\(repoRoot)/\($0)")) }),
+          capsule.oneUseNonce.count >= 32,
+          capsule.oneUseNonce.utf8.allSatisfy({ byte in (48...57).contains(byte) || (97...122).contains(byte) || byte == 45 }),
+          issued <= now.addingTimeInterval(60),
+          expires > issued,
+          expires > now,
+          expires.timeIntervalSince(issued) <= 24 * 60 * 60 else {
+        throw NSError(domain: "cal02.review-authorization", code: 44, userInfo: [NSLocalizedDescriptionKey: "signed review authorization does not bind the exact runnable state or validity interval"])
+    }
+    _ = try strictSHA256(capsule.sealedPreflightSHA256, label: "sealed_preflight_sha256")
+    _ = try strictSHA256(capsule.sealedPreflightBundleManifestSHA256, label: "sealed_preflight_bundle_manifest_sha256")
+    _ = try strictSHA256(capsule.sealedPreflightProcessInventorySHA256, label: "sealed_preflight_process_inventory_sha256")
+    _ = try strictSHA256(capsule.sealedPreflightLauncherBinarySHA256, label: "sealed_preflight_launcher_binary_sha256")
+    _ = try strictSHA256(capsule.sealedPreflightSelftestSHA256, label: "sealed_preflight_selftest_sha256")
+    _ = try strictSHA256(capsule.sealedPreflightStaticAuditSHA256, label: "sealed_preflight_static_audit_sha256")
+    guard capsule.sealedPreflightLauncherBinarySHA256 == capsule.productionBinarySHA256 else {
+        throw NSError(domain: "cal02.review-authorization", code: 44, userInfo: [NSLocalizedDescriptionKey: "sealed preflight launcher hash does not match the authorized production binary"])
+    }
+    _ = try strictSHA256(capsule.contractReviewVerdictSHA256, label: "contract_review_verdict_sha256")
+    _ = try strictSHA256(capsule.nativeReviewVerdictSHA256, label: "native_review_verdict_sha256")
+    let sealedPreflight = try validateSealedPreflight(capsule: capsule, plan: plan)
+    guard let signedTargetBaseline = sealedPreflight["target_process_baseline"] as? [[String: Any]],
+          try targetProcessSnapshotMatches(signedTargetBaseline) else {
+        throw NSError(domain: "cal02.review-authorization", code: 47, userInfo: [NSLocalizedDescriptionKey: "current exact target-process snapshot differs from the signed sealed-preflight baseline before nonce consumption"])
+    }
+    let verdictRoot = "\(repoRoot)/.build/app-icon-calibration/02/review-verdicts"
+    let contractVerdict = try validateIndependentVerdict(
+        path: capsule.contractReviewVerdictPath,
+        expectedPath: "\(verdictRoot)/cal02_contract_reaudit-\(capsule.oneUseNonce).json",
+        expectedSHA256: capsule.contractReviewVerdictSHA256,
+        expectedVerdictID: "cal02-contract-reaudit-verdict-v1",
+        expectedReviewer: "cal02_contract_reaudit",
+        capsule: capsule
+    )
+    let nativeVerdict = try validateIndependentVerdict(
+        path: capsule.nativeReviewVerdictPath,
+        expectedPath: "\(verdictRoot)/cal02_native_reaudit-\(capsule.oneUseNonce).json",
+        expectedSHA256: capsule.nativeReviewVerdictSHA256,
+        expectedVerdictID: "cal02-native-reaudit-verdict-v1",
+        expectedReviewer: "cal02_native_reaudit",
+        capsule: capsule
+    )
+    let nonceLock = "\(roundLockRoot)/review-nonce-\(capsule.oneUseNonce).consumed.json"
+    try writeExclusiveJSON([
+        "schema_version": schemaVersion,
+        "authorization_sha256": sha256Data(raw),
+        "signature_sha256": sha256Data(verified.signature),
+        "one_use_nonce": capsule.oneUseNonce,
+        "attempt_id": plan.attemptID,
+        "git_commit": gitCommit,
+        "git_tree": gitTree,
+        "fixed_plan_sha256": plan.fixedPlanHash,
+        "fixed_dag_sha256": plan.dagHash,
+        "consumed_at": wallStamp(),
+    ], to: nonceLock)
+    return [
+        "authorization_path": authorizationPath,
+        "authorization_sha256": sha256Data(raw),
+        "signature_path": signaturePath,
+        "signature_sha256": sha256Data(verified.signature),
+        "allowed_signers_path": reviewAllowedSignersPath,
+        "allowed_signers_sha256": verified.allowedSignersSHA256,
+        "principal": reviewAuthorizationPrincipal,
+        "namespace": reviewAuthorizationNamespace,
+        "one_use_nonce_lock": nonceLock,
+        "sealed_preflight_sha256": capsule.sealedPreflightSHA256,
+        "sealed_preflight_status": capsule.sealedPreflightStatus,
+        "sealed_preflight_bundle_manifest_sha256": capsule.sealedPreflightBundleManifestSHA256,
+        "sealed_preflight_process_inventory_sha256": capsule.sealedPreflightProcessInventorySHA256,
+        "sealed_preflight_launcher_binary_sha256": capsule.sealedPreflightLauncherBinarySHA256,
+        "sealed_preflight_selftest_sha256": capsule.sealedPreflightSelftestSHA256,
+        "sealed_preflight_static_audit_sha256": capsule.sealedPreflightStaticAuditSHA256,
+        "sealed_preflight": sealedPreflight,
+        "contract_review_verdict_path": capsule.contractReviewVerdictPath,
+        "contract_review_verdict_sha256": capsule.contractReviewVerdictSHA256,
+        "contract_review_status": contractVerdict.status,
+        "contract_reviewer_identity": contractVerdict.reviewerIdentity,
+        "native_review_verdict_path": capsule.nativeReviewVerdictPath,
+        "native_review_verdict_sha256": capsule.nativeReviewVerdictSHA256,
+        "native_review_status": nativeVerdict.status,
+        "native_reviewer_identity": nativeVerdict.reviewerIdentity,
+        "issued_at": capsule.issuedAt,
+        "expires_at": capsule.expiresAt,
+    ]
 }
 
 func frozenProofInventory() throws -> [String: Any] {
@@ -656,12 +1637,13 @@ func validateFrozenProofBeforeIctool() throws -> [String: Any] {
     ]
 }
 
-func commandRowsForManifest(_ reports: [[String: Any]]) -> [[String: Any]] {
-    reports.map { row in
+func commandRowsForManifest(_ reports: [[String: Any]]) throws -> [[String: Any]] {
+    try reports.map { row in
         var out = row
-        if let reportPath = row["report_path"] as? String, FileManager.default.fileExists(atPath: reportPath) {
-            out["report_sha256"] = (try? sha256File(reportPath)) ?? ""
+        guard let reportPath = row["report_path"] as? String, !reportPath.isEmpty else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "command report row lacks a report_path"])
         }
+        out["report_sha256"] = try sha256File(reportPath)
         return out
     }
 }
@@ -682,7 +1664,9 @@ func writeTargetResultsInput(plan: LaunchPlan, reports: [[String: Any]]) throws 
         "attempt_id": plan.attemptID,
         "attempt_dir": plan.attemptDir,
         "dag_hash": plan.dagHash,
-        "reports": commandRowsForManifest(targetRows),
+        "fixed_plan_sha256": plan.fixedPlanHash,
+        "native_log_evidence": try validateExactJSONLLog(plan: plan, reports: reports),
+        "reports": try commandRowsForManifest(targetRows),
     ], to: "\(plan.attemptDir)/validation/native-target-results.json")
 }
 
@@ -701,11 +1685,13 @@ func writeAcceptanceInput(plan: LaunchPlan, reports: [[String: Any]]) throws {
         "attempt_dir": plan.attemptDir,
         "status": "pending_full_acceptance",
         "dag_hash": plan.dagHash,
-        "reports": commandRowsForManifest(reports),
+        "fixed_plan_sha256": plan.fixedPlanHash,
+        "native_log_evidence": try validateExactJSONLLog(plan: plan, reports: reports),
+        "reports": try commandRowsForManifest(reports),
     ], to: "\(plan.attemptDir)/validation/native-stage0-acceptance-input.json")
 }
 
-func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throws {
+func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throws -> [String: Any] {
     func intValue(_ value: Any?) -> Int? {
         if let int = value as? Int { return int }
         if let int32 = value as? Int32 { return Int(int32) }
@@ -725,15 +1711,86 @@ func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throw
     }
     for (index, row) in reports.enumerated() {
         let command = plan.commands[index]
+        let expectedStdout = command.reportPath + ".stdout"
+        let expectedStderr = command.reportPath + ".stderr"
+        let actualReportHash = try sha256File(command.reportPath)
+        let actualStdoutHash = try sha256File(expectedStdout)
+        let actualStderrHash = try sha256File(expectedStderr)
+        let expectedArtifacts = try commandOutputArtifactHashes(command)
+        let actualArtifacts = row["output_artifact_hashes"] as? [[String: String]] ?? []
+        let descendantDeath = row["descendant_pid_death"] as? [[String: Any]] ?? []
+        let watchdog = row["watchdog"] as? [String: Any]
         guard row["command_id"] as? String == command.id,
               row["command_index"] as? Int == command.index,
               row["target"] as? String == command.target,
               row["dag_hash"] as? String == plan.dagHash,
+              row["fixed_plan_sha256"] as? String == plan.fixedPlanHash,
+              row["attempt_id"] as? String == plan.attemptID,
+              row["attempt_dir"] as? String == plan.attemptDir,
+              row["argv"] as? [String] == command.argv,
+              row["argv_sha256"] as? String == sha256Data(try canonicalJSONData(command.argv)),
               row["report_path"] as? String == command.reportPath,
-              row["report_sha256"] == nil || row["report_sha256"] as? String == (try? sha256File(command.reportPath)) else {
+              row["report_path_under_attempt_dir"] as? Bool == true,
+              row["report_sha256"] as? String == actualReportHash,
+              row["stdout_path"] as? String == expectedStdout,
+              row["stdout_sha256"] as? String == actualStdoutHash,
+              row["stderr_path"] as? String == expectedStderr,
+              row["stderr_sha256"] as? String == actualStderrHash,
+              row["outcome"] as? String == "passed",
+              intValue(row["child_exit_code"]) == 0,
+              row["direct_child_pid_dead"] as? Bool == true,
+              row["final_group_absent"] as? Bool == true,
+              (row["violations"] as? [String] ?? []).isEmpty,
+              (row["cleanup_identity_failures"] as? [String] ?? []).isEmpty,
+              watchdog?["fired"] as? Bool == false,
+              descendantDeath.allSatisfy({ $0["dead"] as? Bool == true && $0["identity_changed"] as? Bool == false }),
+              actualArtifacts == expectedArtifacts,
+              actualArtifacts.allSatisfy({ !($0["sha256"] ?? "").isEmpty }) else {
             throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "final manifest row binding mismatch for \(command.id)"])
         }
+        let rawReport = try jsonObject(command.reportPath)
+        var expectedRaw = row
+        expectedRaw.removeValue(forKey: "report_sha256")
+        let rawData = try JSONSerialization.data(withJSONObject: rawReport, options: [.sortedKeys])
+        let expectedRawData = try JSONSerialization.data(withJSONObject: expectedRaw, options: [.sortedKeys])
+        guard rawData == expectedRawData else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "in-memory/report-file mismatch for \(command.id)"])
+        }
     }
+    return try validateExactJSONLLog(plan: plan, reports: reports)
+}
+
+func validateExactJSONLLog(plan: LaunchPlan, reports: [[String: Any]]) throws -> [String: Any] {
+    let data = try secureEvidenceRoot().readExistingFile(absolutePath: plan.logPath)
+    guard let text = String(data: data, encoding: .utf8), text.hasSuffix("\n") else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "native JSONL log is not newline-terminated UTF-8"])
+    }
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
+    guard !reports.isEmpty,
+          reports.count <= plan.commands.count,
+          lines.count == reports.count,
+          reports.compactMap({ $0["command_id"] as? String }) == Array(finalManifestValidationIDs.prefix(reports.count)) else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "native JSONL log row count mismatch"])
+    }
+    for (index, line) in lines.enumerated() {
+        guard let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "native JSONL row \(index) is not an object"])
+        }
+        var expected = reports[index]
+        expected.removeValue(forKey: "report_sha256")
+        let objectData = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        let expectedData = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
+        guard objectData == expectedData else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "native JSONL row \(index) does not exactly match its command report"])
+        }
+    }
+    return [
+        "path": plan.logPath,
+        "sha256": sha256Data(data),
+        "byte_count": data.count,
+        "row_count": lines.count,
+        "command_ids": reports.compactMap { $0["command_id"] as? String },
+    ]
 }
 
 func acquireRoundConsumptionLock(plan: LaunchPlan) throws -> String {
@@ -773,44 +1830,108 @@ func pidPath(_ pid: pid_t) -> String? {
     return String(cString: buffer)
 }
 
-func identityIsTarget(_ identity: [String: Any]?) -> Bool {
-    guard let identity else { return false }
-    let bundle = identity["bundle_id"] as? String ?? ""
-    let path = identity["path"] as? String ?? ""
-    if targetBundleIDs.contains(bundle) { return true }
-    if targetExecutableFragments.contains(where: { path.hasPrefix($0) }) { return true }
-    if path.isEmpty, let pid = identity["pid"] as? Int, let resolved = pidPath(pid_t(pid)) {
-        return targetExecutableFragments.contains(where: { resolved.hasPrefix($0) })
+func executableBundleID(_ path: String) throws -> String? {
+    let parts = URL(fileURLWithPath: path).pathComponents
+    guard let appIndex = parts.lastIndex(where: { $0.hasSuffix(".app") }) else { return nil }
+    let appPath = NSString.path(withComponents: Array(parts.prefix(appIndex + 1)))
+    let infoPath = "\(appPath)/Contents/Info.plist"
+    let bytes = try Data(contentsOf: URL(fileURLWithPath: infoPath), options: [.mappedIfSafe])
+    guard let plist = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else {
+        throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "target bundle Info.plist is malformed for \(path)"])
     }
-    return false
+    guard let value = plist["CFBundleIdentifier"] as? String, !value.isEmpty else {
+        throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "target bundle identifier is missing for \(path)"])
+    }
+    return value
+}
+
+func currentExactTargetProcessSnapshot() throws -> [[String: Any]] {
+    var rows: [[String: Any]] = []
+    for pid in try allPIDsChecked() {
+        let identity: StableProcessIdentity
+        do { identity = try stableProcessIdentityChecked(pid) }
+        catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ESRCH) { continue }
+        let name = URL(fileURLWithPath: identity.executablePath).lastPathComponent
+        let pathCandidate = exactTargetExecutables.contains(identity.executablePath)
+            || targetExecutableFragments.contains(where: { identity.executablePath.hasPrefix($0) })
+        let nameCandidate = targetProcessNames.contains(name)
+        guard pathCandidate || nameCandidate else { continue }
+        let bundleID = try executableBundleID(identity.executablePath)
+        guard pathCandidate || (bundleID.map(targetBundleIDs.contains) ?? false) else { continue }
+        var bsd = proc_bsdinfo()
+        let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size))
+        guard observed == Int32(MemoryLayout<proc_bsdinfo>.size) else {
+            throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo parent/group resolution failed for target pid \(pid)"])
+        }
+        let pgid = getpgid(pid)
+        guard pgid >= 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getpgid failed for target pid \(pid)"])
+        }
+        rows.append([
+            "pid": Int(pid),
+            "ppid": Int(bsd.pbi_ppid),
+            "pgid": Int(pgid),
+            "start_seconds": identity.startSeconds,
+            "start_microseconds": identity.startMicroseconds,
+            "executable": identity.executablePath,
+            "bundle_id": bundleID ?? NSNull(),
+            "process_name": name,
+        ])
+    }
+    return rows.sorted { left, right in
+        let lp = left["pid"] as? Int ?? -1
+        let rp = right["pid"] as? Int ?? -1
+        if lp != rp { return lp < rp }
+        let ls = (left["start_seconds"] as? NSNumber)?.uint64Value ?? 0
+        let rs = (right["start_seconds"] as? NSNumber)?.uint64Value ?? 0
+        if ls != rs { return ls < rs }
+        return ((left["start_microseconds"] as? NSNumber)?.uint64Value ?? 0) < ((right["start_microseconds"] as? NSNumber)?.uint64Value ?? 0)
+    }
+}
+
+func targetProcessSnapshotMatches(_ expected: [[String: Any]]) throws -> Bool {
+    let current = try currentExactTargetProcessSnapshot()
+    let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys, .withoutEscapingSlashes])
+    let currentBytes = try JSONSerialization.data(withJSONObject: current, options: [.sortedKeys, .withoutEscapingSlashes])
+    return expectedBytes == currentBytes
+}
+
+func validatedIdentityIsTarget(_ identity: [String: Any]?, label: String) throws -> Bool {
+    guard let identity,
+          let pidValue = identity["pid"] as? Int, pidValue > 0,
+          let bundle = identity["bundle_id"] as? String, !bundle.isEmpty,
+          let path = identity["path"] as? String, !path.isEmpty else {
+        throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "\(label) identity is nil, incomplete, or malformed"])
+    }
+    let processIdentity = try stableProcessIdentityChecked(pid_t(pidValue))
+    guard processIdentity.executablePath == path else {
+        throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "\(label) executable path differs from proc identity for pid \(pidValue)"])
+    }
+    guard let observedBundle = try executableBundleID(path), observedBundle == bundle else {
+        throw NSError(domain: "cal02", code: 19, userInfo: [NSLocalizedDescriptionKey: "\(label) bundle identity differs from the executable for pid \(pidValue)"])
+    }
+    return targetBundleIDs.contains(bundle)
+        || exactTargetExecutables.contains(path)
+        || targetExecutableFragments.contains(where: { path.hasPrefix($0) })
 }
 
 func processGroupHasMembers(_ pgid: pid_t) -> Bool {
-    let (code, stdout, _) = (try? runOutput(["/bin/ps", "-axo", "pid=,pgid="], timeout: 10)) ?? (1, "", "")
-    if code != 0 { return true }
-    for line in stdout.split(separator: "\n") {
-        let parts = line.split(separator: " ")
-        if parts.count >= 2, Int32(parts[1]) == pgid { return true }
-    }
-    return false
+    if pgid <= 0 { return true }
+    if kill(-pgid, 0) == 0 { return true }
+    if errno == ESRCH { return false }
+    // EPERM or an unexpected probe error must never be interpreted as group
+    // absence by a cleanup path.
+    return true
 }
 
 func processGroupHasMembersChecked(_ pgid: pid_t) throws -> Bool {
-    let (code, stdout, stderr) = try runOutput(["/bin/ps", "-axo", "pid=,pgid="], timeout: 10)
-    if code != 0 {
-        throw NSError(domain: "cal02", code: 20, userInfo: [NSLocalizedDescriptionKey: "proc_listpids/process group scan failed: \(stderr)"])
-    }
-    for line in stdout.split(separator: "\n") {
-        let parts = line.split(separator: " ")
-        if parts.count >= 2, Int32(parts[1]) == pgid { return true }
-    }
-    return false
+    !(try processGroupIdentitiesChecked(pgid)).isEmpty
 }
 
 func descendantPIDsChecked(root pid: pid_t) throws -> [pid_t] {
     let (code, stdout, stderr) = try runOutput(["/bin/ps", "-axo", "pid=,ppid="], timeout: 10)
     if code != 0 {
-        throw NSError(domain: "cal02", code: 21, userInfo: [NSLocalizedDescriptionKey: "proc_listpids/process ancestry scan failed: \(stderr)"])
+        throw NSError(domain: "cal02", code: 21, userInfo: [NSLocalizedDescriptionKey: "bounded process ancestry scan failed: \(stderr)"])
     }
     var parentByPID: [pid_t: pid_t] = [:]
     for line in stdout.split(separator: "\n") {
@@ -836,18 +1957,23 @@ func descendantPIDsChecked(root pid: pid_t) throws -> [pid_t] {
 }
 
 func discoverChildProcess(_ pid: pid_t) throws -> ProcessDiscovery {
-    guard let childPath = pidPath(pid) else {
-        throw NSError(domain: "cal02", code: 22, userInfo: [NSLocalizedDescriptionKey: "proc_pidpath failed for child pid \(pid)"])
-    }
+    let childIdentity = try stableProcessIdentityChecked(pid)
+    let childPath = childIdentity.executablePath
     let descendants = try descendantPIDsChecked(root: pid)
     var descendantPaths: [String: String] = [:]
+    var descendantIdentities: [StableProcessIdentity] = []
     for descendant in descendants {
-        guard let path = pidPath(descendant) else {
-            throw NSError(domain: "cal02", code: 22, userInfo: [NSLocalizedDescriptionKey: "proc_pidpath failed for descendant pid \(descendant)"])
-        }
-        descendantPaths[String(descendant)] = path
+        let identity = try stableProcessIdentityChecked(descendant)
+        descendantIdentities.append(identity)
+        descendantPaths[String(descendant)] = identity.executablePath
     }
-    return ProcessDiscovery(descendants: descendants, childPath: childPath, descendantPaths: descendantPaths)
+    return ProcessDiscovery(
+        descendants: descendants,
+        childPath: childPath,
+        descendantPaths: descendantPaths,
+        childIdentity: childIdentity,
+        descendantIdentities: descendantIdentities
+    )
 }
 
 func terminateGroup(pgid: pid_t) -> [[String: Any]] {
@@ -880,7 +2006,20 @@ func spawnCommand(_ argv: [String], stdoutPath: String, stderrPath: String) thro
     guard !argv.isEmpty else {
         throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "empty argv"])
     }
-    try FileManager.default.createDirectory(at: URL(fileURLWithPath: stdoutPath).deletingLastPathComponent(), withIntermediateDirectories: true)
+    let evidence = try secureEvidenceRoot()
+    try evidence.ensureDirectory(absolutePath: URL(fileURLWithPath: stdoutPath).deletingLastPathComponent().path)
+    let stdoutFD = try evidence.createExclusiveWritableDescriptor(absolutePath: stdoutPath)
+    let stderrFD: Int32
+    do {
+        stderrFD = try evidence.createExclusiveWritableDescriptor(absolutePath: stderrPath)
+    } catch {
+        close(stdoutFD)
+        throw error
+    }
+    defer {
+        close(stdoutFD)
+        close(stderrFD)
+    }
     var actions: posix_spawn_file_actions_t?
     var attr: posix_spawnattr_t?
     if posix_spawn_file_actions_init(&actions) != 0 || posix_spawnattr_init(&attr) != 0 {
@@ -890,15 +2029,13 @@ func spawnCommand(_ argv: [String], stdoutPath: String, stderrPath: String) thro
         posix_spawn_file_actions_destroy(&actions)
         posix_spawnattr_destroy(&attr)
     }
-    var flags = Int16(POSIX_SPAWN_SETPGROUP)
+    let flags = Int16(POSIX_SPAWN_SETPGROUP)
     if posix_spawnattr_setflags(&attr, flags) != 0 || posix_spawnattr_setpgroup(&attr, 0) != 0 {
         throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "posix_spawn setpgroup failed"])
     }
-    let outFlags = O_WRONLY | O_CREAT | O_EXCL
-    let errFlags = O_WRONLY | O_CREAT | O_EXCL
-    if posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, stdoutPath, outFlags, S_IRUSR | S_IWUSR) != 0 ||
-        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, stderrPath, errFlags, S_IRUSR | S_IWUSR) != 0 {
-        throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "posix_spawn exclusive stdout/stderr setup failed"])
+    if posix_spawn_file_actions_adddup2(&actions, stdoutFD, STDOUT_FILENO) != 0 ||
+        posix_spawn_file_actions_adddup2(&actions, stderrFD, STDERR_FILENO) != 0 {
+        throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "posix_spawn descriptor-rooted stdout/stderr setup failed"])
     }
     let env = [
         "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
@@ -919,7 +2056,9 @@ func spawnCommand(_ argv: [String], stdoutPath: String, stderrPath: String) thro
     }
     let observedPGID = getpgid(pid)
     if observedPGID != pid {
-        kill(pid, SIGKILL)
+        _ = kill(-pid, SIGKILL)
+        _ = kill(pid, SIGKILL)
+        _ = waitChildBlocking(pid, timeout: 1.0)
         throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "child process group was not atomically established: pid \(pid) pgid \(observedPGID)"])
     }
     return SpawnedChild(pid: pid, pgid: observedPGID, stdoutPath: stdoutPath, stderrPath: stderrPath)
@@ -954,11 +2093,23 @@ func exitCode(_ waitStatus: Int32?) -> Int32 {
     return -998
 }
 
-func sampleWindowViolation(childPID: pid_t, descendants: [pid_t], target: TargetSpec) -> ([String], [[String: Any]]) {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
-        return (["CGWindowListCopyWindowInfo returned nil or malformed"], [])
+func sampleWindowViolation(
+    childPID: pid_t,
+    descendants: [pid_t],
+    target: TargetSpec,
+    allowedKnownTargetWindowOwnerPIDs: Set<pid_t> = [],
+    suppliedWindowRows: [[String: Any]]? = nil
+) -> (failures: [String], rows: [[String: Any]]) {
+    let list: [[String: Any]]
+    if let suppliedWindowRows {
+        list = suppliedWindowRows
+    } else {
+        guard let liveRows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return (["CGWindowListCopyWindowInfo returned nil or malformed"], [])
+        }
+        list = liveRows
     }
-    let relevant = Set([childPID] + descendants)
+    let relevant = Set(([childPID] + descendants).filter { $0 > 0 })
     var failures: [String] = []
     var rows: [[String: Any]] = []
     for row in list {
@@ -969,21 +2120,30 @@ func sampleWindowViolation(childPID: pid_t, descendants: [pid_t], target: Target
         let ownerPID = pid_t(owner)
         let ownerPath = pidPath(ownerPID)
         let relevantOwner = relevant.contains(ownerPID)
-        let targetOwner = ownerPath?.hasPrefix(target.executableRoot) == true
-        if relevantOwner || targetOwner {
-            if ownerPath == nil {
-                failures.append("proc_pidpath failed for relevant target/window owner pid \(owner)")
-            }
+        if ownerPath == nil {
+            failures.append("proc_pidpath failed for on-screen window owner pid \(owner); target identity is uncertain")
+            continue
+        }
+        let ownerName = URL(fileURLWithPath: ownerPath!).lastPathComponent
+        let bundleID: String?
+        do {
+            bundleID = try executableBundleID(ownerPath!)
+        } catch {
+            failures.append("bundle identity resolution failed for on-screen window owner pid \(owner): \(error.localizedDescription)")
+            continue
+        }
+        let knownTargetOwner = exactTargetExecutables.contains(ownerPath!)
+            || targetExecutableFragments.contains(where: { ownerPath!.hasPrefix($0) })
+            || targetProcessNames.contains(ownerName)
+            || (bundleID.map(targetBundleIDs.contains) ?? false)
+        let allowedUnchangedBaselineTarget = knownTargetOwner && allowedKnownTargetWindowOwnerPIDs.contains(ownerPID)
+        if relevantOwner || (knownTargetOwner && !allowedUnchangedBaselineTarget) {
             guard let alpha = row[kCGWindowAlpha as String] as? Double,
                   let bounds = row[kCGWindowBounds as String] as? [String: Any],
                   let width = bounds["Width"] as? Double,
                   let height = bounds["Height"] as? Double else {
                 failures.append("malformed required CoreGraphics target-descendant window fields")
                 continue
-            }
-            let path = pidPath(pid_t(owner))
-            if path == nil {
-                failures.append("proc_pidpath failed for target descendant/window owner pid \(owner)")
             }
             let visible = alpha > 0 && width > 0 && height > 0 && width.isFinite && height.isFinite
             let out: [String: Any] = [
@@ -992,7 +2152,10 @@ func sampleWindowViolation(childPID: pid_t, descendants: [pid_t], target: Target
                 "bounds": bounds,
                 "alpha": alpha,
                 "owner_pid": owner,
-                "owner_path": ownerPath ?? "",
+                "owner_path": ownerPath!,
+                "owner_bundle_id": bundleID ?? NSNull(),
+                "owner_is_known_target": knownTargetOwner,
+                "supervised_target": target.name,
                 "visible_positive_area": visible,
             ]
             rows.append(out)
@@ -1004,46 +2167,32 @@ func sampleWindowViolation(childPID: pid_t, descendants: [pid_t], target: Target
     return (failures, rows)
 }
 
-func commandOutputArtifactHashes(_ command: CommandSpec) -> [[String: String]] {
-    var roots: [String] = []
-    var index = 0
-    while index < command.argv.count {
-        let arg = command.argv[index]
-        if ["--output", "--output-dir", "--export-filename", "--output-file"].contains(arg), index + 1 < command.argv.count {
-            roots.append(command.argv[index + 1])
-            index += 2
-            continue
+func commandOutputArtifactHashes(_ command: CommandSpec) throws -> [[String: String]] {
+    try command.expectedOutputs.map { path in
+        var statBuffer = stat()
+        guard lstat(path, &statBuffer) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "declared output is missing: \(path)"])
         }
-        for prefix in ["--export-filename="] {
-            if arg.hasPrefix(prefix) {
-                roots.append(String(arg.dropFirst(prefix.count)))
-            }
+        guard (statBuffer.st_mode & S_IFMT) == S_IFREG else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "declared output is not a regular no-follow file: \(path)"])
         }
-        index += 1
-    }
-    var paths: [String] = []
-    for root in roots {
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: root, isDirectory: &isDir), isDir.boolValue {
-            if let enumerator = FileManager.default.enumerator(atPath: root) {
-                while let item = enumerator.nextObject() as? String {
-                    let path = "\(root)/\(item)"
-                    var childIsDir: ObjCBool = false
-                    if FileManager.default.fileExists(atPath: path, isDirectory: &childIsDir), !childIsDir.boolValue {
-                        paths.append(path)
-                    }
-                }
-            }
-        } else if FileManager.default.fileExists(atPath: root) {
-            paths.append(root)
+        let hash = try sha256File(path)
+        guard !hash.isEmpty else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "declared output hash is empty: \(path)"])
         }
-    }
-    return paths.sorted().map { path in
-        ["path": path, "sha256": (try? sha256File(path)) ?? ""]
+        return ["path": path, "sha256": hash]
     }
 }
 
-func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, attemptDir: String) throws -> [String: Any] {
+func runSupervised(
+    _ command: CommandSpec,
+    logPath: String,
+    dagHash: String,
+    fixedPlanHash: String,
+    attemptID: String,
+    attemptDir: String,
+    probeController: SupervisionProbeController = SupervisionProbeController()
+) throws -> [String: Any] {
     guard let target = targets[command.target] else {
         throw NSError(domain: "cal02", code: 6, userInfo: [NSLocalizedDescriptionKey: "unknown target \(command.target)"])
     }
@@ -1063,11 +2212,41 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
         nc.removeObserver(sleepObserver)
         nc.removeObserver(resignObserver)
     }
-    guard let baseline = frontmostIdentity() else {
+    guard let baselineFirst = frontmostIdentity() else {
         throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "NSWorkspace frontmost identity is nil before child spawn"])
     }
-    if identityIsTarget(baseline) {
+    if try validatedIdentityIsTarget(baselineFirst, label: "first baseline frontmost") {
         throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "target application frontmost before child spawn"])
+    }
+    RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1))
+    guard let baseline = frontmostIdentity() else {
+        throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "NSWorkspace frontmost identity is nil during stable pre-spawn baseline"])
+    }
+    if try validatedIdentityIsTarget(baseline, label: "second baseline frontmost") {
+        throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "target application frontmost during stable pre-spawn baseline"])
+    }
+    let firstBaselineBytes = try JSONSerialization.data(withJSONObject: baselineFirst, options: [.sortedKeys, .withoutEscapingSlashes])
+    let secondBaselineBytes = try JSONSerialization.data(withJSONObject: baseline, options: [.sortedKeys, .withoutEscapingSlashes])
+    let baselineTransitionEvidence: Any = firstBaselineBytes == secondBaselineBytes
+        ? NSNull()
+        : "frontmost identity did not remain stable across the two pre-spawn reads; both identities were independently verified non-target, so the transition was allowed"
+    let preSpawnEvents = recorder.snapshot()
+    for event in preSpawnEvents.activations {
+        if try validatedIdentityIsTarget(event, label: "pre-spawn activation") {
+            throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "target application activation observed before child spawn"])
+        }
+    }
+    guard preSpawnEvents.sessions.isEmpty else {
+        throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "session/sleep event observed before child spawn"])
+    }
+    let (preSpawnWindowFailures, preSpawnTargetWindows) = sampleWindowViolation(
+        childPID: 0,
+        descendants: [],
+        target: target,
+        allowedKnownTargetWindowOwnerPIDs: probeController.allowedKnownTargetWindowOwnerPIDs
+    )
+    guard preSpawnWindowFailures.isEmpty, preSpawnTargetWindows.isEmpty else {
+        throw NSError(domain: "cal02", code: 23, userInfo: [NSLocalizedDescriptionKey: "target window or target-window identity uncertainty exists before child spawn: \(preSpawnWindowFailures)"])
     }
     let started = wallStamp()
     let stdoutPath = command.reportPath + ".stdout"
@@ -1075,33 +2254,65 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     let child = try spawnCommand(command.argv, stdoutPath: stdoutPath, stderrPath: stderrPath)
     let childPID = child.pid
     let pgid = child.pgid
-    var cleanupInstalled = true
-    var discovery: ProcessDiscovery
+    let cleanupLease: ProcessGroupCleanupLease
     do {
-        discovery = try discoverChildProcess(childPID)
+        cleanupLease = try ProcessGroupCleanupLease(childPID: childPID, pgid: pgid)
     } catch {
         let chronology = terminateGroup(pgid: pgid)
         _ = waitChildBlocking(childPID, timeout: 1.0)
-        let groupAbsent = !((try? processGroupHasMembersChecked(pgid)) ?? true)
+        throw NSError(domain: "cal02", code: 25, userInfo: [NSLocalizedDescriptionKey: "cleanup ownership could not be installed after spawn: \(error.localizedDescription); chronology=\(chronology)"])
+    }
+    let cleanupInstalled = true
+    let watchdog = IndependentProcessWatchdog(
+        pgid: pgid,
+        heartbeatLimit: heartbeatLimitSeconds,
+        refreshOwnership: { [weak cleanupLease] in
+            guard let cleanupLease else { return "cleanup lease disappeared while target was live" }
+            do {
+                try cleanupLease.record(processGroupIdentitiesChecked(pgid))
+                return nil
+            } catch {
+                return "independent process-group identity refresh failed: \(error.localizedDescription)"
+            }
+        },
+        emergencyCleanup: { [weak cleanupLease] in cleanupLease?.emergencyTerminateTrackedIdentities() }
+    )
+    watchdog.start()
+    defer { watchdog.stop() }
+    var discovery: ProcessDiscovery
+    do {
+        try cleanupLease.record(processGroupIdentitiesChecked(pgid))
+        discovery = try discoverChildProcess(childPID)
+        try cleanupLease.record(discovery.descendantIdentities)
+    } catch {
+        watchdog.stop()
+        let cleanup = cleanupLease.finish()
+        _ = waitChildBlocking(childPID, timeout: 1.0)
+        let streamSyncFailures = [stdoutPath, stderrPath].compactMap { path -> String? in
+            do { try secureEvidenceRoot().synchronizeExistingFile(absolutePath: path); return nil }
+            catch { return error.localizedDescription }
+        }
+        let groupAbsent = try !processGroupHasMembersChecked(pgid)
         let report: [String: Any] = [
             "schema_version": schemaVersion,
             "launcher": launcherName,
-            "attempt_id": "CAL02-A1",
+            "attempt_id": attemptID,
             "attempt_dir": attemptDir,
             "dag_hash": dagHash,
-            "production_launcher_source_sha256": (try? sha256File(productionSourcePath)) ?? "",
-            "production_launcher_binary_sha256": (try? sha256File(productionBinaryPath)) ?? "",
-            "static_audit_sha256": (try? sha256File(staticAuditPath)) ?? "",
-            "frozen_proof_manifest_sha256": (try? sha256File(frozenProofManifestPath)) ?? "",
+            "fixed_plan_sha256": fixedPlanHash,
+            "production_launcher_source_sha256": try sha256File(productionSourcePath),
+            "production_launcher_binary_sha256": try sha256File(productionBinaryPath),
+            "static_audit_sha256": try sha256File(staticAuditPath),
+            "frozen_proof_manifest_sha256": try sha256File(frozenProofManifestPath),
             "command_id": command.id,
             "command_index": command.index,
             "target": command.target,
             "argv": command.argv,
             "argv_sha256": sha256Data(try canonicalJSONData(command.argv)),
             "stdout_path": stdoutPath,
-            "stdout_sha256": (try? sha256File(stdoutPath)) ?? "",
+            "stdout_sha256": try sha256File(stdoutPath),
             "stderr_path": stderrPath,
-            "stderr_sha256": (try? sha256File(stderrPath)) ?? "",
+            "stderr_sha256": try sha256File(stderrPath),
             "report_path": command.reportPath,
             "report_path_under_attempt_dir": command.reportPath.hasPrefix(attemptDir + "/"),
             "started_at": started,
@@ -1114,12 +2325,14 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
             "ever_seen_descendant_paths": [:],
             "descendant_pids_checked": [],
             "descendant_pid_death": [],
-            "violations": [error.localizedDescription],
+            "violations": [error.localizedDescription] + streamSyncFailures,
             "samples": [],
             "sample_count": 0,
             "target_windows": [],
-            "termination_chronology": chronology,
-            "final_group_absent": groupAbsent,
+            "termination_chronology": cleanup.chronology,
+            "cleanup_identity_failures": cleanup.identityFailures,
+            "watchdog": watchdog.snapshot(),
+            "final_group_absent": groupAbsent && cleanup.allTrackedProcessesAbsent,
             "max_termination_latency_seconds": 0,
             "post_exit_grace_seconds_measured": 0,
             "outcome": "failed",
@@ -1144,47 +2357,80 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     var apiLatencies: [Double] = []
     var focusTimeline: [[String: Any]] = [["event": "baseline", "identity": baseline, "at": wallStamp()]]
     var lastSample = monotonicSeconds()
+    let supervisionStarted = lastSample
     let deadline = lastSample + Double(command.timeoutSeconds)
     var firstViolationTime: Double?
     var waitStatus: Int32?
+    var performedInitialSample = false
     func noteViolation(_ message: String) {
         violations.append(message)
         firstViolationTime = firstViolationTime ?? monotonicSeconds()
     }
     while true {
-        if let status = waitChildNonblocking(childPID) {
-            waitStatus = status
+        let now = monotonicSeconds()
+        if performedInitialSample && now - lastSample > maxSampleGapSeconds {
+            noteViolation("max sample gap exceeded 250 ms")
             break
         }
-        let now = monotonicSeconds()
-        if now - lastSample > maxSampleGapSeconds {
-            noteViolation("max sample gap exceeded 250 ms")
+        watchdog.heartbeat(now)
+        if performedInitialSample, let status = waitChildNonblocking(childPID) {
+            waitStatus = status
             break
         }
         lastSample = now
         let apiStart = monotonicSeconds()
-        guard let frontmost = frontmostIdentity() else {
-            noteViolation("NSWorkspace frontmost identity is nil")
+        let probe: SupervisionProbeSample
+        do {
+            probe = try collectSupervisionProbeSample(
+                recorder: recorder,
+                childPID: childPID,
+                descendants: discovery.descendants,
+                target: target,
+                sampleIndex: samples.count,
+                elapsedSeconds: now - supervisionStarted,
+                probeController: probeController
+            )
+        } catch {
+            noteViolation(error.localizedDescription)
             break
         }
-        if identityIsTarget(frontmost) {
-            noteViolation("target application became frontmost")
+        let directProbeLatency = monotonicSeconds() - apiStart
+        if directProbeLatency > maxSampleGapSeconds {
+            apiLatencies.append(directProbeLatency)
+            targetWindows.append(contentsOf: probe.windowRows)
+            noteViolation("sentinel API sampling latency exceeded 250 ms")
             break
         }
-        let events = recorder.snapshot()
-        for event in events.activations {
-            if identityIsTarget(event) {
-                noteViolation("target application activation notification observed")
+        let frontmost = probe.frontmost
+        do {
+            if try validatedIdentityIsTarget(frontmost, label: "sampled frontmost") {
+                noteViolation("target application became frontmost")
+                break
+            }
+        } catch {
+            noteViolation(error.localizedDescription)
+            break
+        }
+        for event in probe.activations {
+            do {
+                if try validatedIdentityIsTarget(event, label: "activation notification") {
+                    noteViolation("target application activation notification observed")
+                    break
+                }
+            } catch {
+                noteViolation(error.localizedDescription)
                 break
             }
         }
         if !violations.isEmpty { break }
-        if !events.sessions.isEmpty {
+        if !probe.sessions.isEmpty {
             noteViolation("session/sleep event observed during supervised target")
             break
         }
         do {
+            try cleanupLease.record(processGroupIdentitiesChecked(pgid))
             discovery = try discoverChildProcess(childPID)
+            try cleanupLease.record(discovery.descendantIdentities)
             for (pid, path) in discovery.descendantPaths {
                 everSeenDescendantPaths[pid] = path
             }
@@ -1192,11 +2438,15 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
             noteViolation(error.localizedDescription)
             break
         }
-        let (windowFailures, rows) = sampleWindowViolation(childPID: childPID, descendants: discovery.descendants, target: target)
-        apiLatencies.append(monotonicSeconds() - apiStart)
-        targetWindows.append(contentsOf: rows)
-        if !windowFailures.isEmpty {
-            for failure in windowFailures { noteViolation(failure) }
+        let apiLatency = monotonicSeconds() - apiStart
+        apiLatencies.append(apiLatency)
+        if apiLatency > maxSampleGapSeconds {
+            noteViolation("sentinel API sampling latency exceeded 250 ms")
+            break
+        }
+        targetWindows.append(contentsOf: probe.windowRows)
+        if !probe.windowFailures.isEmpty {
+            for failure in probe.windowFailures { noteViolation(failure) }
             break
         }
         focusTimeline.append(["event": "sample", "identity": frontmost, "at": wallStamp()])
@@ -1208,12 +2458,17 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
             "descendant_paths": discovery.descendantPaths,
             "api_latency_seconds": apiLatencies.last ?? 0,
         ])
+        performedInitialSample = true
         if now > deadline {
             noteViolation("target timeout exceeded")
             break
         }
         RunLoop.current.run(mode: .default, before: Date())
         usleep(pollIntervalUsec)
+    }
+    let watchdogBeforeCleanup = watchdog.snapshot()
+    if watchdogBeforeCleanup["fired"] as? Bool == true {
+        noteViolation("independent watchdog observed a sampler heartbeat stall")
     }
     var terminationChronology: [[String: Any]] = []
     if !violations.isEmpty || waitStatus == nil {
@@ -1224,19 +2479,47 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     }
     let graceStart = monotonicSeconds()
     while monotonicSeconds() - graceStart < 1.0 {
+        let graceSampleStart = monotonicSeconds()
+        watchdog.heartbeat(graceSampleStart)
+        probeController.beforeGraceProbe(
+            sampleIndex: samples.count,
+            elapsedSeconds: graceSampleStart - supervisionStarted
+        )
         guard let frontmost = frontmostIdentity() else {
             noteViolation("NSWorkspace frontmost identity is nil during one-second grace")
             break
         }
-        if identityIsTarget(frontmost) {
-            noteViolation("target application became frontmost during one-second grace")
+        do {
+            if try validatedIdentityIsTarget(frontmost, label: "grace frontmost") {
+                noteViolation("target application became frontmost during one-second grace")
+            }
+        } catch {
+            noteViolation(error.localizedDescription)
+        }
+        let graceEvents = recorder.snapshot()
+        for event in graceEvents.activations {
+            do {
+                if try validatedIdentityIsTarget(event, label: "grace activation notification") {
+                    noteViolation("target application activation notification observed during one-second grace")
+                    break
+                }
+            } catch {
+                noteViolation(error.localizedDescription)
+                break
+            }
+        }
+        if !graceEvents.sessions.isEmpty {
+            noteViolation("session/sleep event observed during one-second grace")
         }
         let descendants: [pid_t]
         do {
+            try cleanupLease.record(processGroupIdentitiesChecked(pgid))
             descendants = try descendantPIDsChecked(root: childPID)
             for descendant in descendants {
                 if let path = pidPath(descendant) {
                     everSeenDescendantPaths[String(descendant)] = path
+                    let identity = try stableProcessIdentityChecked(descendant)
+                    try cleanupLease.record(identity)
                 } else {
                     noteViolation("proc_pidpath failed for descendant pid \(descendant) during one-second grace")
                     break
@@ -1246,14 +2529,29 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
             noteViolation(error.localizedDescription)
             break
         }
-        let (windowFailures, rows) = sampleWindowViolation(childPID: childPID, descendants: descendants, target: target)
+        let (windowFailures, rows) = sampleWindowViolation(
+            childPID: childPID,
+            descendants: descendants,
+            target: target,
+            allowedKnownTargetWindowOwnerPIDs: probeController.allowedKnownTargetWindowOwnerPIDs
+        )
         targetWindows.append(contentsOf: rows)
         if !windowFailures.isEmpty {
             for failure in windowFailures { noteViolation(failure) }
         }
         focusTimeline.append(["event": "grace", "identity": frontmost, "at": wallStamp()])
+        let graceLatency = monotonicSeconds() - graceSampleStart
+        apiLatencies.append(graceLatency)
+        if graceLatency > maxSampleGapSeconds {
+            noteViolation("sentinel grace sampling latency exceeded 250 ms")
+            break
+        }
         RunLoop.current.run(mode: .default, before: Date())
         usleep(pollIntervalUsec)
+    }
+    let watchdogAfterGrace = watchdog.snapshot()
+    if watchdogAfterGrace["fired"] as? Bool == true {
+        noteViolation("independent watchdog observed a sampler heartbeat stall")
     }
     var finalGroupAbsent = false
     do {
@@ -1269,39 +2567,85 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
             noteViolation("termination latency exceeded maximum")
         }
         noteViolation("process group remained after child exit")
-        finalGroupAbsent = !((try? processGroupHasMembersChecked(pgid)) ?? true)
+        do {
+            finalGroupAbsent = try !processGroupHasMembersChecked(pgid)
+        } catch {
+            noteViolation(error.localizedDescription)
+            finalGroupAbsent = false
+        }
+    }
+    watchdog.stop()
+    let cleanup = cleanupLease.finish()
+    terminationChronology.append(contentsOf: cleanup.chronology)
+    if !cleanup.identityFailures.isEmpty {
+        for failure in cleanup.identityFailures { noteViolation(failure) }
+    }
+    finalGroupAbsent = finalGroupAbsent && cleanup.allTrackedProcessesAbsent
+    for path in [stdoutPath, stderrPath] {
+        do { try secureEvidenceRoot().synchronizeExistingFile(absolutePath: path) }
+        catch { noteViolation(error.localizedDescription) }
+    }
+    var outputArtifactHashes: [[String: String]] = []
+    do {
+        outputArtifactHashes = try commandOutputArtifactHashes(command)
+    } catch {
+        noteViolation(error.localizedDescription)
     }
     let latency = firstViolationTime == nil ? 0.0 : max(0.0, monotonicSeconds() - (firstViolationTime ?? monotonicSeconds()))
     let events = recorder.snapshot()
-    let descendantDeath = everSeenDescendantPaths.keys.sorted().map { key -> [String: Any] in
-        let pid = pid_t(Int32(key) ?? -1)
-        return ["pid": Int(pid), "dead": !pidIsRunning(pid), "path": everSeenDescendantPaths[key] ?? ""]
+    var descendantDeath: [[String: Any]] = []
+    for identity in cleanupLease.snapshotIdentities().filter({ $0.pid != childPID }) {
+        do {
+            let current = try stableProcessIdentityIfAlive(identity.pid)
+            descendantDeath.append([
+                "pid": Int(identity.pid),
+                "dead": current == nil,
+                "identity_changed": current.map { !sameProcessInstance($0, identity) } ?? false,
+                "path": identity.executablePath,
+                "start_seconds": identity.startSeconds,
+                "start_microseconds": identity.startMicroseconds,
+            ])
+        } catch {
+            noteViolation(error.localizedDescription)
+            descendantDeath.append([
+                "pid": Int(identity.pid),
+                "dead": false,
+                "identity_changed": NSNull(),
+                "path": identity.executablePath,
+                "start_seconds": identity.startSeconds,
+                "start_microseconds": identity.startMicroseconds,
+                "identity_resolution_error": error.localizedDescription,
+            ])
+        }
     }
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "launcher": launcherName,
-        "attempt_id": "CAL02-A1",
+        "attempt_id": attemptID,
         "attempt_dir": attemptDir,
         "dag_hash": dagHash,
-        "production_launcher_source_sha256": (try? sha256File(productionSourcePath)) ?? "",
-        "production_launcher_binary_sha256": (try? sha256File(productionBinaryPath)) ?? "",
-        "static_audit_sha256": (try? sha256File(staticAuditPath)) ?? "",
-        "frozen_proof_manifest_sha256": (try? sha256File(frozenProofManifestPath)) ?? "",
+        "fixed_plan_sha256": fixedPlanHash,
+        "production_launcher_source_sha256": try sha256File(productionSourcePath),
+        "production_launcher_binary_sha256": try sha256File(productionBinaryPath),
+        "static_audit_sha256": try sha256File(staticAuditPath),
+        "frozen_proof_manifest_sha256": try sha256File(frozenProofManifestPath),
         "command_id": command.id,
         "command_index": command.index,
         "target": command.target,
         "argv": command.argv,
         "argv_sha256": sha256Data(try canonicalJSONData(command.argv)),
         "stdout_path": stdoutPath,
-        "stdout_sha256": (try? sha256File(stdoutPath)) ?? "",
+        "stdout_sha256": try sha256File(stdoutPath),
         "stderr_path": stderrPath,
-        "stderr_sha256": (try? sha256File(stderrPath)) ?? "",
-        "output_artifact_hashes": commandOutputArtifactHashes(command),
+        "stderr_sha256": try sha256File(stderrPath),
+        "output_artifact_hashes": outputArtifactHashes,
         "report_path": command.reportPath,
         "report_path_under_attempt_dir": command.reportPath.hasPrefix(attemptDir + "/"),
         "started_at": started,
         "completed_at": wallStamp(),
+        "first_baseline_identity": baselineFirst,
         "baseline_identity": baseline,
+        "non_target_baseline_transition": baselineTransitionEvidence,
         "final_identity": frontmostIdentity() ?? NSNull(),
         "focus_timeline": focusTimeline,
         "activation_events": events.activations,
@@ -1320,6 +2664,8 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
         "max_api_latency_seconds": apiLatencies.max() ?? 0,
         "target_windows": targetWindows,
         "termination_chronology": terminationChronology,
+        "cleanup_identity_failures": cleanup.identityFailures,
+        "watchdog": watchdog.snapshot(),
         "final_group_absent": finalGroupAbsent,
         "max_termination_latency_seconds": latency,
         "post_exit_grace_seconds_measured": monotonicSeconds() - graceStart,
@@ -1330,28 +2676,76 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     return report
 }
 
+func failureDiagnostic(_ label: String, _ operation: () throws -> String) -> [String: Any] {
+    do {
+        let value = try operation()
+        return ["label": label, "status": "captured", "value": value]
+    } catch {
+        return ["label": label, "status": "capture_failed", "error": error.localizedDescription]
+    }
+}
+
+func durableFailurePayload(primaryError: Error, targetInvocationStarted: Bool, phase: String) -> [String: Any] {
+    [
+        "schema_version": schemaVersion,
+        "status": phase,
+        "generated_at": wallStamp(),
+        "error": primaryError.localizedDescription,
+        "target_invocations_started": targetInvocationStarted,
+        "diagnostics": [
+            failureDiagnostic("git_head") { try gitHeadCommit() },
+            failureDiagnostic("git_tree") { try gitHeadTree() },
+            failureDiagnostic("production_launcher_source_sha256") { try sha256File(productionSourcePath) },
+            failureDiagnostic("production_launcher_binary_sha256") { try sha256File(productionBinaryPath) },
+            failureDiagnostic("static_audit_sha256") { try sha256File(staticAuditPath) },
+            failureDiagnostic("frozen_proof_manifest_sha256") { try sha256File(frozenProofManifestPath) },
+        ],
+        "recovery_semantics": "Parent-owned recovery only; this durable failure record does not silently re-enable CAL02-A1.",
+    ]
+}
+
 func productionMain(_ args: [String]) -> Int32 {
     var failurePath: String?
     var targetInvocationStarted = false
     do {
         try ensureNoForbiddenProductionEnvironment()
-        let (attemptID, outputRoot) = try parseProductionArguments(args)
+        let parsed = try parseProductionArguments(args)
+        let attemptID = parsed.attemptID
+        let outputRoot = parsed.outputRoot
         let plan = try buildPlan(attemptID: attemptID, outputRoot: outputRoot)
         let headCommit = try gitHeadCommit()
         let headTree = try gitHeadTree()
         let branchTip = try gitBranchTip()
         guard headCommit == branchTip else {
-            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "HEAD does not match origin/codex/icon-calibration-round-2 reviewed branch tip"])
+            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "HEAD does not match the current branch's reviewed upstream tip"])
+        }
+        let reviewAuthorization = try validateReviewAuthorization(
+            plan: plan,
+            authorizationPath: parsed.authorizationPath,
+            signaturePath: parsed.signaturePath,
+            gitCommit: headCommit,
+            gitTree: headTree,
+            upstreamCommit: branchTip
+        )
+        guard let authorizedTargetBaseline = (reviewAuthorization["sealed_preflight"] as? [String: Any])?["target_process_baseline"] as? [[String: Any]],
+              try targetProcessSnapshotMatches(authorizedTargetBaseline) else {
+            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "current exact target-process baseline differs from the signed sealed preflight immediately before execution"])
         }
         try validateStaticEvidenceManifest(plan: plan)
         try validateCleanReviewedInputs()
         let frozenProof = try validateFrozenProofBeforeIctool()
+        // Metadata validation is target-free and must pass before CAL02-A1 is
+        // consumed or an attempt directory is created.
+        let pretargetEvidence = try validateToolchainMetadataBeforeTargets()
+        let reviewedInputTree = try validateReviewedInputTree(plan)
         let roundLockPath = try acquireRoundConsumptionLock(plan: plan)
         try makeFreshAttemptDirectory(plan.attemptDir)
         failurePath = "\(plan.attemptDir)/failure-report.json"
-        try FileManager.default.createDirectory(atPath: "\(plan.attemptDir)/logs", withIntermediateDirectories: true)
+        try secureEvidenceRoot().ensureDirectory(absolutePath: "\(plan.attemptDir)/logs")
         try createExclusiveEmptyFile(plan.logPath)
-        let pretargetEvidence = try validateToolchainMetadataBeforeTargets()
+        let encodedCommands = try plan.commands.map { command in
+            try JSONSerialization.jsonObject(with: canonicalJSONData(command))
+        }
         try writeExclusiveJSON([
             "schema_version": schemaVersion,
             "attempt_id": attemptID,
@@ -1361,13 +2755,16 @@ func productionMain(_ args: [String]) -> Int32 {
             "git_tree": headTree,
             "origin_branch_tip": branchTip,
             "dag_hash": plan.dagHash,
+            "fixed_plan_sha256": plan.fixedPlanHash,
             "row_sets": [
                 "toolchain_validation_input": toolchainValidationInputIDs,
                 "cp02_acceptance_input": cp02AcceptanceInputIDs,
                 "final_manifest_validation": finalManifestValidationIDs,
             ],
-            "commands": plan.commands.map { try! JSONSerialization.jsonObject(with: canonicalJSONData($0)) },
+            "commands": encodedCommands,
             "pretarget_toolchain_metadata": pretargetEvidence,
+            "reviewed_input_tree": reviewedInputTree,
+            "review_authorization": reviewAuthorization,
             "frozen_proof": frozenProof,
         ], to: "\(plan.attemptDir)/native-stage0-plan.json")
         var reports: [[String: Any]] = []
@@ -1376,6 +2773,14 @@ func productionMain(_ args: [String]) -> Int32 {
             let checkpointTree = try gitHeadTree()
             guard checkpointHead == headCommit && checkpointTree == headTree else {
                 throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "reviewed Git state changed mid-run before \(command.id)"])
+            }
+            try validateCleanReviewedInputs()
+            try validateStaticEvidenceManifest(plan: plan)
+            guard try validateReviewedInputTree(plan) == reviewedInputTree else {
+                throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "reviewed input bytes/blob inventory changed mid-run before \(command.id)"])
+            }
+            guard try targetProcessSnapshotMatches(authorizedTargetBaseline) else {
+                throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "exact target-process baseline changed before \(command.id)"])
             }
             _ = try validateToolchainMetadataBeforeTargets()
             if command.target == "Icon Composer" {
@@ -1388,13 +2793,17 @@ func productionMain(_ args: [String]) -> Int32 {
                 try writeAcceptanceInput(plan: plan, reports: reports)
             }
             targetInvocationStarted = true
-            let report = try runSupervised(command, logPath: plan.logPath, dagHash: plan.dagHash, attemptDir: plan.attemptDir)
+            let report = try runSupervised(command, logPath: plan.logPath, dagHash: plan.dagHash, fixedPlanHash: plan.fixedPlanHash, attemptID: plan.attemptID, attemptDir: plan.attemptDir)
             reports.append(report)
             if report["outcome"] as? String != "passed" {
                 throw NSError(domain: "cal02", code: 7, userInfo: [NSLocalizedDescriptionKey: "command \(command.id) failed; stopping fixed DAG"])
             }
+            guard try targetProcessSnapshotMatches(authorizedTargetBaseline) else {
+                throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "exact target-process baseline changed after \(command.id)"])
+            }
         }
-        try validateFinalManifestRows(plan: plan, reports: commandRowsForManifest(reports))
+        let finalRows = try commandRowsForManifest(reports)
+        let finalLogEvidence = try validateFinalManifestRows(plan: plan, reports: finalRows)
         try writeExclusiveJSON([
             "schema_version": schemaVersion,
             "row_set": "final-manifest-validation-v1",
@@ -1407,37 +2816,33 @@ func productionMain(_ args: [String]) -> Int32 {
             "origin_branch_tip": branchTip,
             "status": "passed",
             "dag_hash": plan.dagHash,
-            "reports": commandRowsForManifest(reports),
+            "fixed_plan_sha256": plan.fixedPlanHash,
+            "native_log_evidence": finalLogEvidence,
+            "reports": finalRows,
         ], to: "\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
+        let finalManifest = try jsonObject("\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
+        guard finalManifest["reports"] as? [[String: Any]] != nil,
+              try sha256File("\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json").count == 64 else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "final Stage 0 manifest could not be read back after durable exclusive write"])
+        }
         return 0
     } catch {
-        if let failurePath {
-            try? writeExclusiveJSON([
-                "schema_version": schemaVersion,
-                "status": "failed",
-                "generated_at": wallStamp(),
-                "error": error.localizedDescription,
-                "git_head": (try? gitHeadCommit()) ?? "",
-                "git_tree": (try? gitHeadTree()) ?? "",
-                "production_launcher_source_sha256": (try? sha256File(productionSourcePath)) ?? "",
-                "production_launcher_binary_sha256": (try? sha256File(productionBinaryPath)) ?? "",
-                "static_audit_sha256": (try? sha256File(staticAuditPath)) ?? "",
-                "frozen_proof_manifest_sha256": (try? sha256File(frozenProofManifestPath)) ?? "",
-                "target_invocations_started": targetInvocationStarted,
-            ], to: failurePath)
-        } else {
-            let preattemptPath = "\(roundLockRoot)/CAL02-A1.pre-attempt-failure.\(getpid()).json"
-            try? writeExclusiveJSON([
-                "schema_version": schemaVersion,
-                "status": "failed_before_attempt_directory",
-                "generated_at": wallStamp(),
-                "error": error.localizedDescription,
-                "recovery_semantics": "Parent-owned recovery only; this record does not silently re-enable CAL02-A1.",
-                "target_invocations_started": targetInvocationStarted,
-            ], to: preattemptPath)
+        let primaryError = error
+        let durablePath = failurePath ?? "\(roundLockRoot)/CAL02-A1.pre-attempt-failure.\(getpid()).json"
+        let phase = failurePath == nil ? "failed_before_attempt_directory" : "failed"
+        do {
+            try writeExclusiveJSON(
+                durableFailurePayload(primaryError: primaryError, targetInvocationStarted: targetInvocationStarted, phase: phase),
+                to: durablePath
+            )
+            let message = "CAL02 native Stage 0 launcher failed before or during fixed DAG: \(primaryError.localizedDescription); durable failure record: \(durablePath)\n"
+            FileHandle.standardError.write(Data(message.utf8))
+            return 98
+        } catch {
+            let message = "CAL02 native Stage 0 launcher FAILED TO PERSIST ITS FAILURE: primary=\(primaryError.localizedDescription); reporting=\(error.localizedDescription); intended_path=\(durablePath)\n"
+            FileHandle.standardError.write(Data(message.utf8))
+            return 99
         }
-        FileHandle.standardError.write(("CAL02 native Stage 0 launcher failed before or during fixed DAG: \(error.localizedDescription)\n").data(using: .utf8)!)
-        return 98
     }
 }
 
@@ -1452,79 +2857,149 @@ func checkRow(_ passed: Bool, _ evidence: [String: Any] = [:]) -> [String: Any] 
     return row
 }
 
-func selftestFixtureScript(name: String, grandchildPath: String, normalExitWithLeak: Bool) -> String {
-    switch name {
-    case "target_activation_fixture_fails_closed":
-        return "printf 'activation-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; wait"
-    case "target_window_fixture_fails_closed":
-        return "printf 'window-fixture-ready\\n'; (sleep 5) & echo $! > '\(grandchildPath)'; wait"
-    case "session_sleep_fixture_fails_closed":
-        return "printf 'session-fixture-ready\\n' >&2; sleep 5 & echo $! > '\(grandchildPath)'; wait"
-    case "api_failure_fixture_fails_closed":
-        return "printf 'api-fixture-ready\\n' >/dev/null; (sleep 5; exit 0) & echo $! > '\(grandchildPath)'; wait"
-    case "sample_gap_fixture_fails_on_first_resumed_sample":
-        return "printf 'gap-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; /bin/sleep 5"
-    case "probe_stall_fixture_fails_closed":
-        return "printf 'stall-fixture-ready\\n'; (while true; do sleep 1; done) & echo $! > '\(grandchildPath)'; wait"
-    case "timeout_fixture_reaps_group":
-        return "printf 'timeout-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; wait"
-    case "normal_exit_descendant_leak_fails_and_reaps_group":
-        return "printf 'leak-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
-    default:
-        return normalExitWithLeak
-            ? "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
-            : "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+func selftestRunningTargetApplicationSnapshot() throws -> [[String: Any]] {
+    var rows: [[String: Any]] = []
+    for app in NSWorkspace.shared.runningApplications {
+        let pid = app.processIdentifier
+        let path = app.executableURL?.path ?? ""
+        let bundleID = app.bundleIdentifier ?? ""
+        let name = app.localizedName ?? URL(fileURLWithPath: path).lastPathComponent
+        let isTargetCandidate = targetBundleIDs.contains(bundleID)
+            || exactTargetExecutables.contains(path)
+            || targetExecutableFragments.contains(where: { path.hasPrefix($0) })
+            || targetProcessNames.contains(name)
+        guard isTargetCandidate else { continue }
+        guard pid > 0, !path.isEmpty, !bundleID.isEmpty else {
+            throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application identity is incomplete"])
+        }
+        let identity = try stableProcessIdentityChecked(pid)
+        guard identity.executablePath == path else {
+            throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application path differs from proc identity for pid \(pid)"])
+        }
+        guard let observedBundleID = try executableBundleID(path), observedBundleID == bundleID else {
+            throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application bundle identity mismatch for pid \(pid)"])
+        }
+        var bsd = proc_bsdinfo()
+        let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size))
+        guard observed == Int32(MemoryLayout<proc_bsdinfo>.size) else {
+            throw NSError(domain: "cal02.selftest", code: 1, userInfo: [NSLocalizedDescriptionKey: "running target application parent identity failed for pid \(pid)"])
+        }
+        let pgid = getpgid(pid)
+        guard pgid > 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getpgid failed for running target application pid \(pid)"])
+        }
+        rows.append([
+            "pid": Int(pid),
+            "ppid": Int(bsd.pbi_ppid),
+            "pgid": Int(pgid),
+            "start_seconds": identity.startSeconds,
+            "start_microseconds": identity.startMicroseconds,
+            "executable": identity.executablePath,
+            "bundle_id": bundleID,
+            "process_name": name,
+        ])
     }
+    return rows.sorted { ($0["pid"] as? Int ?? -1) < ($1["pid"] as? Int ?? -1) }
 }
 
-func selftestViolationFixture(name: String, tmpRoot: String, reason: String, normalExitWithLeak: Bool = false) throws -> [String: Any] {
-    let reportsDir = "\(tmpRoot)/fixture-reports"
-    try FileManager.default.createDirectory(atPath: reportsDir, withIntermediateDirectories: true)
-    let grandchildPath = "\(tmpRoot)/\(name)-grandchild.pid"
-    let script = selftestFixtureScript(name: name, grandchildPath: grandchildPath, normalExitWithLeak: normalExitWithLeak)
-    let stdoutPath = "\(reportsDir)/\(name).stdout"
-    let stderrPath = "\(reportsDir)/\(name).stderr"
-    let child = try spawnCommand(["/bin/sh", "-c", script], stdoutPath: stdoutPath, stderrPath: stderrPath)
-    let liveAt = monotonicSeconds()
-    let childLive = pidIsRunning(child.pid)
-    var grandchildPID: pid_t = -1
-    let grandchildDeadline = monotonicSeconds() + 1.0
-    while monotonicSeconds() < grandchildDeadline {
-        if let text = try? String(contentsOfFile: grandchildPath).trimmingCharacters(in: .whitespacesAndNewlines),
-           let parsed = Int32(text), parsed > 0 {
-            grandchildPID = parsed
-            break
-        }
-        usleep(20_000)
+final class ClosureSupervisionFault: SupervisionFaultProvider {
+    private let beforeBody: (Int, Double) -> Void
+    private let beforeGraceBody: (Int, Double) -> Void
+    private let frontmostUnavailableBody: (Int, Double) -> Bool
+    private let activationBody: (Int, Double, pid_t) -> [[String: Any]]
+    private let sessionBody: (Int, Double) -> [[String: Any]]
+    private let windowBody: (Int, Double, pid_t) -> [[String: Any]]?
+
+    init(
+        beforeProbe: @escaping (Int, Double) -> Void = { _, _ in },
+        beforeGraceProbe: @escaping (Int, Double) -> Void = { _, _ in },
+        frontmostUnavailable: @escaping (Int, Double) -> Bool = { _, _ in false },
+        activations: @escaping (Int, Double, pid_t) -> [[String: Any]] = { _, _, _ in [] },
+        sessions: @escaping (Int, Double) -> [[String: Any]] = { _, _ in [] },
+        windows: @escaping (Int, Double, pid_t) -> [[String: Any]]? = { _, _, _ in nil }
+    ) {
+        beforeBody = beforeProbe
+        beforeGraceBody = beforeGraceProbe
+        frontmostUnavailableBody = frontmostUnavailable
+        activationBody = activations
+        sessionBody = sessions
+        windowBody = windows
     }
-    usleep(100_000)
-    let violationAt = monotonicSeconds()
-    var chronology = terminateGroup(pgid: child.pgid)
-    _ = waitChildBlocking(child.pid, timeout: 1.0)
-    let groupAbsent = !((try? processGroupHasMembersChecked(child.pgid)) ?? true)
-    if groupAbsent {
-        chronology.append(["event": "group_absent_after_direct_child_reap", "at": wallStamp(), "group_has_members": false])
-    }
-    let childDead = !pidIsRunning(child.pid)
-    let grandchildDead = grandchildPID > 0 ? !pidIsRunning(grandchildPID) : false
-    let latency = monotonicSeconds() - violationAt
+
+    func beforeProbe(sampleIndex: Int, elapsedSeconds: Double) { beforeBody(sampleIndex, elapsedSeconds) }
+    func beforeGraceProbe(sampleIndex: Int, elapsedSeconds: Double) { beforeGraceBody(sampleIndex, elapsedSeconds) }
+    func frontmostUnavailable(sampleIndex: Int, elapsedSeconds: Double) -> Bool { frontmostUnavailableBody(sampleIndex, elapsedSeconds) }
+    func activationRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]] { activationBody(sampleIndex, elapsedSeconds, childPID) }
+    func sessionRows(sampleIndex: Int, elapsedSeconds: Double) -> [[String: Any]] { sessionBody(sampleIndex, elapsedSeconds) }
+    func windowRows(sampleIndex: Int, elapsedSeconds: Double, childPID: pid_t) -> [[String: Any]]? { windowBody(sampleIndex, elapsedSeconds, childPID) }
+}
+
+struct SelftestScenario {
+    let name: String
+    let script: String
+    let timeoutSeconds: Int
+    let expectedViolationFragment: String
+    let faultProvider: SupervisionFaultProvider?
+}
+
+func runSharedSupervisionSelftest(
+    _ scenario: SelftestScenario,
+    index: Int,
+    tmpRoot: String,
+    logPath: String,
+    allowedKnownTargetWindowOwnerPIDs: Set<pid_t>
+) throws -> [String: Any] {
+    let reportPath = "\(tmpRoot)/fixture-reports/\(scenario.name).json"
+    let command = CommandSpec(
+        index: index,
+        id: scenario.name,
+        target: "NonTargetFixture",
+        argv: ["/bin/sh", "-c", scenario.script],
+        timeoutSeconds: scenario.timeoutSeconds,
+        reportPath: reportPath,
+        dependsOn: [],
+        expectedOutputs: []
+    )
+    let started = monotonicSeconds()
+    let report = try runSupervised(
+        command,
+        logPath: logPath,
+        dagHash: "selftest-shared-supervision-core-v1",
+        fixedPlanHash: "selftest-fixed-plan-v1",
+        attemptID: "CAL02-SELFTEST-\(getpid())",
+        attemptDir: tmpRoot,
+        probeController: SupervisionProbeController(
+            faultProvider: scenario.faultProvider,
+            allowedKnownTargetWindowOwnerPIDs: allowedKnownTargetWindowOwnerPIDs
+        )
+    )
+    let elapsed = monotonicSeconds() - started
+    let violations = report["violations"] as? [String] ?? []
+    let descendantDeath = report["descendant_pid_death"] as? [[String: Any]] ?? []
+    let childLive = report["child_live"] as? [String: Any]
+    let passed = report["outcome"] as? String == "failed"
+        && (childLive?["pid"] as? Int ?? -1) > 0
+        && !(childLive?["child_path"] as? String ?? "").isEmpty
+        && report["final_group_absent"] as? Bool == true
+        && report["direct_child_pid_dead"] as? Bool == true
+        && descendantDeath.allSatisfy { $0["dead"] as? Bool == true && $0["identity_changed"] as? Bool == false }
+        && violations.contains(where: { $0.contains(scenario.expectedViolationFragment) })
     return [
-        "fixture": name,
-        "reason": reason,
-        "injected_event": reason,
-        "distinct_fixture_behavior": script,
-        "child_pid": Int(child.pid),
-        "pgid": Int(child.pgid),
-        "grandchild_pid": Int(grandchildPID),
-        "child_live_before_violation": childLive,
-        "violation_after_child_live": violationAt >= liveAt && childLive,
-        "termination_chronology": chronology,
-        "final_group_absent": groupAbsent,
-        "direct_child_pid_dead": childDead,
-        "direct_grandchild_pid_dead": grandchildDead,
-        "violation_to_group_absent_latency_seconds": latency,
-        "passed": childLive && grandchildPID > 0 && groupAbsent && childDead && grandchildDead && latency <= maxTerminationLatencySeconds,
-        "executed_argv": ["/bin/sh", "-c", script],
+        "fixture": scenario.name,
+        "executed_argv": command.argv,
+        "expected_violation_fragment": scenario.expectedViolationFragment,
+        "observed_violations": violations,
+        "elapsed_seconds": elapsed,
+        "sample_count": report["sample_count"] ?? 0,
+        "child_exit_code": report["child_exit_code"] ?? -999,
+        "max_api_latency_seconds": report["max_api_latency_seconds"] ?? 0,
+        "child_live": childLive ?? [:],
+        "watchdog": report["watchdog"] ?? [:],
+        "termination_chronology": report["termination_chronology"] ?? [],
+        "final_group_absent": report["final_group_absent"] ?? false,
+        "direct_child_pid_dead": report["direct_child_pid_dead"] ?? false,
+        "descendant_pid_death": descendantDeath,
+        "passed": passed,
     ]
 }
 
@@ -1550,16 +3025,37 @@ func testMain(_ args: [String]) -> Int32 {
         FileHandle.standardError.write("test binary accepts only --self-test <output-json>\n".data(using: .utf8)!)
         return 64
     }
-    let out = args[1]
-    let tmpRoot = "\(repoRoot)/.build/app-icon-calibration/02/logs/native-launcher-selftest-\(getpid())"
+    let out = args[1].hasPrefix("/")
+        ? URL(fileURLWithPath: args[1]).standardizedFileURL.path
+        : URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(args[1]).standardizedFileURL.path
+    let tmpRoot = "\(repoRoot)/.build/app-icon-calibration/02/logs/native-launcher-selftest-\(getpid())-\(UUID().uuidString.lowercased())"
     try? FileManager.default.createDirectory(atPath: tmpRoot, withIntermediateDirectories: true)
     var checks: [String: Any] = [:]
     var failures: [String] = []
     var executedArgv: [[String]] = []
     do {
+        let bytes = try canonicalJSONData(["path": "/review/verdict.json"])
+        checks["python_compatible_canonical_json_paths"] = checkRow(
+            bytes == Data("{\"path\":\"/review/verdict.json\"}".utf8),
+            ["canonical_utf8": String(decoding: bytes, as: UTF8.self)]
+        )
+    } catch {
+        checks["python_compatible_canonical_json_paths"] = checkRow(false, ["error": error.localizedDescription])
+        failures.append("canonical JSON compatibility failed: \(error.localizedDescription)")
+    }
+    do {
         try FileManager.default.createDirectory(atPath: attemptRoot, withIntermediateDirectories: true)
         let plan = try buildPlan(attemptID: "CAL02-A1", outputRoot: tmpRoot)
-        let parse = try parseProductionArguments(["--attempt-id", "CAL02-A1", "--output-root", attemptRoot])
+        let mockAuthorization = "\(tmpRoot)/review-authorization.json"
+        let mockSignature = "\(tmpRoot)/review-authorization.sig"
+        try secureEvidenceRoot().createExclusiveFile(absolutePath: mockAuthorization, data: Data("{}\n".utf8))
+        try secureEvidenceRoot().createExclusiveFile(absolutePath: mockSignature, data: Data("test-only-signature\n".utf8))
+        let parse = try parseProductionArguments([
+            "--attempt-id", "CAL02-A1",
+            "--output-root", attemptRoot,
+            "--review-authorization", mockAuthorization,
+            "--review-signature", mockSignature,
+        ])
         checks["positive_exact_production_plan_parses"] = checkRow(plan.commands.count == 34 && plan.commands.first?.id == "toolchain_blender_version" && plan.commands.last?.id == "validate_cp02_full_report", [
             "command_count": plan.commands.count,
             "first_command": plan.commands.first?.id ?? "",
@@ -1582,31 +3078,133 @@ func testMain(_ args: [String]) -> Int32 {
             ]
         )
         checks["frozen_dag_hash"] = plan.dagHash
-        checks["production_parser_rejects_arbitrary_argv"] = checkRow((try? parseProductionArguments(["--attempt-id", "CAL02-A1", "--output-root", attemptRoot, "--command-index", "0"])) == nil)
+        checks["production_parser_rejects_arbitrary_argv"] = checkRow((try? parseProductionArguments([
+            "--attempt-id", "CAL02-A1", "--output-root", attemptRoot,
+            "--review-authorization", mockAuthorization, "--review-signature", mockSignature,
+            "--command-index", "0",
+        ])) == nil)
         let fixtureProbeArg = "-" + "-probe"
         checks["production_parser_rejects_fixture_argv"] = checkRow((try? parseProductionArguments([fixtureProbeArg])) == nil)
     } catch {
         checks["positive_exact_production_plan_parses"] = checkRow(false, ["error": error.localizedDescription])
         failures.append("plan parse failed: \(error.localizedDescription)")
     }
+    var initialTargetProcessSnapshot: [[String: Any]] = []
+    do {
+        initialTargetProcessSnapshot = try selftestRunningTargetApplicationSnapshot()
+    } catch {
+        failures.append("could not capture the pre-existing target-process baseline: \(error.localizedDescription)")
+    }
+    let allowedKnownTargetWindowOwnerPIDs = Set(initialTargetProcessSnapshot.compactMap { row -> pid_t? in
+        guard let pid = row["pid"] as? Int, pid > 0 else { return nil }
+        return pid_t(pid)
+    })
     let unrelated = try? spawnCommand(["/bin/sleep", "5"], stdoutPath: "\(tmpRoot)/unrelated.stdout", stderrPath: "\(tmpRoot)/unrelated.stderr")
-    for (name, reason, leak) in [
-        ("target_activation_fixture_fails_closed", "synthetic target activation after live child", false),
-        ("target_window_fixture_fails_closed", "synthetic target window after live child", false),
-        ("session_sleep_fixture_fails_closed", "synthetic session/sleep event after live child", false),
-        ("api_failure_fixture_fails_closed", "synthetic NSWorkspace/CGWindow/proc failure after live child", false),
-        ("sample_gap_fixture_fails_on_first_resumed_sample", "synthetic sample gap over 250 ms after live child", false),
-        ("probe_stall_fixture_fails_closed", "synthetic probe stall over 500 ms after live child", false),
-        ("timeout_fixture_reaps_group", "synthetic timeout after live child", false),
-        ("normal_exit_descendant_leak_fails_and_reaps_group", "normal child exit with descendant leak", true),
-    ] {
+    let sharedLogPath = "\(tmpRoot)/shared-supervision-core.jsonl"
+    try? createExclusiveEmptyFile(sharedLogPath)
+    var gapInjected = false
+    var stallInjected = false
+    let scenarios = [
+        SelftestScenario(
+            name: "target_activation_fixture_fails_closed",
+            script: "printf 'activation-fixture-ready\\n'; sleep 5 & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "activation notification identity is nil, incomplete, or malformed",
+            faultProvider: ClosureSupervisionFault(activations: { sampleIndex, _, childPID in
+                guard sampleIndex == 0 else { return [] }
+                return [[
+                    "event": "activation",
+                    "at": wallStamp(),
+                    "pid": Int(childPID),
+                    "localized_name": "malformed-activation-fixture",
+                ]]
+            })
+        ),
+        SelftestScenario(
+            name: "target_window_fixture_fails_closed",
+            script: "printf 'window-fixture-ready\\n'; (sleep 5) & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "target-owned onscreen finite positive-area alpha-greater-than-zero window appeared",
+            faultProvider: ClosureSupervisionFault(windows: { sampleIndex, _, childPID in
+                guard sampleIndex == 0 else { return nil }
+                return [[
+                    kCGWindowOwnerPID as String: Int(childPID),
+                    kCGWindowNumber as String: 1,
+                    kCGWindowLayer as String: 0,
+                    kCGWindowAlpha as String: 1.0,
+                    kCGWindowBounds as String: ["Width": 64.0, "Height": 64.0],
+                ]]
+            })
+        ),
+        SelftestScenario(
+            name: "session_sleep_fixture_fails_closed",
+            script: "printf 'session-fixture-ready\\n' >&2; sleep 5 & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "session/sleep event observed during supervised target",
+            faultProvider: ClosureSupervisionFault(sessions: { sampleIndex, _ in
+                sampleIndex == 0 ? [["event": "will_sleep", "at": wallStamp()]] : []
+            })
+        ),
+        SelftestScenario(
+            name: "api_failure_fixture_fails_closed",
+            script: "printf 'api-fixture-ready\\n' >/dev/null; (sleep 5; exit 0) & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "NSWorkspace frontmost identity is nil",
+            faultProvider: ClosureSupervisionFault(frontmostUnavailable: { sampleIndex, _ in sampleIndex == 0 })
+        ),
+        SelftestScenario(
+            name: "sample_gap_fixture_fails_on_first_resumed_sample",
+            script: "printf 'gap-fixture-ready\\n'; sleep 0.25 & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "sentinel API sampling latency exceeded",
+            faultProvider: ClosureSupervisionFault(beforeProbe: { sampleIndex, _ in
+                if sampleIndex == 1 && !gapInjected {
+                    gapInjected = true
+                    usleep(275_000)
+                }
+            })
+        ),
+        SelftestScenario(
+            name: "probe_stall_fixture_fails_closed",
+            script: "printf 'stall-fixture-ready\\n'; sleep 0.15 & wait",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "independent watchdog",
+            faultProvider: ClosureSupervisionFault(beforeGraceProbe: { _, _ in
+                if !stallInjected {
+                    stallInjected = true
+                    usleep(650_000)
+                }
+            })
+        ),
+        SelftestScenario(
+            name: "timeout_fixture_reaps_group",
+            script: "printf 'timeout-fixture-ready\\n'; sleep 5 & wait",
+            timeoutSeconds: 1,
+            expectedViolationFragment: "target timeout exceeded",
+            faultProvider: nil
+        ),
+        SelftestScenario(
+            name: "normal_exit_descendant_leak_fails_and_reaps_group",
+            script: "printf 'leak-fixture-ready\\n'; sleep 5 & i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; exit 0",
+            timeoutSeconds: 5,
+            expectedViolationFragment: "process group remained after child exit",
+            faultProvider: nil
+        ),
+    ]
+    for (index, scenario) in scenarios.enumerated() {
         do {
-            let fixture = try selftestViolationFixture(name: name, tmpRoot: tmpRoot, reason: reason, normalExitWithLeak: leak)
+            let fixture = try runSharedSupervisionSelftest(
+                scenario,
+                index: index,
+                tmpRoot: tmpRoot,
+                logPath: sharedLogPath,
+                allowedKnownTargetWindowOwnerPIDs: allowedKnownTargetWindowOwnerPIDs
+            )
             executedArgv.append(fixture["executed_argv"] as? [String] ?? [])
-            checks[name] = checkRow(fixture["passed"] as? Bool == true, fixture)
+            checks[scenario.name] = checkRow(fixture["passed"] as? Bool == true, fixture)
         } catch {
-            checks[name] = checkRow(false, ["error": error.localizedDescription])
-            failures.append("\(name) failed: \(error.localizedDescription)")
+            checks[scenario.name] = checkRow(false, ["error": error.localizedDescription])
+            failures.append("\(scenario.name) failed: \(error.localizedDescription)")
         }
     }
     let unrelatedAlive = unrelated.map { pidIsRunning($0.pid) } ?? false
@@ -1615,10 +3213,27 @@ func testMain(_ args: [String]) -> Int32 {
         _ = waitChildBlocking(unrelated.pid, timeout: 1.0)
     }
     checks["unrelated_pid_negative_test_survives_target_reaping"] = checkRow(unrelatedAlive, ["unrelated_pid": Int(unrelated?.pid ?? -1), "unrelated_pgid": Int(unrelated?.pgid ?? -1)])
+    do {
+        let finalTargetProcessSnapshot = try selftestRunningTargetApplicationSnapshot()
+        let initialBytes = try JSONSerialization.data(withJSONObject: initialTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
+        let finalBytes = try JSONSerialization.data(withJSONObject: finalTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
+        let unchanged = initialBytes == finalBytes
+        checks["pre_existing_target_process_baseline_unchanged"] = checkRow(unchanged, [
+            "baseline_process_count": initialTargetProcessSnapshot.count,
+            "baseline": initialTargetProcessSnapshot,
+            "final": finalTargetProcessSnapshot,
+            "policy": "only the exact pre-existing target-process baseline may persist during target-free self-test",
+        ])
+    } catch {
+        checks["pre_existing_target_process_baseline_unchanged"] = checkRow(false, ["error": error.localizedDescription])
+        failures.append("could not prove the pre-existing target-process baseline unchanged: \(error.localizedDescription)")
+    }
     let frontA = frontmostIdentity()
     usleep(100_000)
     let frontB = frontmostIdentity()
-    checks["non_target_focus_transition_allowed"] = checkRow(frontA != nil && frontB != nil && !identityIsTarget(frontA) && !identityIsTarget(frontB), ["policy": "non-target foreground transitions are recorded and allowed", "before": frontA ?? NSNull(), "after": frontB ?? NSNull()])
+    let frontAIsTarget = (try? validatedIdentityIsTarget(frontA, label: "self-test non-target baseline A")) ?? true
+    let frontBIsTarget = (try? validatedIdentityIsTarget(frontB, label: "self-test non-target baseline B")) ?? true
+    checks["non_target_focus_transition_allowed"] = checkRow(frontA != nil && frontB != nil && !frontAIsTarget && !frontBIsTarget, ["policy": "non-target foreground transitions are recorded and allowed", "before": frontA ?? NSNull(), "after": frontB ?? NSNull()])
     let uniqueArgvCount = Set(executedArgv.map { $0.joined(separator: "\u{1f}") }).count
     checks["unique_per_command_logs"] = checkRow(uniqueArgvCount >= 8 && executedArgv.count >= 8, ["fixture_count": executedArgv.count, "unique_fixture_argv_count": uniqueArgvCount, "exclusive_stdout_stderr": true])
     let fixtureProbeArg = "-" + "-probe"
@@ -1627,14 +3242,26 @@ func testMain(_ args: [String]) -> Int32 {
     let productionBytes = (try? Data(contentsOf: URL(fileURLWithPath: productionBinaryPath))) ?? Data()
     let productionSymbols = nmSymbols(productionBinaryPath)
     let testSymbols = nmSymbols(testBinaryPath)
+    let selftestOnlyBinaryMarkers = [
+        "cal02_selftest_entrypoint_marker",
+        "ClosureSupervisionFault",
+        "malformed-activation-fixture",
+        "target_activation_fixture_fails_closed",
+    ]
+    let productionMarkerHits = selftestOnlyBinaryMarkers.filter { marker in
+        productionBytes.range(of: Data(marker.utf8)) != nil
+    }
     checks["production_fixture_code_absent_from_release_binary"] = checkRow(
-        !productionSymbols.contains("cal02_selftest_entrypoint_marker") && testSymbols.contains("cal02_selftest_entrypoint_marker"),
+        !productionSymbols.contains("cal02_selftest_entrypoint_marker")
+            && testSymbols.contains("cal02_selftest_entrypoint_marker")
+            && productionMarkerHits.isEmpty,
         [
             "compile_mode": "CAL02_SELFTEST only",
-            "method": "Mach-O global symbol table inspection with nm -g",
+            "method": "Mach-O global symbol table and self-test-only byte-marker inspection",
             "production_binary_bytes": productionBytes.count,
             "production_marker_present": productionSymbols.contains("cal02_selftest_entrypoint_marker"),
             "selftest_marker_present": testSymbols.contains("cal02_selftest_entrypoint_marker"),
+            "production_selftest_marker_hits": productionMarkerHits,
         ]
     )
     let status = failures.isEmpty && checks.allSatisfy { key, value in
@@ -1658,7 +3285,15 @@ func testMain(_ args: [String]) -> Int32 {
     print(out)
     return status == "passed" ? 0 : 1
 }
-exit(testMain(Array(CommandLine.arguments.dropFirst())))
-#else
-exit(productionMain(Array(CommandLine.arguments.dropFirst())))
 #endif
+
+@main
+enum CAL02Stage0LauncherEntryPoint {
+    static func main() {
+#if CAL02_SELFTEST
+        exit(testMain(Array(CommandLine.arguments.dropFirst())))
+#else
+        exit(productionMain(Array(CommandLine.arguments.dropFirst())))
+#endif
+    }
+}

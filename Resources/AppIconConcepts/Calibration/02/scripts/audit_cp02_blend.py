@@ -17,6 +17,15 @@ if str(SCRIPT_DIR) not in sys.path:
 from cp02_contract import canonical_state_from_report, diff_canonical_states, report_json, validate_scene
 
 
+EXPECTED_STATE_BY_LABEL = {
+    "before": ("before", "before"),
+    "reopened-before-edit": ("before", "before"),
+    "after-one-handle-edit": ("after", "before"),
+    "reopened-after-edit": ("after", "before"),
+    "after-unrelated-3d-edit": ("after", "after"),
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
@@ -25,8 +34,14 @@ def main() -> None:
     parser.add_argument("--previous-state-report")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
 
+    expected_states = EXPECTED_STATE_BY_LABEL.get(args.state_label)
+    if expected_states is None:
+        raise SystemExit(f"unsupported CP02 audit state label: {args.state_label!r}")
     bpy.ops.wm.open_mainfile(filepath=args.input)
-    _objects, report = validate_scene()
+    _objects, report = validate_scene(
+        expected_fixture_state=expected_states[0],
+        expected_probe_state=expected_states[1],
+    )
     report["input"] = args.input
     report["state_label"] = args.state_label
     report["canonical_state"] = canonical_state_from_report(report)
@@ -37,6 +52,7 @@ def main() -> None:
         report["one_handle_delta_from_previous"] = diff_canonical_states(previous_report.get("canonical_state", {}), report["canonical_state"])
         if report["one_handle_delta_from_previous"]["status"] != "passed":
             report["failures"].append("exact one-handle-only canonical delta failed")
+    report["status"] = "passed" if not report["failures"] else "failed"
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report_json(report), encoding="utf-8")

@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from cp02_contract import validate_scene
+from cp02_geometry import UNRELATED_PROBE_EDIT
 
 
 def main() -> None:
@@ -24,12 +25,13 @@ def main() -> None:
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
 
     bpy.ops.wm.open_mainfile(filepath=args.input)
-    _objects, before_report = validate_scene()
+    _objects, before_report = validate_scene(expected_fixture_state="after", expected_probe_state="before")
     if before_report["failures"]:
         raise SystemExit("CP02 validation failed before unrelated 3D edit: " + "; ".join(before_report["failures"]))
     obj = bpy.data.objects["CP02_Unrelated_3D_probe"]
-    obj.data.vertices[0].co = obj.data.vertices[0].co + Vector((1.0, -1.0, 2.0))
-    _objects, after_report = validate_scene()
+    vertex_index = int(UNRELATED_PROBE_EDIT["vertex_index"])
+    obj.data.vertices[vertex_index].co = obj.data.vertices[vertex_index].co + Vector(UNRELATED_PROBE_EDIT["delta"])
+    _objects, after_report = validate_scene(expected_fixture_state="after", expected_probe_state="after")
     if after_report["failures"]:
         raise SystemExit("CP02 validation failed after unrelated 3D edit: " + "; ".join(after_report["failures"]))
     out = Path(args.output)
