@@ -1,9 +1,9 @@
 {
   "artifact_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "bf30b665f256f27338399c6bc5870774fc2229080e0b3af7d03b006faa66a581",
-    "static_audit": "96e8c0e12e996d1d38e40802bc33b6e1cafbc45c677bfb1ab0c8b5eebea21dff",
-    "static_repair_manifest": "e0c11ed0ee6a9399018beeeca2051df59e86db9be9c0f40a0f7021ab647ffbe0"
+    "native_content_manifest": "842c66dd550826cfe854aecdf60784a1b3b9019cd801bf4501325989d0073fb2",
+    "static_audit": "f8ff68412549e97e4d8d3ce2b704e003d011a8acfbd547ea650bb57d7d109e6d",
+    "static_repair_manifest": "e94ebb4bcd2ab323f049bc6c6657d46283dbf84355c8626f718288ee0a8928d3"
   },
   "attempt_id": "CAL02-A1",
   "authority_granted": false,
@@ -24,8 +24,8 @@
     "build-app.sh"
   ],
   "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
-  "production_launcher_binary_sha256": "3fd7261217a51f1f3715b10305dc6f28951fb982341951c1551075931de9f00a",
-  "reviewed_checkpoint_repaired": "e80cac10b6c95fb8ac8e96a3c9ac549772bd8064",
+  "production_launcher_binary_sha256": "b0111dd2ac16cee2692a85180e9a53b6fb9953dbc0a112d92596a7fb4abc5d95",
+  "reviewed_checkpoint_repaired": "455b436b7f119c1a6cbf1ec49d06e6e434525d65",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "tracked_artifacts": [

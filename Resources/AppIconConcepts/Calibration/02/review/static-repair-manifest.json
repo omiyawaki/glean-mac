@@ -9,13 +9,13 @@
   },
   "evidence_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "bf30b665f256f27338399c6bc5870774fc2229080e0b3af7d03b006faa66a581",
-    "native_launcher_compile_transcript": "4c9b356dc51057b7a3b8bae0c35423130c942af2c0ab41925c4849ec841b5df7",
-    "native_launcher_selftest_json": "bc891fadf8570c9e394084fa739cc7f66612e32c6741030f3003bdd7b8d41737",
-    "static_audit": "96e8c0e12e996d1d38e40802bc33b6e1cafbc45c677bfb1ab0c8b5eebea21dff",
-    "static_gate_negative_json": "807ccf175ed80677613e2bca0c7f020383f2a5323dabf11c434466069209cbc1",
-    "status_md": "dbdcd98dc276fa8058fb69f03c57d96d220ffc786a435cc7a8834d6a4a91e362",
-    "workflow": "6416c9055be4914696b19311ff1570784c464cca640515cb695232e912fc9e3c"
+    "native_content_manifest": "842c66dd550826cfe854aecdf60784a1b3b9019cd801bf4501325989d0073fb2",
+    "native_launcher_compile_transcript": "15a4639917fcac6f3f8043ff8377d3b689eebd2dfe483df94cdb20f3d2193103",
+    "native_launcher_selftest_json": "16ff012986cc81d2c03c3ccecfc92bbaf48fcfef5cd385b1a38386fcf6952fb3",
+    "static_audit": "f8ff68412549e97e4d8d3ce2b704e003d011a8acfbd547ea650bb57d7d109e6d",
+    "static_gate_negative_json": "58a319d8e192001782c5ad376becb78da7ff3e676e91fc30ef5d8c10c4a8a6dd",
+    "status_md": "0a9dc9285cb42731a079780bbc03954095ffbfc2cde0981690dc18d752fc94bb",
+    "workflow": "a621d3fc262efb37cffaeed442957d016f2ebc45240eb3c9811aeb5134991021"
   },
   "fixed_plan_file_sha256": "d753f5e1179d1d614007d11f4c26464010e5a7ac9c4d2f62d2312392f6c6b6e5",
   "fixed_plan_sha256": "dcc7fb570afd5d406a58fd3cb7bd4f3ca454968c336f338b25eeb4e234a79af6",
@@ -23,8 +23,8 @@
   "frozen_dag_sha256": "6ebdec3cf535eef4ba99f73e27ccd1b7df3c31849700eda74c6458fb7f622e58",
   "immutable_binding": "The external post-commit review request and signed one-use authorization capsule bind the final pushed commit/tree, sealed preflight, and both independent verdicts. Tracked manifests intentionally do not claim their own future Git commit.",
   "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
-  "production_launcher_binary_sha256": "3fd7261217a51f1f3715b10305dc6f28951fb982341951c1551075931de9f00a",
-  "production_launcher_source_sha256": "ef7fe811b84fe38686b4d4db08713d02a61fe99dd80123194a43d6b9c8f4e7d8",
+  "production_launcher_binary_sha256": "b0111dd2ac16cee2692a85180e9a53b6fb9953dbc0a112d92596a7fb4abc5d95",
+  "production_launcher_source_sha256": "cf5ee729fd04502808535dc61738d38bd1790d8f8863c6a9052f5db42c8d0e2f",
   "rejected_static_checkpoints_preserved": [
     "493c3f0",
     "d32fc00",
@@ -37,11 +37,12 @@
     "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
     "4f67ee7144aa5f3d2fdd730b2149df47544ee812",
     "5ce23915865d43b3fc8f6fc05a17a06db38f0120",
-    "e80cac10b6c95fb8ac8e96a3c9ac549772bd8064"
+    "e80cac10b6c95fb8ac8e96a3c9ac549772bd8064",
+    "455b436b7f119c1a6cbf1ec49d06e6e434525d65"
   ],
-  "reviewed_checkpoint_repaired": "e80cac10b6c95fb8ac8e96a3c9ac549772bd8064",
+  "reviewed_checkpoint_repaired": "455b436b7f119c1a6cbf1ec49d06e6e434525d65",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "target_launches_during_repair": 0,
-  "test_launcher_binary_sha256": "208a75f693f1947359313135b48437b9603dc81205874aa889c880feac030adb"
+  "test_launcher_binary_sha256": "9019de913fad4a526e6fa5a3d70f6def0510f9009a4dab7138840af54628b7eb"
 }

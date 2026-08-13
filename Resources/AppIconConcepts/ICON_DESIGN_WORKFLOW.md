@@ -1156,3 +1156,32 @@ Every future icon-design session must:
 - **Next action:** Regenerate the acyclic tracked evidence, commit and push,
   then create a fresh clean seal and obtain two new independent PASS verdicts
   before issuing execution authority.
+
+### 2026-08-13 — Post-455b436 process-identity race repair
+
+- **Phase:** Background authoring stack setup; pre-attempt native identity
+  repair.
+- **Reviewed artifacts:** Immutable commit
+  `455b436b7f119c1a6cbf1ec49d06e6e434525d65`, clean target-free seal
+  `preflight-2de65449eda2460294ddf86beec0ba28`, both independent PASS
+  verdicts, signed one-use authorization, and durable failure receipt
+  `.build/app-icon-calibration/02/locks/CAL02-A1.pre-attempt-failure.87689.json`.
+- **Decision:** Preserve the full checkpoint and repair the unrelated-process
+  exit race target-free. `CAL02-A1` and its focused-remediation budget remain
+  unconsumed.
+- **Rationale:** PID 1504 disappeared between `proc_listpids`/BSD identity and
+  `proc_pidpath`. The launcher treated an errno-less disappearing unrelated PID
+  as unresolved live identity and failed before nonce consumption, round lock,
+  attempt directory, or child spawn. The fail-closed outcome was safe but too
+  conservative for a kernel-confirmed exit race.
+- **Repair:** Retry `proc_pidpath` boundedly. After each failure, re-read the
+  kernel start-time identity: exit or PID reuse maps to `ESRCH` and may be
+  skipped by the all-process scan; a same-instance live PID that remains
+  unresolved still fails closed. The existing exact-baseline native self-test
+  now measures all three classifications.
+- **Safety:** No target invocation started, the exact two-process target
+  baseline remained unchanged, and no nonce/round lock or attempt directory
+  exists.
+- **Next action:** Regenerate the tracked evidence, commit and push, seal the
+  exact clean checkpoint again, and obtain two fresh PASS verdicts before
+  issuing a new authorization.

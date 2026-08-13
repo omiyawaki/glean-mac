@@ -548,6 +548,20 @@ Updated: 2026-08-13
   round-consumption lock `CAL02-A1.consumed.lock.json`; historical pre-attempt
   failure receipts remain durable evidence but do not make the attempt look
   consumed. Pure fixtures prove both the exclusion and the real-lock gate.
+- Immutable checkpoint `455b436b7f119c1a6cbf1ec49d06e6e434525d65`
+  and target-free seal `preflight-2de65449eda2460294ddf86beec0ba28`
+  passed both fresh independent reviews. The signed launch then failed closed
+  before nonce consumption, round lock, attempt directory, or target launch
+  when unrelated PID 1504 exited between the kernel PID-table read and
+  `proc_pidpath`. Durable receipt
+  `.build/app-icon-calibration/02/locks/CAL02-A1.pre-attempt-failure.87689.json`
+  records `failed_before_attempt_directory` and
+  `target_invocations_started: false`.
+- Preserve `455b436`, its two seals, reviews, authorization, and failure receipt.
+  This remains pre-attempt provenance and consumes neither `CAL02-A1` nor its
+  focused-remediation budget. The successor retries `proc_pidpath` boundedly,
+  skips only when a second kernel identity read proves exit or PID reuse, and
+  continues to fail closed for any still-live unresolved process identity.
 
 ## Storage Disposition
 
@@ -555,20 +569,20 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the target-free A1-namespace repair is still being frozen
+- Archive blocker: the target-free PID-identity race repair is still being frozen
   into an immutable checkpoint. Preserve all active evidence until that checkpoint has
   a sealed preflight, two independent PASS verdicts, and an explicit parent
   authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the A1-namespace repair
+- Target-tool execution is intentionally blocked while the PID-identity repair
   is uncommitted. The first post-review target execution remains
   `CAL02-A1`; its focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Commit and push the target-free A1-namespace repair, run a fresh clean
+Commit and push the target-free PID-identity repair, run a fresh clean
 nonce-bound sealed preflight from that exact immutable checkout, then obtain
 two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
 Icon Composer until the parent verifies those exact bindings and explicitly

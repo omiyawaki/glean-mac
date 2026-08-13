@@ -225,6 +225,28 @@ func sameProcessInstance(_ left: StableProcessIdentity, _ right: StableProcessId
         && left.startMicroseconds == right.startMicroseconds
 }
 
+/// `proc_listpids` is only a point-in-time enumeration. A short-lived,
+/// unrelated process may disappear between the successful BSD-info read and
+/// `proc_pidpath`; that is absence, not unresolved live identity. Treat the
+/// failure as skippable only when a second kernel read proves the PID vanished
+/// or now names a different process instance. A still-live same-instance PID
+/// remains fail-closed.
+func processIdentityPathFailureProvesAbsenceOrReuse(
+    initial: proc_bsdinfo,
+    confirmationObserved: Int32,
+    confirmation: proc_bsdinfo,
+    existenceProbe: Int32,
+    existenceErrno: Int32
+) -> Bool {
+    let expected = Int32(MemoryLayout<proc_bsdinfo>.size)
+    if confirmationObserved == 0 {
+        return existenceProbe != 0 && existenceErrno == ESRCH
+    }
+    guard confirmationObserved == expected else { return false }
+    return confirmation.pbi_start_tvsec != initial.pbi_start_tvsec
+        || confirmation.pbi_start_tvusec != initial.pbi_start_tvusec
+}
+
 func stableProcessIdentityChecked(_ pid: pid_t) throws -> StableProcessIdentity {
     guard pid > 0 else {
         throw NSError(domain: "cal02.process", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid process id \(pid)"])
@@ -236,16 +258,41 @@ func stableProcessIdentityChecked(_ pid: pid_t) throws -> StableProcessIdentity 
         let code = observed < 0 ? errno : ESRCH
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo identity resolution failed for pid \(pid): observed \(observed), expected \(expected)"])
     }
-    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-    let pathCount = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-    guard pathCount > 0 else {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "proc_pidpath identity resolution failed for pid \(pid)"])
+    for attempt in 0..<3 {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let pathCount = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        if pathCount > 0 {
+            return StableProcessIdentity(
+                pid: pid,
+                startSeconds: info.pbi_start_tvsec,
+                startMicroseconds: UInt64(info.pbi_start_tvusec),
+                executablePath: String(cString: buffer)
+            )
+        }
+        var confirmation = proc_bsdinfo()
+        let confirmationObserved = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &confirmation, expected)
+        errno = 0
+        let existenceProbe = kill(pid, 0)
+        let existenceErrno = errno
+        if processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: info,
+            confirmationObserved: confirmationObserved,
+            confirmation: confirmation,
+            existenceProbe: existenceProbe,
+            existenceErrno: existenceErrno
+        ) {
+            throw NSError(
+                domain: NSPOSIXErrorDomain,
+                code: Int(ESRCH),
+                userInfo: [NSLocalizedDescriptionKey: "process exited or PID was reused during proc_pidpath identity resolution for pid \(pid)"]
+            )
+        }
+        if attempt < 2 { usleep(1_000) }
     }
-    return StableProcessIdentity(
-        pid: pid,
-        startSeconds: info.pbi_start_tvsec,
-        startMicroseconds: UInt64(info.pbi_start_tvusec),
-        executablePath: String(cString: buffer)
+    throw NSError(
+        domain: NSPOSIXErrorDomain,
+        code: Int(EIO),
+        userInfo: [NSLocalizedDescriptionKey: "proc_pidpath identity resolution failed for still-live pid \(pid) after bounded retries"]
     )
 }
 

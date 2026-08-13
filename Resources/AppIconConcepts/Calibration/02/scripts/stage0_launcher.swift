@@ -3672,10 +3672,70 @@ time.sleep(10)
         let initialBytes = try JSONSerialization.data(withJSONObject: initialTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
         let finalBytes = try JSONSerialization.data(withJSONObject: finalTargetProcessSnapshot, options: [.sortedKeys, .withoutEscapingSlashes])
         let unchanged = initialBytes == finalBytes
-        checks["pre_existing_target_process_baseline_unchanged"] = checkRow(unchanged, [
+        var initial = proc_bsdinfo()
+        initial.pbi_start_tvsec = 100
+        initial.pbi_start_tvusec = 200
+        var same = initial
+        var reused = initial
+        reused.pbi_start_tvusec = 201
+        let vanishedPIDIsAbsence = processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: 0,
+            confirmation: same,
+            existenceProbe: -1,
+            existenceErrno: ESRCH
+        )
+        let reusedPIDIsAbsence = processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: Int32(MemoryLayout<proc_bsdinfo>.size),
+            confirmation: reused,
+            existenceProbe: 0,
+            existenceErrno: 0
+        )
+        let unresolvedLivePIDFailsClosed = !processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: Int32(MemoryLayout<proc_bsdinfo>.size),
+            confirmation: same,
+            existenceProbe: 0,
+            existenceErrno: 0
+        )
+        let zeroByteLivePIDFailsClosed = !processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: 0,
+            confirmation: same,
+            existenceProbe: 0,
+            existenceErrno: 0
+        )
+        let confirmationAPIFailureFailsClosed = !processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: -1,
+            confirmation: same,
+            existenceProbe: 0,
+            existenceErrno: 0
+        )
+        let partialConfirmationFailsClosed = !processIdentityPathFailureProvesAbsenceOrReuse(
+            initial: initial,
+            confirmationObserved: 1,
+            confirmation: same,
+            existenceProbe: 0,
+            existenceErrno: 0
+        )
+        let pathRaceClassificationPassed = vanishedPIDIsAbsence
+            && reusedPIDIsAbsence
+            && unresolvedLivePIDFailsClosed
+            && zeroByteLivePIDFailsClosed
+            && confirmationAPIFailureFailsClosed
+            && partialConfirmationFailsClosed
+        checks["pre_existing_target_process_baseline_unchanged"] = checkRow(unchanged && pathRaceClassificationPassed, [
             "baseline_process_count": initialTargetProcessSnapshot.count,
             "baseline": initialTargetProcessSnapshot,
             "final": finalTargetProcessSnapshot,
+            "vanished_unrelated_pid_classified_as_absent": vanishedPIDIsAbsence,
+            "reused_pid_classified_as_absent": reusedPIDIsAbsence,
+            "still_live_unresolved_pid_fails_closed": unresolvedLivePIDFailsClosed,
+            "zero_byte_confirmation_live_pid_fails_closed": zeroByteLivePIDFailsClosed,
+            "confirmation_api_failure_fails_closed": confirmationAPIFailureFailsClosed,
+            "partial_confirmation_fails_closed": partialConfirmationFailsClosed,
             "policy": "only the exact pre-existing target-process baseline may persist during target-free self-test",
         ])
     } catch {
