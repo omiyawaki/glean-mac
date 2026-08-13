@@ -19,13 +19,22 @@ from typing import Any
 
 from verify_cp02_stage0 import (
     CAL,
+    CP02_ACCEPTANCE_INPUT_IDS,
     EXPECTED_GROUP_SVGS,
+    EXPECTED_QUERY_BOUNDS,
+    FINAL_MANIFEST_COMMAND_IDS,
     FROZEN_PROOF_MANIFEST,
     PRODUCTION_LAUNCHER,
     ROOT,
     TEST_LAUNCHER,
+    TOOLCHAIN_VALIDATION_INPUT_IDS,
+    calculate_mask_metrics,
+    canonical_state_delta,
+    cubic_path_bounds,
     frozen_proof_inventory,
+    parse_git_ls_tree_z,
     validate_svg,
+    verify_cubic_path_data,
     verify_frozen_proof_gate,
 )
 
@@ -33,6 +42,22 @@ from verify_cp02_stage0 import (
 OUT = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negative.json"
 LOG_DIR = ROOT / ".build/app-icon-calibration/02/logs/static-gate-negatives-native"
 TARGET_PROCESS_NAMES = ("Blender", "Inkscape", "ictool", "Icon Composer")
+
+PAPER_D = (
+    "M 202 756 C 254 813 659 856 796 786 "
+    "C 863 692 718 159 842 260 "
+    "C 718 159 390 132 248 214 "
+    "C 128 363 168 712 202 756 Z"
+)
+COVER_D = (
+    "M 130 812 C 202 904 492 936 684 844 "
+    "C 830 782 748 200 904 356 "
+    "C 748 200 546 86 340 144 "
+    "C 172 312 86 738 130 812 Z "
+    "M 462 566 C 516 614 594 594 646 530 "
+    "C 704 456 482 376 556 388 "
+    "C 482 376 410 528 462 566 Z"
+)
 
 
 def utc_now() -> str:
@@ -155,6 +180,185 @@ def frozen_proof_negative_fixture() -> dict[str, Any]:
     }
 
 
+def git_ls_tree_parser_fixtures() -> dict[str, Any]:
+    rel = "Resources/AppIconConcepts/ArchivalPacket.icon/Data.json"
+    oid = "a" * 40
+    valid = f"100644 blob {oid}\t{rel}\0".encode()
+    tab_rel = "Resources/AppIconConcepts/ArchivalPacket.icon/with\ttab.json"
+    tab_valid = f"100644 blob {oid}\t{tab_rel}\0".encode()
+    cases = {
+        "git_lsz_valid_record_accepted": parse_git_ls_tree_z(valid, rel) == oid,
+        "git_lsz_tab_path_record_accepted": parse_git_ls_tree_z(tab_valid, tab_rel) == oid,
+    }
+    negative_cases = {
+        "git_lsz_missing_record_rejected": b"",
+        "git_lsz_duplicate_record_rejected": valid + valid,
+        "git_lsz_malformed_record_rejected": f"100644 blob {oid} {rel}\0".encode(),
+        "git_lsz_unexpected_path_rejected": f"100644 blob {oid}\tother/path\0".encode(),
+    }
+    checks = {
+        name: {"failed_before_target": passed, "target_spawn_count": 0, "child_pid_present": False}
+        for name, passed in cases.items()
+    }
+    for name, payload in negative_cases.items():
+        try:
+            parse_git_ls_tree_z(payload, rel)
+            rejected = False
+        except ValueError:
+            rejected = True
+        checks[name] = {"failed_before_target": rejected, "target_spawn_count": 0, "child_pid_present": False}
+    return checks
+
+
+def svg_compound_and_bounds_fixtures() -> dict[str, Any]:
+    tmp = Path(tempfile.mkdtemp(prefix="cal02-svg-positive-native-", dir=str(ROOT / ".build/app-icon-calibration/02/logs")))
+    ns = "http://www.w3.org/2000/svg"
+    valid = (
+        f'<svg xmlns="{ns}" width="1024" height="1024" viewBox="0 0 1024 1024">'
+        '<g id="LAYER_PAPER" data-cal02-group="Paper" data-cal02-order="1">'
+        f'<path id="PATH_PAPER_OUTER" data-cal02-order="1" d="{PAPER_D}" fill="#ebe6d1" fill-rule="nonzero"/></g>'
+        '<g id="LAYER_COVER" data-cal02-group="Cover" data-cal02-order="2">'
+        f'<path id="PATH_COVER_COMPOUND" data-cal02-order="2" d="{COVER_D}" fill="#2e3847" fill-rule="evenodd"/></g>'
+        "</svg>"
+    )
+    valid_path = tmp / "cp02-review.svg"
+    valid_path.write_text(valid, encoding="utf-8")
+    valid_report = validate_svg(valid_path)
+    open_path_failures = verify_cubic_path_data(COVER_D.replace(" Z M", " M"), 2)
+    extra_token_failures = verify_cubic_path_data(COVER_D + " L 0 0", 2)
+    nan_failures = verify_cubic_path_data(COVER_D.replace("830", "NaN", 1), 2)
+    perturbed = tuple(value + 2.0 for value in cubic_path_bounds(PAPER_D))
+    expected_paper = EXPECTED_QUERY_BOUNDS["PATH_PAPER_OUTER"]
+    expected_cover = EXPECTED_QUERY_BOUNDS["PATH_COVER_COMPOUND"]
+    return {
+        "svg_compound_valid_review_accepted": {
+            "failed_before_target": not valid_report["failures"],
+            "failures": valid_report["failures"],
+            "path_bounds": valid_report.get("path_bounds"),
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "svg_open_compound_path_rejected": {"failed_before_target": bool(open_path_failures), "failures": open_path_failures, "target_spawn_count": 0, "child_pid_present": False},
+        "svg_extra_path_tokens_rejected": {"failed_before_target": bool(extra_token_failures), "failures": extra_token_failures, "target_spawn_count": 0, "child_pid_present": False},
+        "svg_nonfinite_path_coordinate_rejected": {"failed_before_target": bool(nan_failures), "failures": nan_failures, "target_spawn_count": 0, "child_pid_present": False},
+        "cubic_extrema_paper_bounds_match_contract": {
+            "failed_before_target": cubic_path_bounds(PAPER_D) == expected_paper,
+            "observed": cubic_path_bounds(PAPER_D),
+            "expected": expected_paper,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "cubic_extrema_cover_bounds_match_contract": {
+            "failed_before_target": cubic_path_bounds(COVER_D) == expected_cover,
+            "observed": cubic_path_bounds(COVER_D),
+            "expected": expected_cover,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "cubic_extrema_perturbed_bounds_rejected": {
+            "failed_before_target": perturbed != expected_paper,
+            "observed": perturbed,
+            "expected": expected_paper,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+    }
+
+
+def parity_and_state_fixtures() -> dict[str, Any]:
+    size = 32
+    base = [False] * (size * size)
+    shifted = [False] * (size * size)
+    distant = [False] * (size * size)
+    for y in range(4, 12):
+        for x in range(4, 12):
+            base[y * size + x] = True
+            shifted[y * size + x] = True
+            distant[y * size + x] = True
+    shifted[11 * size + 11] = False
+    shifted[12 * size + 12] = True
+    distant[24 * size + 24] = True
+    positive_metrics = calculate_mask_metrics(base, base, size)
+    shifted_metrics = calculate_mask_metrics(base, shifted, size)
+    distant_metrics = calculate_mask_metrics(base, distant, size)
+    before_state = {
+        "objects": [
+            {
+                "semantic_object_id": "PATH_COVER_COMPOUND",
+                "splines": [
+                    {
+                        "semantic_spline_id": "PATH_COVER_COMPOUND:spline0",
+                        "points": [
+                            {"semantic_point_id": "PATH_COVER_COMPOUND:spline0:point1", "handle_right": [812.0, 266.0, 0.0], "handle_right_type": "FREE"}
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    after_state = json.loads(json.dumps(before_state))
+    after_state["objects"][0]["splines"][0]["points"][0]["handle_right"] = [830.0, 242.0, 0.0]
+    extra_state = json.loads(json.dumps(after_state))
+    extra_state["objects"][0]["splines"][0]["points"][0]["handle_right_type"] = "ALIGNED"
+    return {
+        "parity_identical_masks_pass": {
+            "failed_before_target": positive_metrics["iou"] == 1.0 and positive_metrics["output_pixel_boundary_discrepancy"] == 0,
+            "metrics": positive_metrics,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "parity_distant_one_pixel_defect_rejected": {
+            "failed_before_target": distant_metrics["output_pixel_boundary_discrepancy"] > 1,
+            "metrics": distant_metrics,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "parity_adjacent_small_defect_measured": {
+            "failed_before_target": shifted_metrics["output_pixel_boundary_discrepancy"] >= 1,
+            "metrics": shifted_metrics,
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "canonical_one_handle_delta_recomputed": {
+            "failed_before_target": canonical_state_delta(before_state, after_state)["status"] == "passed",
+            "delta": canonical_state_delta(before_state, after_state),
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "canonical_extra_field_delta_rejected": {
+            "failed_before_target": canonical_state_delta(before_state, extra_state)["status"] == "failed",
+            "delta": canonical_state_delta(before_state, extra_state),
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+    }
+
+
+def row_set_fixtures() -> dict[str, Any]:
+    return {
+        "toolchain_row_set_exact_count": {
+            "failed_before_target": len(TOOLCHAIN_VALIDATION_INPUT_IDS) == 4,
+            "count": len(TOOLCHAIN_VALIDATION_INPUT_IDS),
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "cp02_acceptance_row_set_excludes_self_validator": {
+            "failed_before_target": len(CP02_ACCEPTANCE_INPUT_IDS) == 33 and "validate_cp02_full_report" not in CP02_ACCEPTANCE_INPUT_IDS,
+            "count": len(CP02_ACCEPTANCE_INPUT_IDS),
+            "last": CP02_ACCEPTANCE_INPUT_IDS[-1],
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+        "final_manifest_row_set_includes_self_validator": {
+            "failed_before_target": len(FINAL_MANIFEST_COMMAND_IDS) == 34 and FINAL_MANIFEST_COMMAND_IDS[-1] == "validate_cp02_full_report",
+            "count": len(FINAL_MANIFEST_COMMAND_IDS),
+            "last": FINAL_MANIFEST_COMMAND_IDS[-1],
+            "target_spawn_count": 0,
+            "child_pid_present": False,
+        },
+    }
+
+
 def selftest_positive_fixture() -> dict[str, Any]:
     out = LOG_DIR / "native-launcher-selftest.json"
     result = run([str(TEST_LAUNCHER), "--self-test", str(out)])
@@ -219,7 +423,11 @@ def main() -> int:
         "target_spawn_count": 0,
         "child_pid_present": False,
     }
+    checks.update(row_set_fixtures())
+    checks.update(git_ls_tree_parser_fixtures())
     checks.update(svg_negative_fixtures())
+    checks.update(svg_compound_and_bounds_fixtures())
+    checks.update(parity_and_state_fixtures())
     checks.update(frozen_proof_negative_fixture())
 
     failures = [name for name, result in checks.items() if not result.get("failed_before_target") or result.get("target_spawn_count", 0) != 0]

@@ -1002,3 +1002,53 @@ Every future icon-design session must:
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-13 — Eighth Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Immutable commit
+  `ecd1e8a98ff55255988e6ec93d205ba56a998d79`, its target-free
+  `AUDIT_READY` handoff
+  `th1:9d8f38636b232ceb065f19a0a54d612fcc7964a8999a86376ed4325271400dd0`,
+  and two independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `ecd1e8a` is preserved as
+  the eighth reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The reviewers found that the acceptance row sets still had a
+  self-referential contradiction, frozen-proof Git parsing needed exact
+  `ls-tree -z` grammar, compound SVG path parsing and Inkscape bounds needed
+  real geometric validation, parity and one-handle state deltas had to be
+  recomputed from source evidence, immutable runtime bindings needed mid-run
+  revalidation, and report/path/process supervision evidence required tighter
+  fail-closed validation.
+- **Next action:** Repair strictly target-free, launch zero Blender, Inkscape,
+  `ictool`, or Icon Composer processes, commit and push, then stop at
+  `AUDIT_READY` for another independent read-only review.
+
+### 2026-08-13 — Eighth Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Native Stage 0 launcher with explicit toolchain,
+  CP02-acceptance, and final-manifest row sets; exact `git ls-tree -z`
+  frozen-proof parser; compound cubic SVG grammar; cubic-extrema semantic
+  bounds; source-mask parity recomputation; canonical state-delta
+  recomputation; unrelated-3D probe proof; target-free native self-test;
+  static negative tests; static audit; and continuous process inventory.
+- **Decision:** Record `AUDIT_READY` for parent independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The full CP02 validator now receives exactly the producer and
+  target-command rows it can observe before execution, while the native
+  launcher/final-manifest verifier validates the validator rows afterward.
+  Frozen proof Git binding uses the real null-delimited tree-record grammar,
+  SVG acceptance consumes all compound cubic subpaths, query bounds derive
+  from authoritative cubic extrema, parity reloads and recomputes source-mask
+  metrics, and state deltas are recomputed from canonical state documents.
+- **Retained traits:** All prior rejected checkpoints remain preserved, the
+  approved non-target foreground policy remains unchanged, no target process
+  launched during this repair, protected shipping icon/application/palette/
+  packaging/apple-app-tools paths remain untouched, and no Glean icon
+  candidate, palette, material treatment, or shipping replacement is
+  authorized.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.

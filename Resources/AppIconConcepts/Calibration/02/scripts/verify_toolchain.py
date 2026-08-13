@@ -455,7 +455,11 @@ def main() -> int:
 
     lock["validation_status"] = "passed" if not failures else "failed"
     lock["validation_failures"] = failures
-    out = CAL / "toolchain-lock.json"
+    out = target_results_path.parent / "toolchain-lock.validated.json"
+    if not str(out.resolve()).startswith(str(target_results_path.parent.parent.resolve()) + "/"):
+        failures.append("toolchain validator output path escaped attempt root")
+        lock["validation_status"] = "failed"
+        lock["validation_failures"] = failures
     out.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(out)
     return 0 if not failures else 1

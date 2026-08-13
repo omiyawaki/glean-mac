@@ -121,20 +121,78 @@ def downsample_threshold(width: int, height: int, alpha: list[int]) -> list[bool
     return out
 
 
-def boundary(mask: list[bool]) -> set[int]:
+def boundary(mask: list[bool], size: int = OUTPUT_SIZE) -> set[int]:
     out: set[int] = set()
-    for y in range(OUTPUT_SIZE):
-        for x in range(OUTPUT_SIZE):
-            idx = y * OUTPUT_SIZE + x
+    for y in range(size):
+        for x in range(size):
+            idx = y * size + x
             value = mask[idx]
             for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                if nx < 0 or ny < 0 or nx >= OUTPUT_SIZE or ny >= OUTPUT_SIZE:
+                if nx < 0 or ny < 0 or nx >= size or ny >= size:
                     out.add(idx)
                     break
-                if mask[ny * OUTPUT_SIZE + nx] != value:
+                if mask[ny * size + nx] != value:
                     out.add(idx)
                     break
     return out
+
+
+def chessboard_distance_to_sources(sources: set[int], size: int = OUTPUT_SIZE) -> list[int]:
+    inf = size * 4
+    distance = [inf] * (size * size)
+    queue: list[int] = []
+    for idx in sources:
+        distance[idx] = 0
+        queue.append(idx)
+    head = 0
+    while head < len(queue):
+        idx = queue[head]
+        head += 1
+        x = idx % size
+        y = idx // size
+        next_distance = distance[idx] + 1
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx == 0 and dy == 0:
+                    continue
+                nx = x + dx
+                ny = y + dy
+                if nx < 0 or ny < 0 or nx >= size or ny >= size:
+                    continue
+                nidx = ny * size + nx
+                if next_distance < distance[nidx]:
+                    distance[nidx] = next_distance
+                    queue.append(nidx)
+    return distance
+
+
+def bidirectional_boundary_distance(left_boundary: set[int], right_boundary: set[int], size: int = OUTPUT_SIZE) -> int:
+    if not left_boundary and not right_boundary:
+        return 0
+    if not left_boundary or not right_boundary:
+        return size
+    right_distance = chessboard_distance_to_sources(right_boundary, size)
+    left_distance = chessboard_distance_to_sources(left_boundary, size)
+    left_to_right = max(right_distance[idx] for idx in left_boundary)
+    right_to_left = max(left_distance[idx] for idx in right_boundary)
+    return max(left_to_right, right_to_left)
+
+
+def calculate_mask_metrics(blender: list[bool], inkscape: list[bool], size: int = OUTPUT_SIZE) -> dict:
+    intersection = sum(1 for left, right in zip(blender, inkscape) if left and right)
+    union = sum(1 for left, right in zip(blender, inkscape) if left or right)
+    iou = 1.0 if union == 0 else intersection / union
+    blender_boundary = boundary(blender, size)
+    inkscape_boundary = boundary(inkscape, size)
+    discrepancy = len(blender_boundary.symmetric_difference(inkscape_boundary))
+    boundary_distance = bidirectional_boundary_distance(blender_boundary, inkscape_boundary, size)
+    return {
+        "intersection_pixels": intersection,
+        "union_pixels": union,
+        "iou": iou,
+        "boundary_symmetric_difference_pixels": discrepancy,
+        "output_pixel_boundary_discrepancy": boundary_distance,
+    }
 
 
 def main() -> int:
@@ -147,12 +205,7 @@ def main() -> int:
     iw, ih, ia = read_png_alpha(args.inkscape_mask)
     blender = downsample_threshold(bw, bh, ba)
     inkscape = downsample_threshold(iw, ih, ia)
-    intersection = sum(1 for left, right in zip(blender, inkscape) if left and right)
-    union = sum(1 for left, right in zip(blender, inkscape) if left or right)
-    iou = 1.0 if union == 0 else intersection / union
-    blender_boundary = boundary(blender)
-    inkscape_boundary = boundary(inkscape)
-    discrepancy = len(blender_boundary.symmetric_difference(inkscape_boundary))
+    metrics = calculate_mask_metrics(blender, inkscape)
     report = {
         "schema_version": 1,
         "generated_at": utc_now(),
@@ -164,14 +217,15 @@ def main() -> int:
         "inkscape_mask": str(args.inkscape_mask),
         "inkscape_mask_sha256": sha256(args.inkscape_mask),
         "output_size": OUTPUT_SIZE,
-        "intersection_pixels": intersection,
-        "union_pixels": union,
-        "iou": iou,
+        "intersection_pixels": metrics["intersection_pixels"],
+        "union_pixels": metrics["union_pixels"],
+        "iou": metrics["iou"],
         "required_iou": 0.999,
-        "boundary_symmetric_difference_pixels": discrepancy,
-        "output_pixel_boundary_discrepancy": 0 if discrepancy == 0 else 1 if discrepancy <= max(len(blender_boundary), len(inkscape_boundary), 1) * 0.002 else 2,
+        "boundary_metric": "bidirectional chessboard distance between thresholded output-pixel boundaries",
+        "boundary_symmetric_difference_pixels": metrics["boundary_symmetric_difference_pixels"],
+        "output_pixel_boundary_discrepancy": metrics["output_pixel_boundary_discrepancy"],
         "required_output_pixel_boundary_discrepancy_max": 1,
-        "status": "passed" if iou >= 0.999 and (0 if discrepancy == 0 else 1 if discrepancy <= max(len(blender_boundary), len(inkscape_boundary), 1) * 0.002 else 2) <= 1 else "failed",
+        "status": "passed" if metrics["iou"] >= 0.999 and metrics["output_pixel_boundary_discrepancy"] <= 1 else "failed",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

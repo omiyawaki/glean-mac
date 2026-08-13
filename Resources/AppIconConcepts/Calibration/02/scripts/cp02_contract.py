@@ -400,6 +400,16 @@ def _validate_probe(roots: dict[str, bpy.types.Collection], failures: list[str])
         if not (_finite(co.x) and _finite(co.y) and _finite(co.z)):
             failures.append(f"{obj.name} has nonfinite mesh vertex {vertex.index}: {tuple(co)}")
     report["vertex_count"] = len(obj.data.vertices)
+    report["vertices"] = [
+        {"index": vertex.index, "co": [_round(vertex.co.x), _round(vertex.co.y), _round(vertex.co.z)]}
+        for vertex in obj.data.vertices
+    ]
+    report["mesh_state"] = {
+        "semantic_id": obj.get("cal02_semantic_id"),
+        "mesh_name": obj.data.name,
+        "vertex_count": len(obj.data.vertices),
+        "vertices": report["vertices"],
+    }
     return report
 
 

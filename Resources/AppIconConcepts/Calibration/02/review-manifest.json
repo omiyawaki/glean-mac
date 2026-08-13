@@ -1,16 +1,16 @@
 {
   "artifact_sha256": {
-    "frozen_proof_manifest": "20c0d4badf4f86255d58ee4c27e11d9b55aac9ea2d5b235eea8962c5237f5c63",
-    "native_content_manifest": "a2b62d890bbabe2412495e91104696d8b63c5af570d49a52e021b3fbba2301e9",
-    "native_selftest_json": "f43463e3bb17c8ceedab286692e56a57a14c86f7f098d7ed74205241a1062fdd",
-    "process_inventory_json": "de3458cfb3d6d68ac7f421ff07ef1bc74c0ef1fd256ce4f23d813b2fff17f882",
-    "static_audit": "6d5a862523195c951b0397667ca81a797751d79bf0eef029fdfebf0eff2896fb",
-    "static_negative_json": "04b504b24b8c930dd5af3ce833c954c71c7b4274d4fb3a3cc2b552b505803043",
-    "static_repair_manifest": "44f21c9a748e5ac5b142563a71563531398161654cb1d8fc8e01bb348cb11d06"
+    "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
+    "native_content_manifest": "9ad571ec18bd38228b1d600b20c96980903668f5a12bfdda0676a7b13ca8c26a",
+    "native_selftest_json": "a7c17a7524ecbd66f208cd2b83abb4b7fcc1935ae754b01b2e9bcafcb6460a76",
+    "process_inventory_json": "0c0ade9dd1a8c9b1be048e72f1e63785de62c7c6636b6ba931b70b3060438153",
+    "static_audit": "cc9239972329df42bfd8f293f9ace695b6bc6401011a7511c53234adb7db7e71",
+    "static_negative_json": "e02458d8d35f3de879325dd7ceb4e965700c58d7ff4aaee9e6b596367ccf951d",
+    "static_repair_manifest": "168b24c18e1d4458b512ebe99700c7e85cdea5d04a4da3b0ac37a7b69f61d661"
   },
   "attempt_id": "CAL02-A1",
   "cal02_a1_status": "unconsumed",
-  "generated_at": "2026-08-13T02:05:38Z",
+  "generated_at": "2026-08-13T05:51:54Z",
   "hash_algorithm": "sha256",
   "protected_path_diff_checks": [
     {
@@ -21,17 +21,19 @@
         "Package.swift",
         "build-app.sh",
         "APPLE_APP_MAP.md",
-        "AppleAppBlueprint.yaml"
+        "AppleAppBlueprint.yaml",
+        "Resources/AppIconConcepts/ArchivalPacket.icon"
       ],
       "status": "passed"
     }
   ],
-  "reviewed_checkpoint_repaired": "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7",
+  "reviewed_checkpoint_repaired": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "tracked_artifacts": [
     "Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json",
     "Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
+    "Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
     "Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
     "Resources/AppIconConcepts/Calibration/02/STATUS.md",
     "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"
@@ -52,6 +54,7 @@
     "static gate readback: passed, authority_granted=false",
     "swift test: passed (230 tests, 1 skipped, 0 failures)",
     "git diff --check: passed",
-    "json validation: passed"
+    "json validation: passed",
+    "protected-path diff proof: passed with no changed protected paths"
   ]
 }

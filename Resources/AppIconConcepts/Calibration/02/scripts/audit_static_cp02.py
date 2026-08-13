@@ -100,7 +100,7 @@ def main() -> int:
     require("validate_toolchain_report" in launcher and "verify_toolchain.py" in launcher, "native launcher DAG lacks mandatory pure toolchain validator row", failures)
     require("validate_cp02_full_report" in launcher and "verify_cp02_stage0.py" in launcher, "native launcher DAG lacks mandatory full CP02 validator row", failures)
     require("writeTargetResultsInput" in launcher and "writeAcceptanceInput" in launcher, "native launcher does not create exact validator input manifests", failures)
-    require("mandatory acceptance validation rows did not pass" in launcher, "native launcher can pass without acceptance validator rows", failures)
+    require("mandatory validation rows did not pass" in launcher and "validateFinalManifestRows" in launcher, "native launcher can pass without acceptance/final validator rows", failures)
     require("validateToolchainMetadataBeforeTargets" in launcher and "strict pre-target toolchain metadata failed" in launcher and "blender-sha256" in launcher and "declared-ictool-generation-27" in launcher, "native launcher lacks strict target-free metadata toolchain gate", failures)
     require("validateFrozenProofBeforeIctool" in launcher and "frozen proof file inventory/hash/git-blob mismatch" in launcher, "native launcher lacks frozen ArchivalPacket pre-ictool gate", failures)
     require("validateStaticEvidenceManifest(plan:" in launcher and "frozen_dag_sha256" in launcher, "native launcher does not bind reviewed static evidence/DAG hash", failures)
@@ -115,24 +115,31 @@ def main() -> int:
     require("descendantPIDsChecked" in launcher and "proc_pidpath failed for descendant" in launcher, "native launcher process discovery is not fail-closed for relevant target rows", failures)
     require("NSWorkspace.didActivateApplicationNotification" in launcher and "NSWorkspace.willSleepNotification" in launcher and "NSWorkspace.sessionDidResignActiveNotification" in launcher, "native launcher lacks activation/session observers before baseline", failures)
     require("output_artifact_hashes" in launcher and "commandOutputArtifactHashes" in launcher, "native launcher reports do not bind output artifact hashes", failures)
-    require("executed_selftest_argv" in launcher and "selftestViolationFixture" in launcher, "native self-test does not declare measured target-free argv policy", failures)
+    require("executed_selftest_argv" in launcher and "selftestViolationFixture" in launcher and "distinct_fixture_behavior" in launcher, "native self-test does not declare measured distinct target-free argv policy", failures)
 
     require("pure validator" in verifier and "Production target execution belongs only" in verifier, "verify_cp02_stage0.py is not a pure validator", failures)
     require("subprocess.run" not in verifier or "ls-tree" in verifier, "verify_cp02_stage0.py contains unexpected process launch path", failures)
     require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier and "validate_audit_pair" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
     require("produce_cp02_alpha_parity" in verifier and "validate_toolchain_report" in verifier and "validate_cp02_full_report" in verifier, "verify_cp02_stage0.py does not include acceptance producer/validator rows in expected DAG", failures)
+    require("TOOLCHAIN_VALIDATION_INPUT_IDS" in verifier and "CP02_ACCEPTANCE_INPUT_IDS" in verifier and "FINAL_MANIFEST_COMMAND_IDS" in verifier, "verify_cp02_stage0.py lacks explicit row-set split", failures)
+    require('"validate_cp02_full_report" not in CP02_ACCEPTANCE_INPUT_IDS' in negative_source and "cp02_acceptance_row_set_excludes_self_validator" in negative_source, "row-set self-reference fixture missing", failures)
     require("EXPECTED_GROUP_SVGS" in verifier and "data-cal02-group" in verifier and "duplicate SVG IDs" in verifier, "SVG semantic acceptance checks are incomplete", failures)
     require("verify_frozen_proof_gate" in verifier and "frozen proof inventory SHA-256 mismatch" in verifier, "frozen ArchivalPacket proof gate missing", failures)
-    require("SUPERSAMPLE_SCALE = 4" in verifier and "ALPHA_THRESHOLD = 128" in verifier and "parity IoU below threshold" in verifier, "declared supersampled parity constants/gate missing", failures)
-    require("verify_cubic_path_data" in verifier and "closed path must contain at least three cubic segments" in verifier, "SVG cubic path grammar/closure validator missing", failures)
-    require("EXPECTED_QUERY_BOUNDS" in verifier and "724.0" in verifier and "850.0" in verifier and "1024.0, 1024.0" not in verifier.partition("EXPECTED_QUERY_BOUNDS = {")[2].partition("}")[0], "Inkscape bounds contract is still impossible/full-canvas", failures)
+    require("parse_git_ls_tree_z" in verifier and '"ls-tree", "-z"' in verifier and "expected exactly one git ls-tree record" in verifier, "frozen-proof git ls-tree parser is not exact/-z", failures)
+    require("calculate_mask_metrics" in verifier and "parity recomputation failed" in verifier and "output_pixel_boundary_discrepancy" in verifier, "CP02 validator does not recompute parity from masks", failures)
+    require("SUPERSAMPLE_SCALE" in verifier and "ALPHA_THRESHOLD" in verifier and "parity IoU below threshold" in verifier, "declared supersampled parity constants/gate missing", failures)
+    require("parse_cubic_path_data" in verifier and "subpath count mismatch" in verifier and "path data was not completely consumed" in verifier, "SVG compound cubic path grammar/closure validator missing", failures)
+    require("cubic_path_bounds" in verifier and "EXPECTED_SEMANTIC_BOUNDS" in verifier and "cubic-extrema semantic bounds mismatch" in verifier, "SVG bounds are not derived by cubic-extrema evaluation", failures)
+    require("EXPECTED_QUERY_BOUNDS" in verifier and "674.772" in verifier and "785.414" in verifier and "1024.0, 1024.0" not in verifier.partition("EXPECTED_QUERY_BOUNDS = {")[2].partition("}")[0], "Inkscape bounds contract is still impossible/full-canvas", failures)
     require("SVG byte determinism/unrelated-3D isolation failed" in verifier, "Stage 0 validator does not enforce SVG determinism and unrelated-3D isolation", failures)
-    require("exact one-handle-only canonical delta" in verifier, "Stage 0 validator does not enforce one-handle-only canonical delta", failures)
+    require("canonical_state_delta" in verifier and "embedded one-handle delta does not match validator recomputation" in verifier, "Stage 0 validator does not recompute one-handle-only canonical delta", failures)
+    require("unrelated-3D edit did not change the sanctioned probe mesh state" in verifier, "Stage 0 validator does not prove unrelated 3D probe changed", failures)
     require("calculate_cp02_parity.py" in files, "real parity producer script missing", failures)
-    require("read_png_alpha" in files.get("calculate_cp02_parity.py", "") and "downsample_threshold" in files.get("calculate_cp02_parity.py", ""), "parity producer does not implement PNG alpha downsample calculation", failures)
+    require("read_png_alpha" in files.get("calculate_cp02_parity.py", "") and "downsample_threshold" in files.get("calculate_cp02_parity.py", "") and "bidirectional_boundary_distance" in files.get("calculate_cp02_parity.py", ""), "parity producer does not implement PNG alpha downsample and spatial boundary calculation", failures)
 
     require("never launches Blender, Inkscape, or ictool" in toolchain, "verify_toolchain.py is not explicitly target-free", failures)
     require("native_command_result" in toolchain and "validate_target_results_inventory" in toolchain and "target-results path is not under a fresh native attempt directory" in toolchain, "toolchain validator does not bind exact native result inventory/path", failures)
+    require('out = target_results_path.parent / "toolchain-lock.validated.json"' in toolchain and 'CAL / "toolchain-lock.json"' not in toolchain, "toolchain validator can still dirty tracked toolchain-lock.json", failures)
     require("subprocess.run(argv" in toolchain and "/Applications/Blender.app/Contents/MacOS/Blender" not in re.sub(r'".*?"', '""', toolchain), "toolchain validator has suspicious target launch code", failures)
     require("require_cask_exact" in toolchain and 'platform.system() == "Darwin"' in toolchain and 'platform.machine() == "arm64"' in toolchain, "toolchain validator lacks strict platform/cask checks", failures)
 
@@ -197,6 +204,7 @@ def main() -> int:
         require(selftest.get("status") == "passed", "native launcher self-test did not pass", failures)
         for name in (
             "positive_exact_production_plan_parses",
+            "explicit_row_sets_prevent_self_reference",
             "target_activation_fixture_fails_closed",
             "target_window_fixture_fails_closed",
             "session_sleep_fixture_fails_closed",
@@ -248,6 +256,27 @@ def main() -> int:
             "altered_dag_row_rejected_before_spawn",
             "expired_authority_env_rejected_before_spawn",
             "import_and_mint_forgery_fails_before_target",
+            "toolchain_row_set_exact_count",
+            "cp02_acceptance_row_set_excludes_self_validator",
+            "final_manifest_row_set_includes_self_validator",
+            "git_lsz_valid_record_accepted",
+            "git_lsz_missing_record_rejected",
+            "git_lsz_duplicate_record_rejected",
+            "git_lsz_malformed_record_rejected",
+            "git_lsz_tab_path_record_accepted",
+            "git_lsz_unexpected_path_rejected",
+            "svg_compound_valid_review_accepted",
+            "svg_open_compound_path_rejected",
+            "svg_extra_path_tokens_rejected",
+            "svg_nonfinite_path_coordinate_rejected",
+            "cubic_extrema_paper_bounds_match_contract",
+            "cubic_extrema_cover_bounds_match_contract",
+            "cubic_extrema_perturbed_bounds_rejected",
+            "parity_identical_masks_pass",
+            "parity_distant_one_pixel_defect_rejected",
+            "parity_adjacent_small_defect_measured",
+            "canonical_one_handle_delta_recomputed",
+            "canonical_extra_field_delta_rejected",
             "svg_extra_allowed_empty_group_rejected",
             "svg_wrong_semantic_group_value_rejected",
             "svg_duplicate_id_rejected",
@@ -266,7 +295,7 @@ def main() -> int:
 
     repair_manifest = read_json(REPAIR_MANIFEST) if REPAIR_MANIFEST.exists() else {}
     if repair_manifest:
-        require(repair_manifest.get("reviewed_checkpoint_repaired") == "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7", "repair manifest does not bind rejected 6cdd4be checkpoint", failures)
+        require(repair_manifest.get("reviewed_checkpoint_repaired") == "ecd1e8a98ff55255988e6ec93d205ba56a998d79", "repair manifest does not bind rejected ecd1e8a checkpoint", failures)
         require(repair_manifest.get("stage0_target_entrypoint") == "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift", "repair manifest does not bind native launcher as sole target entrypoint", failures)
     content_manifest = read_json(CONTENT_MANIFEST) if CONTENT_MANIFEST.exists() else {}
     if content_manifest:
@@ -280,7 +309,7 @@ def main() -> int:
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
-        "reviewed_checkpoint_repaired": "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7",
+        "reviewed_checkpoint_repaired": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
         "operative_script_sha256": script_hashes,
         "native_launcher": {
             "source": str(CAL / "scripts/stage0_launcher.swift"),

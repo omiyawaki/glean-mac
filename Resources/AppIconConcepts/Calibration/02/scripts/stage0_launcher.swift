@@ -36,6 +36,51 @@ let forbiddenProductionEnvPrefixes = [
     "CAL02_TEST",
 ]
 
+let toolchainValidationInputIDs = [
+    "toolchain_blender_version",
+    "toolchain_inkscape_version",
+    "toolchain_ictool_version",
+    "toolchain_ictool_help",
+]
+
+let cp02AcceptanceInputIDs = [
+    "toolchain_blender_version",
+    "toolchain_inkscape_version",
+    "toolchain_ictool_version",
+    "toolchain_ictool_help",
+    "create_cp02_blend",
+    "audit_cp02_first",
+    "audit_cp02_reopen_before_edit",
+    "edit_cp02_one_handle",
+    "audit_cp02_second",
+    "audit_cp02_reopen_after_edit",
+    "edit_cp02_unrelated_3d",
+    "audit_cp02_after_unrelated_3d",
+    "serialize_cp02_primary",
+    "serialize_cp02_det_pass_1",
+    "serialize_cp02_det_pass_2",
+    "serialize_cp02_reopen_det_pass_1",
+    "serialize_cp02_reopen_det_pass_2",
+    "serialize_cp02_unrelated_3d",
+    "render_cp02_blender_mask",
+    "inkscape_export_1024",
+    "inkscape_export_128",
+    "inkscape_export_32",
+    "inkscape_export_16",
+    "inkscape_export_4096",
+    "produce_cp02_alpha_parity",
+    "inkscape_query_all",
+    "ictool_render_Default",
+    "ictool_render_Dark",
+    "ictool_render_ClearLight",
+    "ictool_render_ClearDark",
+    "ictool_render_TintedLight",
+    "ictool_render_TintedDark",
+    "validate_toolchain_report",
+]
+
+let finalManifestValidationIDs = cp02AcceptanceInputIDs + ["validate_cp02_full_report"]
+
 struct CommandSpec: Codable {
     let index: Int
     let id: String
@@ -405,6 +450,30 @@ func runOutput(_ argv: [String], timeout: TimeInterval = 30) throws -> (Int32, S
     return (process.terminationStatus, stdout, stderr)
 }
 
+func gitHeadCommit() throws -> String {
+    let (status, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "rev-parse", "HEAD"], timeout: 30)
+    if status != 0 {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git rev-parse HEAD failed: \(stderr)"])
+    }
+    return stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func gitHeadTree() throws -> String {
+    let (status, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "rev-parse", "HEAD^{tree}"], timeout: 30)
+    if status != 0 {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git rev-parse HEAD^{tree} failed: \(stderr)"])
+    }
+    return stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func gitBranchTip() throws -> String {
+    let (status, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "rev-parse", "origin/codex/icon-calibration-round-2"], timeout: 30)
+    if status != 0 {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git origin branch tip lookup failed: \(stderr)"])
+    }
+    return stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 func validateCleanReviewedInputs() throws {
     let (status, stdout, _) = try runOutput(["/usr/bin/git", "-C", repoRoot, "status", "--porcelain", "--", "Resources/AppIconConcepts/Calibration/02", "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md", "Resources/AppIcon.icon", "Sources", "Package.swift", "build-app.sh", "APPLE_APP_MAP.md", "AppleAppBlueprint.yaml"], timeout: 30)
     if status != 0 || !stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -503,15 +572,41 @@ func relativeToRepo(_ path: String) throws -> String {
 }
 
 func gitBlobForRepoPath(_ rel: String) throws -> String {
-    let (code, stdout, stderr) = try runOutput(["/usr/bin/git", "-C", repoRoot, "ls-tree", "HEAD", rel], timeout: 30)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    process.arguments = ["-C", repoRoot, "ls-tree", "-z", "HEAD", "--", rel]
+    let out = Pipe()
+    let err = Pipe()
+    process.standardOutput = out
+    process.standardError = err
+    try process.run()
+    process.waitUntilExit()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    let stderr = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    let code = process.terminationStatus
     if code != 0 {
         throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree failed for \(rel): \(stderr)"])
     }
-    let parts = stdout.split(separator: " ")
-    guard parts.count >= 3 else {
-        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree missing blob for \(rel)"])
+    let records = data.split(separator: 0, omittingEmptySubsequences: true)
+    guard records.count == 1 else {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree expected exactly one record for \(rel), observed \(records.count)"])
     }
-    return String(parts[2])
+    guard let record = String(data: Data(records[0]), encoding: .utf8) else {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree record is not UTF-8 for \(rel)"])
+    }
+    guard let tab = record.firstIndex(of: "\t") else {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree malformed record without TAB for \(rel): \(record)"])
+    }
+    let header = record[..<tab]
+    let path = String(record[record.index(after: tab)...])
+    guard path == rel else {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree unexpected path for \(rel): \(path)"])
+    }
+    let headerParts = header.split(separator: " ")
+    guard headerParts.count == 3, headerParts[1] == "blob" else {
+        throw NSError(domain: "cal02", code: 8, userInfo: [NSLocalizedDescriptionKey: "git ls-tree malformed blob header for \(rel): \(header)"])
+    }
+    return String(headerParts[2])
 }
 
 func frozenProofInventory() throws -> [String: Any] {
@@ -574,11 +669,16 @@ func commandRowsForManifest(_ reports: [[String: Any]]) -> [[String: Any]] {
 func writeTargetResultsInput(plan: LaunchPlan, reports: [[String: Any]]) throws {
     let targetRows = reports.filter { row in
         guard let id = row["command_id"] as? String else { return false }
-        return id.hasPrefix("toolchain_")
+        return toolchainValidationInputIDs.contains(id)
+    }
+    guard targetRows.compactMap({ $0["command_id"] as? String }) == toolchainValidationInputIDs else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "toolchain validator input row set/order mismatch"])
     }
     try writeExclusiveJSON([
         "schema_version": schemaVersion,
         "producer": launcherName,
+        "row_set": "toolchain-validation-input-v1",
+        "expected_command_ids": toolchainValidationInputIDs,
         "attempt_id": plan.attemptID,
         "attempt_dir": plan.attemptDir,
         "dag_hash": plan.dagHash,
@@ -587,15 +687,53 @@ func writeTargetResultsInput(plan: LaunchPlan, reports: [[String: Any]]) throws 
 }
 
 func writeAcceptanceInput(plan: LaunchPlan, reports: [[String: Any]]) throws {
+    let observed = reports.compactMap { $0["command_id"] as? String }
+    guard observed == cp02AcceptanceInputIDs else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "CP02 acceptance input row set/order mismatch before validator: \(observed)"])
+    }
     try writeExclusiveJSON([
         "schema_version": schemaVersion,
         "producer": launcherName,
+        "row_set": "cp02-acceptance-input-v1",
+        "expected_command_ids": cp02AcceptanceInputIDs,
+        "validated_later_by": "final-manifest-validation-v1",
         "attempt_id": plan.attemptID,
         "attempt_dir": plan.attemptDir,
         "status": "pending_full_acceptance",
         "dag_hash": plan.dagHash,
         "reports": commandRowsForManifest(reports),
     ], to: "\(plan.attemptDir)/validation/native-stage0-acceptance-input.json")
+}
+
+func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throws {
+    func intValue(_ value: Any?) -> Int? {
+        if let int = value as? Int { return int }
+        if let int32 = value as? Int32 { return Int(int32) }
+        if let number = value as? NSNumber { return number.intValue }
+        return nil
+    }
+    let observed = reports.compactMap { $0["command_id"] as? String }
+    guard observed == finalManifestValidationIDs else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "final manifest row set/order mismatch: \(observed)"])
+    }
+    guard reports.count == plan.commands.count, plan.commands.count == finalManifestValidationIDs.count else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "final manifest command count mismatch"])
+    }
+    guard reports.suffix(2).map({ $0["command_id"] as? String ?? "" }) == ["validate_toolchain_report", "validate_cp02_full_report"],
+          reports.suffix(2).allSatisfy({ $0["outcome"] as? String == "passed" && intValue($0["child_exit_code"]) == 0 }) else {
+        throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "mandatory validation rows did not pass"])
+    }
+    for (index, row) in reports.enumerated() {
+        let command = plan.commands[index]
+        guard row["command_id"] as? String == command.id,
+              row["command_index"] as? Int == command.index,
+              row["target"] as? String == command.target,
+              row["dag_hash"] as? String == plan.dagHash,
+              row["report_path"] as? String == command.reportPath,
+              row["report_sha256"] == nil || row["report_sha256"] as? String == (try? sha256File(command.reportPath)) else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "final manifest row binding mismatch for \(command.id)"])
+        }
+    }
 }
 
 func acquireRoundConsumptionLock(plan: LaunchPlan) throws -> String {
@@ -937,13 +1075,67 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     let child = try spawnCommand(command.argv, stdoutPath: stdoutPath, stderrPath: stderrPath)
     let childPID = child.pid
     let pgid = child.pgid
-    var discovery = try discoverChildProcess(childPID)
+    var cleanupInstalled = true
+    var discovery: ProcessDiscovery
+    do {
+        discovery = try discoverChildProcess(childPID)
+    } catch {
+        let chronology = terminateGroup(pgid: pgid)
+        _ = waitChildBlocking(childPID, timeout: 1.0)
+        let groupAbsent = !((try? processGroupHasMembersChecked(pgid)) ?? true)
+        let report: [String: Any] = [
+            "schema_version": schemaVersion,
+            "launcher": launcherName,
+            "attempt_id": "CAL02-A1",
+            "attempt_dir": attemptDir,
+            "dag_hash": dagHash,
+            "production_launcher_source_sha256": (try? sha256File(productionSourcePath)) ?? "",
+            "production_launcher_binary_sha256": (try? sha256File(productionBinaryPath)) ?? "",
+            "static_audit_sha256": (try? sha256File(staticAuditPath)) ?? "",
+            "frozen_proof_manifest_sha256": (try? sha256File(frozenProofManifestPath)) ?? "",
+            "command_id": command.id,
+            "command_index": command.index,
+            "target": command.target,
+            "argv": command.argv,
+            "argv_sha256": sha256Data(try canonicalJSONData(command.argv)),
+            "stdout_path": stdoutPath,
+            "stdout_sha256": (try? sha256File(stdoutPath)) ?? "",
+            "stderr_path": stderrPath,
+            "stderr_sha256": (try? sha256File(stderrPath)) ?? "",
+            "report_path": command.reportPath,
+            "report_path_under_attempt_dir": command.reportPath.hasPrefix(attemptDir + "/"),
+            "started_at": started,
+            "completed_at": wallStamp(),
+            "baseline_identity": baseline,
+            "final_identity": frontmostIdentity() ?? NSNull(),
+            "child_live": ["pid": Int(childPID), "pgid": Int(pgid), "discovery_error": error.localizedDescription, "cleanup_ownership_installed": cleanupInstalled],
+            "child_exit_code": exitCode(nil),
+            "direct_child_pid_dead": !pidIsRunning(childPID),
+            "ever_seen_descendant_paths": [:],
+            "descendant_pids_checked": [],
+            "descendant_pid_death": [],
+            "violations": [error.localizedDescription],
+            "samples": [],
+            "sample_count": 0,
+            "target_windows": [],
+            "termination_chronology": chronology,
+            "final_group_absent": groupAbsent,
+            "max_termination_latency_seconds": 0,
+            "post_exit_grace_seconds_measured": 0,
+            "outcome": "failed",
+        ]
+        try writeExclusiveJSON(report, to: command.reportPath)
+        try appendJSONLine(report, to: logPath)
+        return report
+    }
+    var everSeenDescendantPaths = discovery.descendantPaths
     let childLive: [String: Any] = [
         "pid": Int(childPID),
         "pgid": Int(pgid),
         "child_path": discovery.childPath,
         "descendants": discovery.descendants.map(Int.init),
         "descendant_paths": discovery.descendantPaths,
+        "cleanup_ownership_installed": cleanupInstalled,
         "at": wallStamp(),
     ]
     var samples: [[String: Any]] = []
@@ -993,6 +1185,9 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
         }
         do {
             discovery = try discoverChildProcess(childPID)
+            for (pid, path) in discovery.descendantPaths {
+                everSeenDescendantPaths[pid] = path
+            }
         } catch {
             noteViolation(error.localizedDescription)
             break
@@ -1039,6 +1234,14 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
         let descendants: [pid_t]
         do {
             descendants = try descendantPIDsChecked(root: childPID)
+            for descendant in descendants {
+                if let path = pidPath(descendant) {
+                    everSeenDescendantPaths[String(descendant)] = path
+                } else {
+                    noteViolation("proc_pidpath failed for descendant pid \(descendant) during one-second grace")
+                    break
+                }
+            }
         } catch {
             noteViolation(error.localizedDescription)
             break
@@ -1070,7 +1273,10 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
     }
     let latency = firstViolationTime == nil ? 0.0 : max(0.0, monotonicSeconds() - (firstViolationTime ?? monotonicSeconds()))
     let events = recorder.snapshot()
-    let descendantDeath = discovery.descendants.map { ["pid": Int($0), "dead": !pidIsRunning($0), "path": discovery.descendantPaths[String($0)] ?? ""] }
+    let descendantDeath = everSeenDescendantPaths.keys.sorted().map { key -> [String: Any] in
+        let pid = pid_t(Int32(key) ?? -1)
+        return ["pid": Int(pid), "dead": !pidIsRunning(pid), "path": everSeenDescendantPaths[key] ?? ""]
+    }
     let report: [String: Any] = [
         "schema_version": schemaVersion,
         "launcher": launcherName,
@@ -1103,7 +1309,8 @@ func runSupervised(_ command: CommandSpec, logPath: String, dagHash: String, att
         "child_live": childLive,
         "child_exit_code": exitCode(waitStatus),
         "direct_child_pid_dead": !pidIsRunning(childPID),
-        "descendant_pids_checked": discovery.descendants.map(Int.init),
+        "ever_seen_descendant_paths": everSeenDescendantPaths,
+        "descendant_pids_checked": everSeenDescendantPaths.keys.sorted().compactMap { Int($0) },
         "descendant_pid_death": descendantDeath,
         "unrelated_pid_survival_checked": NSNull(),
         "violations": violations,
@@ -1130,6 +1337,12 @@ func productionMain(_ args: [String]) -> Int32 {
         try ensureNoForbiddenProductionEnvironment()
         let (attemptID, outputRoot) = try parseProductionArguments(args)
         let plan = try buildPlan(attemptID: attemptID, outputRoot: outputRoot)
+        let headCommit = try gitHeadCommit()
+        let headTree = try gitHeadTree()
+        let branchTip = try gitBranchTip()
+        guard headCommit == branchTip else {
+            throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "HEAD does not match origin/codex/icon-calibration-round-2 reviewed branch tip"])
+        }
         try validateStaticEvidenceManifest(plan: plan)
         try validateCleanReviewedInputs()
         let frozenProof = try validateFrozenProofBeforeIctool()
@@ -1139,9 +1352,31 @@ func productionMain(_ args: [String]) -> Int32 {
         try FileManager.default.createDirectory(atPath: "\(plan.attemptDir)/logs", withIntermediateDirectories: true)
         try createExclusiveEmptyFile(plan.logPath)
         let pretargetEvidence = try validateToolchainMetadataBeforeTargets()
-        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "round_consumption_lock": roundLockPath, "dag_hash": plan.dagHash, "commands": plan.commands.map { try! JSONSerialization.jsonObject(with: canonicalJSONData($0)) }, "pretarget_toolchain_metadata": pretargetEvidence, "frozen_proof": frozenProof], to: "\(plan.attemptDir)/native-stage0-plan.json")
+        try writeExclusiveJSON([
+            "schema_version": schemaVersion,
+            "attempt_id": attemptID,
+            "attempt_dir": plan.attemptDir,
+            "round_consumption_lock": roundLockPath,
+            "git_head": headCommit,
+            "git_tree": headTree,
+            "origin_branch_tip": branchTip,
+            "dag_hash": plan.dagHash,
+            "row_sets": [
+                "toolchain_validation_input": toolchainValidationInputIDs,
+                "cp02_acceptance_input": cp02AcceptanceInputIDs,
+                "final_manifest_validation": finalManifestValidationIDs,
+            ],
+            "commands": plan.commands.map { try! JSONSerialization.jsonObject(with: canonicalJSONData($0)) },
+            "pretarget_toolchain_metadata": pretargetEvidence,
+            "frozen_proof": frozenProof,
+        ], to: "\(plan.attemptDir)/native-stage0-plan.json")
         var reports: [[String: Any]] = []
         for command in plan.commands {
+            let checkpointHead = try gitHeadCommit()
+            let checkpointTree = try gitHeadTree()
+            guard checkpointHead == headCommit && checkpointTree == headTree else {
+                throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "reviewed Git state changed mid-run before \(command.id)"])
+            }
             _ = try validateToolchainMetadataBeforeTargets()
             if command.target == "Icon Composer" {
                 _ = try validateFrozenProofBeforeIctool()
@@ -1159,10 +1394,21 @@ func productionMain(_ args: [String]) -> Int32 {
                 throw NSError(domain: "cal02", code: 7, userInfo: [NSLocalizedDescriptionKey: "command \(command.id) failed; stopping fixed DAG"])
             }
         }
-        guard reports.suffix(2).allSatisfy({ $0["outcome"] as? String == "passed" }) else {
-            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "mandatory acceptance validation rows did not pass"])
-        }
-        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "attempt_dir": plan.attemptDir, "round_consumption_lock": roundLockPath, "status": "passed", "dag_hash": plan.dagHash, "reports": commandRowsForManifest(reports)], to: "\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
+        try validateFinalManifestRows(plan: plan, reports: commandRowsForManifest(reports))
+        try writeExclusiveJSON([
+            "schema_version": schemaVersion,
+            "row_set": "final-manifest-validation-v1",
+            "expected_command_ids": finalManifestValidationIDs,
+            "attempt_id": attemptID,
+            "attempt_dir": plan.attemptDir,
+            "round_consumption_lock": roundLockPath,
+            "git_head": headCommit,
+            "git_tree": headTree,
+            "origin_branch_tip": branchTip,
+            "status": "passed",
+            "dag_hash": plan.dagHash,
+            "reports": commandRowsForManifest(reports),
+        ], to: "\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
         return 0
     } catch {
         if let failurePath {
@@ -1171,8 +1417,24 @@ func productionMain(_ args: [String]) -> Int32 {
                 "status": "failed",
                 "generated_at": wallStamp(),
                 "error": error.localizedDescription,
+                "git_head": (try? gitHeadCommit()) ?? "",
+                "git_tree": (try? gitHeadTree()) ?? "",
+                "production_launcher_source_sha256": (try? sha256File(productionSourcePath)) ?? "",
+                "production_launcher_binary_sha256": (try? sha256File(productionBinaryPath)) ?? "",
+                "static_audit_sha256": (try? sha256File(staticAuditPath)) ?? "",
+                "frozen_proof_manifest_sha256": (try? sha256File(frozenProofManifestPath)) ?? "",
                 "target_invocations_started": targetInvocationStarted,
             ], to: failurePath)
+        } else {
+            let preattemptPath = "\(roundLockRoot)/CAL02-A1.pre-attempt-failure.\(getpid()).json"
+            try? writeExclusiveJSON([
+                "schema_version": schemaVersion,
+                "status": "failed_before_attempt_directory",
+                "generated_at": wallStamp(),
+                "error": error.localizedDescription,
+                "recovery_semantics": "Parent-owned recovery only; this record does not silently re-enable CAL02-A1.",
+                "target_invocations_started": targetInvocationStarted,
+            ], to: preattemptPath)
         }
         FileHandle.standardError.write(("CAL02 native Stage 0 launcher failed before or during fixed DAG: \(error.localizedDescription)\n").data(using: .utf8)!)
         return 98
@@ -1190,13 +1452,36 @@ func checkRow(_ passed: Bool, _ evidence: [String: Any] = [:]) -> [String: Any] 
     return row
 }
 
+func selftestFixtureScript(name: String, grandchildPath: String, normalExitWithLeak: Bool) -> String {
+    switch name {
+    case "target_activation_fixture_fails_closed":
+        return "printf 'activation-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+    case "target_window_fixture_fails_closed":
+        return "printf 'window-fixture-ready\\n'; (sleep 5) & echo $! > '\(grandchildPath)'; wait"
+    case "session_sleep_fixture_fails_closed":
+        return "printf 'session-fixture-ready\\n' >&2; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+    case "api_failure_fixture_fails_closed":
+        return "printf 'api-fixture-ready\\n' >/dev/null; (sleep 5; exit 0) & echo $! > '\(grandchildPath)'; wait"
+    case "sample_gap_fixture_fails_on_first_resumed_sample":
+        return "printf 'gap-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; /bin/sleep 5"
+    case "probe_stall_fixture_fails_closed":
+        return "printf 'stall-fixture-ready\\n'; (while true; do sleep 1; done) & echo $! > '\(grandchildPath)'; wait"
+    case "timeout_fixture_reaps_group":
+        return "printf 'timeout-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+    case "normal_exit_descendant_leak_fails_and_reaps_group":
+        return "printf 'leak-fixture-ready\\n'; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
+    default:
+        return normalExitWithLeak
+            ? "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
+            : "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+    }
+}
+
 func selftestViolationFixture(name: String, tmpRoot: String, reason: String, normalExitWithLeak: Bool = false) throws -> [String: Any] {
     let reportsDir = "\(tmpRoot)/fixture-reports"
     try FileManager.default.createDirectory(atPath: reportsDir, withIntermediateDirectories: true)
     let grandchildPath = "\(tmpRoot)/\(name)-grandchild.pid"
-    let script = normalExitWithLeak
-        ? "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
-        : "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; wait"
+    let script = selftestFixtureScript(name: name, grandchildPath: grandchildPath, normalExitWithLeak: normalExitWithLeak)
     let stdoutPath = "\(reportsDir)/\(name).stdout"
     let stderrPath = "\(reportsDir)/\(name).stderr"
     let child = try spawnCommand(["/bin/sh", "-c", script], stdoutPath: stdoutPath, stderrPath: stderrPath)
@@ -1226,6 +1511,8 @@ func selftestViolationFixture(name: String, tmpRoot: String, reason: String, nor
     return [
         "fixture": name,
         "reason": reason,
+        "injected_event": reason,
+        "distinct_fixture_behavior": script,
         "child_pid": Int(child.pid),
         "pgid": Int(child.pgid),
         "grandchild_pid": Int(grandchildPID),
@@ -1280,6 +1567,20 @@ func testMain(_ args: [String]) -> Int32 {
             "frozen_dag_hash": plan.dagHash,
             "parsed_attempt_id": parse.0,
         ])
+        checks["explicit_row_sets_prevent_self_reference"] = checkRow(
+            toolchainValidationInputIDs.count == 4
+                && cp02AcceptanceInputIDs.count == 33
+                && finalManifestValidationIDs.count == 34
+                && !cp02AcceptanceInputIDs.contains("validate_cp02_full_report")
+                && finalManifestValidationIDs.last == "validate_cp02_full_report",
+            [
+                "toolchain_validation_count": toolchainValidationInputIDs.count,
+                "cp02_acceptance_count": cp02AcceptanceInputIDs.count,
+                "final_manifest_count": finalManifestValidationIDs.count,
+                "cp02_acceptance_last": cp02AcceptanceInputIDs.last ?? "",
+                "final_manifest_last": finalManifestValidationIDs.last ?? "",
+            ]
+        )
         checks["frozen_dag_hash"] = plan.dagHash
         checks["production_parser_rejects_arbitrary_argv"] = checkRow((try? parseProductionArguments(["--attempt-id", "CAL02-A1", "--output-root", attemptRoot, "--command-index", "0"])) == nil)
         let fixtureProbeArg = "-" + "-probe"

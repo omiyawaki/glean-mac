@@ -42,9 +42,10 @@
       "sha256": "fd3989f3608a58a8d9e73df9e822a5d4c2ecbb1c48c05f43ddc7942c8076e3e2"
     }
   ],
-  "git_head_when_bound": "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd",
+  "git_head_when_bound": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
+  "git_tree_when_bound": "6d4af1087ec8d6ba995c6dcd12c01157f5bfb03f",
   "inventory_sha256": "3863945270ed805c6cca791735b3f75ae216e4e9a852a6cef45116880d8f56fd",
   "policy": "frozen proof package; Stage 0 must validate inventory before any ictool invocation",
-  "reviewed_checkpoint_repaired": "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd",
+  "reviewed_checkpoint_repaired": "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
   "schema_version": 1
 }

@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-13T02:02:23Z
+Updated: 2026-08-13T05:44:22Z
 
 ## Lane
 
-- Dispatch: `td1:5e8d33a7cdf9ae01f72cc658d557b2f0d8535d65d3f638931fd1fdaaa3caf3f6`
-- Contract SHA-256: `4e2a676d7005209343071f1c1edd0d5564cc24195a3a130958d5825bea9b757f`
+- Dispatch: `td1:1bf7d23eecf004920868ddc4e940f2b495223e7897355d675ffe06bbf29b3a34`
+- Contract SHA-256: `b50a4b5b0640f392e5e0234c1d8872b4b43cdf0753ff4dbe6c76ec90b9b2f0c4`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -22,7 +22,7 @@ Updated: 2026-08-13T02:02:23Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free repair of the seventh rejected
+- Active work interval: completed target-free repair of the eighth rejected
   static checkpoint. The successor commit is intentionally not embedded here
   because that would be self-referential; bind it through Git history, the
   review/content manifests, and the terminal handoff.
@@ -457,6 +457,33 @@ Updated: 2026-08-13T02:02:23Z
   seventh repair. No Blender, Inkscape, `ictool`, or Icon Composer process is
   launched in this successor turn. Final evidence hashes are bound in
   `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
+  and
+  `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
+- Parent consumed handoff
+  `th1:9d8f38636b232ceb065f19a0a54d612fcc7964a8999a86376ed4325271400dd0`
+  with action `review`, then both independent read-only reviewers rejected
+  immutable commit `ecd1e8a98ff55255988e6ec93d205ba56a998d79`. Preserve
+  `ecd1e8a` and all earlier rejected checkpoints as provenance. Record
+  `REVIEW_NEEDS_FIX`; `CAL02-A1` and its focused-remediation budget remain
+  unconsumed.
+- Eighth-review target-free successor repair is bounded by dispatch
+  `td1:1bf7d23eecf004920868ddc4e940f2b495223e7897355d675ffe06bbf29b3a34`
+  and contract
+  `b50a4b5b0640f392e5e0234c1d8872b4b43cdf0753ff4dbe6c76ec90b9b2f0c4`.
+  The repair removes the self-referential validator-row contradiction, fixes
+  exact `git ls-tree -z` frozen-proof parsing, validates compound cubic SVG
+  subpaths and cubic-extrema semantic bounds, recomputes parity metrics from
+  source masks, recomputes canonical state deltas from state documents, records
+  unrelated-3D probe mesh changes, revalidates immutable reviewed-state
+  bindings during the future run, and tightens report/log/hash validation.
+- Target-free compile, measured native self-tests with distinct harmless
+  fixture argv, static negative fixtures for row sets, ls-tree parsing,
+  compound SVG grammar, cubic bounds, parity, and canonical deltas, continuous
+  process inventory, static audit, Python syntax checks, static-gate readback,
+  protected-path proof, and `swift test` are regenerated for this eighth
+  repair before handoff. No Blender, Inkscape, `ictool`, or Icon Composer
+  process is launched in this successor turn. Final evidence hashes are bound
+  in `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
   and
   `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
 
