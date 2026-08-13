@@ -9,11 +9,11 @@
   },
   "evidence_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "842c66dd550826cfe854aecdf60784a1b3b9019cd801bf4501325989d0073fb2",
-    "native_launcher_compile_transcript": "15a4639917fcac6f3f8043ff8377d3b689eebd2dfe483df94cdb20f3d2193103",
-    "native_launcher_selftest_json": "16ff012986cc81d2c03c3ccecfc92bbaf48fcfef5cd385b1a38386fcf6952fb3",
-    "static_audit": "f8ff68412549e97e4d8d3ce2b704e003d011a8acfbd547ea650bb57d7d109e6d",
-    "static_gate_negative_json": "58a319d8e192001782c5ad376becb78da7ff3e676e91fc30ef5d8c10c4a8a6dd",
+    "native_content_manifest": "008e5b28daffc012f90e13dd670e9c086a547240d46ecb8b1611abdbf191cd80",
+    "native_launcher_compile_transcript": "8952b6b5a7fd44a8db21613080101ab1958f7b8d4f1e8b1c82a0b1d5470e985e",
+    "native_launcher_selftest_json": "e2abdecdd4172789b4fdd3984168e502eb6186a3d657b19da554f2700c8ce235",
+    "static_audit": "9be2b68f99aea38bed790dd3e39f9e3cd8ff87fd26c508a9f5c7de297fc125e7",
+    "static_gate_negative_json": "1ab9a42aaae5d84ae9f459a1d2472e562c8880b79ac97b2e09f2e555407d5cec",
     "status_md": "0a9dc9285cb42731a079780bbc03954095ffbfc2cde0981690dc18d752fc94bb",
     "workflow": "a621d3fc262efb37cffaeed442957d016f2ebc45240eb3c9811aeb5134991021"
   },
@@ -24,7 +24,7 @@
   "immutable_binding": "The external post-commit review request and signed one-use authorization capsule bind the final pushed commit/tree, sealed preflight, and both independent verdicts. Tracked manifests intentionally do not claim their own future Git commit.",
   "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
   "production_launcher_binary_sha256": "b0111dd2ac16cee2692a85180e9a53b6fb9953dbc0a112d92596a7fb4abc5d95",
-  "production_launcher_source_sha256": "cf5ee729fd04502808535dc61738d38bd1790d8f8863c6a9052f5db42c8d0e2f",
+  "production_launcher_source_sha256": "4bf6067ba06a14190081caf981d68ad202fbb260a220d4e631470261e6d09e72",
   "rejected_static_checkpoints_preserved": [
     "493c3f0",
     "d32fc00",
@@ -44,5 +44,5 @@
   "schema_version": 1,
   "status": "AUDIT_READY",
   "target_launches_during_repair": 0,
-  "test_launcher_binary_sha256": "9019de913fad4a526e6fa5a3d70f6def0510f9009a4dab7138840af54628b7eb"
+  "test_launcher_binary_sha256": "eab82b0dcc8875787232c303ab26042c99035c13c3ad6ac4bac082581058cee6"
 }

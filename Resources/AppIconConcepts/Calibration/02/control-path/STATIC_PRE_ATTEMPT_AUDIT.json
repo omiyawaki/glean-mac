@@ -2,7 +2,7 @@
   "content_manifest_observed_before_audit_write": {
     "note": "The final native content manifest is regenerated after this audit so it can bind this audit's SHA-256 without a circular fixed point.",
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
-    "sha256": "17951b1f963e92f1084cbf9ef0170532d7aabc3ba1c22a9f98ae6e0971b72b26"
+    "sha256": "842c66dd550826cfe854aecdf60784a1b3b9019cd801bf4501325989d0073fb2"
   },
   "execution_evidence": {
     "note": "This source audit does not trust or summarize mutable shared-.build negative-test or process-inventory reports.",
@@ -21,21 +21,21 @@
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
     "sha256": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d"
   },
-  "generated_at": "2026-08-13T12:40:10Z",
+  "generated_at": "2026-08-13T12:46:17Z",
   "native_launcher": {
     "compile_transcript": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/logs/stage0-launcher-compile.txt",
-    "compile_transcript_sha256": "15a4639917fcac6f3f8043ff8377d3b689eebd2dfe483df94cdb20f3d2193103",
+    "compile_transcript_sha256": "8952b6b5a7fd44a8db21613080101ab1958f7b8d4f1e8b1c82a0b1d5470e985e",
     "production_binary": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/bin/cal02_stage0_launcher",
     "production_binary_sha256": "b0111dd2ac16cee2692a85180e9a53b6fb9953dbc0a112d92596a7fb4abc5d95",
     "source": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
-    "source_sha256": "cf5ee729fd04502808535dc61738d38bd1790d8f8863c6a9052f5db42c8d0e2f",
+    "source_sha256": "4bf6067ba06a14190081caf981d68ad202fbb260a220d4e631470261e6d09e72",
     "test_binary": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest",
-    "test_binary_sha256": "9019de913fad4a526e6fa5a3d70f6def0510f9009a4dab7138840af54628b7eb"
+    "test_binary_sha256": "eab82b0dcc8875787232c303ab26042c99035c13c3ad6ac4bac082581058cee6"
   },
   "native_launcher_selftest": {
     "frozen_dag_sha256": "6ebdec3cf535eef4ba99f73e27ccd1b7df3c31849700eda74c6458fb7f622e58",
     "path": ".build/app-icon-calibration/02/logs/native-launcher-selftest.json",
-    "sha256": "16ff012986cc81d2c03c3ccecfc92bbaf48fcfef5cd385b1a38386fcf6952fb3",
+    "sha256": "e2abdecdd4172789b4fdd3984168e502eb6186a3d657b19da554f2700c8ce235",
     "status": "passed"
   },
   "operative_script_sha256": {
@@ -57,7 +57,7 @@
     "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh": "92045fb149a499dc87cdfe3e17e29ee30f21ff240c1fb9faa2ab847fd3b5cbaa",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "274f35b30d4598ad124ebfdd87e512170dbaed9b5203da6908779ea24e6dbc86",
     "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "55894007d29e7088532759b98e4e5599a6f1a7e9a8560825972a51ace48478c6",
-    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "cf5ee729fd04502808535dc61738d38bd1790d8f8863c6a9052f5db42c8d0e2f",
+    "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "4bf6067ba06a14190081caf981d68ad202fbb260a220d4e631470261e6d09e72",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py": "9704cd86e77ecf0ece80a9652765419c1bce085d032010f7ef6791d4fabe08db",
     "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py": "98c991f01bace8580dd5b06c27f52216f6b804d945a6b5784c6735b30013add5",
     "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "56944481b482c1e29def2558cd9fab2aed8803ad45d40b127a8fdedc9ac8278d",

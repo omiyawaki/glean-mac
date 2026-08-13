@@ -3675,7 +3675,7 @@ time.sleep(10)
         var initial = proc_bsdinfo()
         initial.pbi_start_tvsec = 100
         initial.pbi_start_tvusec = 200
-        var same = initial
+        let same = initial
         var reused = initial
         reused.pbi_start_tvusec = 201
         let vanishedPIDIsAbsence = processIdentityPathFailureProvesAbsenceOrReuse(
