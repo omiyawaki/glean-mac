@@ -17,6 +17,7 @@ let productionBinaryPath = "\(repoRoot)/.build/app-icon-calibration/02/bin/cal02
 let productionHashPath = "\(calibrationRoot)/review/stage0-launcher.sha256"
 let testBinaryPath = "\(repoRoot)/.build/app-icon-calibration/02/bin/cal02_stage0_launcher_selftest"
 let testHashPath = "\(calibrationRoot)/review/stage0-launcher-selftest.sha256"
+let roundLockRoot = "\(repoRoot)/.build/app-icon-calibration/02/locks"
 let pollIntervalUsec: useconds_t = 50_000
 let maxSampleGapSeconds = 0.250
 let heartbeatLimitSeconds = 0.500
@@ -55,6 +56,7 @@ let targets: [String: TargetSpec] = [
     "Blender": TargetSpec(name: "Blender", bundleID: "org.blenderfoundation.blender", processNames: ["Blender"], executableRoot: "/Applications/Blender.app/Contents/"),
     "Inkscape": TargetSpec(name: "Inkscape", bundleID: "org.inkscape.Inkscape", processNames: ["Inkscape"], executableRoot: "/Applications/Inkscape.app/Contents/"),
     "Icon Composer": TargetSpec(name: "Icon Composer", bundleID: "com.apple.IconComposer", processNames: ["Icon Composer", "ictool"], executableRoot: "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/"),
+    "Validation": TargetSpec(name: "Validation", bundleID: "org.example.cal02.validation", processNames: ["python3"], executableRoot: "/usr/bin/"),
     "NonTargetFixture": TargetSpec(name: "NonTargetFixture", bundleID: "org.example.cal02.fixture", processNames: ["sleep", "sh"], executableRoot: "/bin/"),
 ]
 
@@ -158,17 +160,17 @@ func writeAtomicJSON(_ value: Any, to path: String) throws {
     if rename(tmp.path, url.path) != 0 {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "rename(\(tmp.path), \(url.path)) failed"])
     }
+    try fsyncParentDirectory(of: path)
 }
 
 func writeExclusiveJSON(_ value: Any, to path: String) throws {
     let url = URL(fileURLWithPath: path)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .prettyPrinted]) + Data("\n".utf8)
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
     if fd < 0 {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive create failed for \(path)"])
     }
-    defer { close(fd) }
     try data.withUnsafeBytes { buffer in
         guard let base = buffer.baseAddress else { return }
         var written = 0
@@ -180,15 +182,42 @@ func writeExclusiveJSON(_ value: Any, to path: String) throws {
             written += count
         }
     }
+    if fsync(fd) != 0 {
+        let saved = errno
+        close(fd)
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(saved), userInfo: [NSLocalizedDescriptionKey: "fsync failed for \(path)"])
+    }
+    if close(fd) != 0 {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "close failed for \(path)"])
+    }
+    try fsyncParentDirectory(of: path)
 }
 
 func createExclusiveEmptyFile(_ path: String) throws {
     try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
     if fd < 0 {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive create failed for \(path)"])
     }
+    if fsync(fd) != 0 {
+        let saved = errno
+        close(fd)
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(saved), userInfo: [NSLocalizedDescriptionKey: "fsync failed for \(path)"])
+    }
     close(fd)
+    try fsyncParentDirectory(of: path)
+}
+
+func fsyncParentDirectory(of path: String) throws {
+    let parent = URL(fileURLWithPath: path).deletingLastPathComponent().path
+    let fd = open(parent, O_RDONLY | O_DIRECTORY)
+    if fd < 0 {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "open parent directory failed for \(path)"])
+    }
+    defer { close(fd) }
+    if fsync(fd) != 0 {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "fsync parent directory failed for \(path)"])
+    }
 }
 
 func appendJSONLine(_ value: Any, to path: String) throws {
@@ -280,13 +309,13 @@ func buildPlan(attemptID: String, outputRoot: String) throws -> LaunchPlan {
     add("toolchain_ictool_version", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "--version"], 120, "\(attemptDir)/reports/toolchain-ictool-version.json")
     add("toolchain_ictool_help", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "--help"], 120, "\(attemptDir)/reports/toolchain-ictool-help.json")
     add("create_cp02_blend", "Blender", blender("create_cp02_blend.py", ["--output", "\(attemptDir)/blender/cp02-control.blend"]), 600, "\(attemptDir)/reports/create-cp02-blend.json")
-    add("audit_cp02_first", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-first.json"]), 300, "\(attemptDir)/reports/audit-cp02-first.json")
-    add("audit_cp02_reopen_before_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-before-edit.json"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-before-edit.json")
+    add("audit_cp02_first", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-first.json", "--state-label", "before"]), 300, "\(attemptDir)/reports/audit-cp02-first.json")
+    add("audit_cp02_reopen_before_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-before-edit.json", "--state-label", "reopened-before-edit"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-before-edit.json")
     add("edit_cp02_one_handle", "Blender", blender("edit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control.blend", "--output", "\(attemptDir)/blender/cp02-control-edited.blend"]), 300, "\(attemptDir)/reports/edit-cp02-one-handle.json")
-    add("audit_cp02_second", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-second.json"]), 300, "\(attemptDir)/reports/audit-cp02-second.json")
-    add("audit_cp02_reopen_after_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-after-edit.json"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-after-edit.json")
+    add("audit_cp02_second", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-second.json", "--state-label", "after-one-handle-edit", "--previous-state-report", "\(attemptDir)/audits/cp02-audit-reopen-before-edit.json"]), 300, "\(attemptDir)/reports/audit-cp02-second.json")
+    add("audit_cp02_reopen_after_edit", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/audits/cp02-audit-reopen-after-edit.json", "--state-label", "reopened-after-edit"]), 300, "\(attemptDir)/reports/audit-cp02-reopen-after-edit.json")
     add("edit_cp02_unrelated_3d", "Blender", blender("edit_unrelated_probe.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend"]), 300, "\(attemptDir)/reports/edit-cp02-unrelated-3d.json")
-    add("audit_cp02_after_unrelated_3d", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend", "--output", "\(attemptDir)/unrelated-3d-edit/audit-after-unrelated-3d.json"]), 300, "\(attemptDir)/reports/audit-cp02-after-unrelated-3d.json")
+    add("audit_cp02_after_unrelated_3d", "Blender", blender("audit_cp02_blend.py", ["--input", "\(attemptDir)/unrelated-3d-edit/cp02-control-unrelated.blend", "--output", "\(attemptDir)/unrelated-3d-edit/audit-after-unrelated-3d.json", "--state-label", "after-unrelated-3d-edit"]), 300, "\(attemptDir)/reports/audit-cp02-after-unrelated-3d.json")
     add("serialize_cp02_primary", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/svg"]), 300, "\(attemptDir)/reports/serialize-cp02-primary.json")
     add("serialize_cp02_det_pass_1", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/svg-pass-1"]), 300, "\(attemptDir)/reports/serialize-cp02-det-pass-1.json")
     add("serialize_cp02_det_pass_2", "Blender", blender("serialize_cp02_svg.py", ["--input", "\(attemptDir)/blender/cp02-control-edited.blend", "--output-dir", "\(attemptDir)/determinism/svg-pass-2"]), 300, "\(attemptDir)/reports/serialize-cp02-det-pass-2.json")
@@ -297,10 +326,13 @@ func buildPlan(attemptID: String, outputRoot: String) throws -> LaunchPlan {
     for size in [1024, 128, 32, 16, supersample] {
         add("inkscape_export_\(size)", "Inkscape", ["/Applications/Inkscape.app/Contents/MacOS/inkscape", svg, "--export-width=\(size)", "--export-height=\(size)", "--export-type=png", "--export-filename=\(attemptDir)/inkscape-exports/cp02-review-\(size).png"], size == supersample ? 360 : 240, "\(attemptDir)/reports/inkscape-export-\(size).json")
     }
+    add("produce_cp02_alpha_parity", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/calculate_cp02_parity.py", "--blender-mask", "\(attemptDir)/mask/blender-mask-\(supersample).png", "--inkscape-mask", "\(attemptDir)/inkscape-exports/cp02-review-\(supersample).png", "--output", "\(attemptDir)/parity/cp02-alpha-mask-parity.json"], 180, "\(attemptDir)/reports/produce-cp02-alpha-parity.json")
     add("inkscape_query_all", "Inkscape", ["/Applications/Inkscape.app/Contents/MacOS/inkscape", "--query-all", svg], 120, "\(attemptDir)/reports/inkscape-query-all.json")
     for rendition in ["Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"] {
         add("ictool_render_\(rendition)", "Icon Composer", ["/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool", "\(repoRoot)/Resources/AppIconConcepts/ArchivalPacket.icon", "--export-image", "--output-file", "\(attemptDir)/ictool-renders/ArchivalPacket-\(rendition).png", "--platform", "macOS", "--rendition", rendition, "--width", "1024", "--height", "1024", "--scale", "1", "--design-generation", "27"], 240, "\(attemptDir)/reports/ictool-render-\(rendition).json")
     }
+    add("validate_toolchain_report", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/verify_toolchain.py", "--target-results", "\(attemptDir)/validation/native-target-results.json"], 180, "\(attemptDir)/reports/validate-toolchain-report.json")
+    add("validate_cp02_full_report", "Validation", ["/usr/bin/python3", "\(calibrationRoot)/scripts/verify_cp02_stage0.py", "--report", "\(attemptDir)/validation/native-stage0-acceptance-input.json"], 240, "\(attemptDir)/reports/validate-cp02-full-report.json")
     let planWithoutHash = LaunchPlan(attemptID: attemptID, attemptDir: attemptDir, logPath: logPath, dagHash: "", commands: rows)
     let normalizedRows = rows.map { row in
         CommandSpec(
@@ -322,6 +354,7 @@ func makeFreshAttemptDirectory(_ path: String) throws {
     if mkdir(path, S_IRWXU) != 0 {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "exclusive attempt directory create failed: \(path)"])
     }
+    try fsyncParentDirectory(of: path)
 }
 
 func validateStaticEvidenceManifest(plan: LaunchPlan) throws {
@@ -526,6 +559,63 @@ func validateFrozenProofBeforeIctool() throws -> [String: Any] {
         "inventory_sha256": inventory["inventory_sha256"] ?? "",
         "file_count": (inventory["files"] as? [[String: String]])?.count ?? 0,
     ]
+}
+
+func commandRowsForManifest(_ reports: [[String: Any]]) -> [[String: Any]] {
+    reports.map { row in
+        var out = row
+        if let reportPath = row["report_path"] as? String, FileManager.default.fileExists(atPath: reportPath) {
+            out["report_sha256"] = (try? sha256File(reportPath)) ?? ""
+        }
+        return out
+    }
+}
+
+func writeTargetResultsInput(plan: LaunchPlan, reports: [[String: Any]]) throws {
+    let targetRows = reports.filter { row in
+        guard let id = row["command_id"] as? String else { return false }
+        return id.hasPrefix("toolchain_")
+    }
+    try writeExclusiveJSON([
+        "schema_version": schemaVersion,
+        "producer": launcherName,
+        "attempt_id": plan.attemptID,
+        "attempt_dir": plan.attemptDir,
+        "dag_hash": plan.dagHash,
+        "reports": commandRowsForManifest(targetRows),
+    ], to: "\(plan.attemptDir)/validation/native-target-results.json")
+}
+
+func writeAcceptanceInput(plan: LaunchPlan, reports: [[String: Any]]) throws {
+    try writeExclusiveJSON([
+        "schema_version": schemaVersion,
+        "producer": launcherName,
+        "attempt_id": plan.attemptID,
+        "attempt_dir": plan.attemptDir,
+        "status": "pending_full_acceptance",
+        "dag_hash": plan.dagHash,
+        "reports": commandRowsForManifest(reports),
+    ], to: "\(plan.attemptDir)/validation/native-stage0-acceptance-input.json")
+}
+
+func acquireRoundConsumptionLock(plan: LaunchPlan) throws -> String {
+    let lockPath = "\(roundLockRoot)/CAL02-A1.consumed.lock.json"
+    try writeExclusiveJSON([
+        "schema_version": schemaVersion,
+        "attempt_id": plan.attemptID,
+        "attempt_dir": plan.attemptDir,
+        "output_root": URL(fileURLWithPath: plan.attemptDir).deletingLastPathComponent().path,
+        "dag_hash": plan.dagHash,
+        "launcher": productionBinaryPath,
+        "launcher_binary_sha256": try sha256File(productionBinaryPath),
+        "launcher_source_sha256": try sha256File(productionSourcePath),
+        "static_audit_sha256": try sha256File(staticAuditPath),
+        "frozen_proof_manifest_sha256": try sha256File(frozenProofManifestPath),
+        "status": "reserved_before_first_child_spawn",
+        "created_at": wallStamp(),
+        "recovery_semantics": "Only the parent/orchestrator may remove or mark this round-level lock after reviewing a durable failed pre-spawn record.",
+    ], to: lockPath)
+    return lockPath
 }
 
 func frontmostIdentity() -> [String: Any]? {
@@ -1043,18 +1133,24 @@ func productionMain(_ args: [String]) -> Int32 {
         try validateStaticEvidenceManifest(plan: plan)
         try validateCleanReviewedInputs()
         let frozenProof = try validateFrozenProofBeforeIctool()
+        let roundLockPath = try acquireRoundConsumptionLock(plan: plan)
         try makeFreshAttemptDirectory(plan.attemptDir)
         failurePath = "\(plan.attemptDir)/failure-report.json"
         try FileManager.default.createDirectory(atPath: "\(plan.attemptDir)/logs", withIntermediateDirectories: true)
         try createExclusiveEmptyFile(plan.logPath)
-        try createExclusiveEmptyFile("\(plan.attemptDir)/CAL02-A1.consumed.lock")
         let pretargetEvidence = try validateToolchainMetadataBeforeTargets()
-        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "dag_hash": plan.dagHash, "commands": plan.commands.map { try! JSONSerialization.jsonObject(with: canonicalJSONData($0)) }, "pretarget_toolchain_metadata": pretargetEvidence, "frozen_proof": frozenProof], to: "\(plan.attemptDir)/native-stage0-plan.json")
+        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "round_consumption_lock": roundLockPath, "dag_hash": plan.dagHash, "commands": plan.commands.map { try! JSONSerialization.jsonObject(with: canonicalJSONData($0)) }, "pretarget_toolchain_metadata": pretargetEvidence, "frozen_proof": frozenProof], to: "\(plan.attemptDir)/native-stage0-plan.json")
         var reports: [[String: Any]] = []
         for command in plan.commands {
             _ = try validateToolchainMetadataBeforeTargets()
             if command.target == "Icon Composer" {
                 _ = try validateFrozenProofBeforeIctool()
+            }
+            if command.id == "validate_toolchain_report" {
+                try writeTargetResultsInput(plan: plan, reports: reports)
+            }
+            if command.id == "validate_cp02_full_report" {
+                try writeAcceptanceInput(plan: plan, reports: reports)
             }
             targetInvocationStarted = true
             let report = try runSupervised(command, logPath: plan.logPath, dagHash: plan.dagHash, attemptDir: plan.attemptDir)
@@ -1063,7 +1159,10 @@ func productionMain(_ args: [String]) -> Int32 {
                 throw NSError(domain: "cal02", code: 7, userInfo: [NSLocalizedDescriptionKey: "command \(command.id) failed; stopping fixed DAG"])
             }
         }
-        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "attempt_dir": plan.attemptDir, "status": "passed", "dag_hash": plan.dagHash, "reports": reports], to: "\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
+        guard reports.suffix(2).allSatisfy({ $0["outcome"] as? String == "passed" }) else {
+            throw NSError(domain: "cal02", code: 10, userInfo: [NSLocalizedDescriptionKey: "mandatory acceptance validation rows did not pass"])
+        }
+        try writeExclusiveJSON(["schema_version": schemaVersion, "attempt_id": attemptID, "attempt_dir": plan.attemptDir, "round_consumption_lock": roundLockPath, "status": "passed", "dag_hash": plan.dagHash, "reports": commandRowsForManifest(reports)], to: "\(plan.attemptDir)/STAGE0_BACKGROUND_REPORT.json")
         return 0
     } catch {
         if let failurePath {
@@ -1081,6 +1180,9 @@ func productionMain(_ args: [String]) -> Int32 {
 }
 
 #if CAL02_SELFTEST
+@_cdecl("cal02_selftest_entrypoint_marker")
+public func cal02_selftest_entrypoint_marker() {}
+
 func checkRow(_ passed: Bool, _ evidence: [String: Any] = [:]) -> [String: Any] {
     var row = evidence
     row["status"] = passed ? "passed" : "failed"
@@ -1093,8 +1195,8 @@ func selftestViolationFixture(name: String, tmpRoot: String, reason: String, nor
     try FileManager.default.createDirectory(atPath: reportsDir, withIntermediateDirectories: true)
     let grandchildPath = "\(tmpRoot)/\(name)-grandchild.pid"
     let script = normalExitWithLeak
-        ? "sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
-        : "sleep 5 & echo $! > '\(grandchildPath)'; wait"
+        ? "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; exit 0"
+        : "printf 'cal02 \(name)\\n' >/dev/null; sleep 5 & echo $! > '\(grandchildPath)'; wait"
     let stdoutPath = "\(reportsDir)/\(name).stdout"
     let stderrPath = "\(reportsDir)/\(name).stderr"
     let child = try spawnCommand(["/bin/sh", "-c", script], stdoutPath: stdoutPath, stderrPath: stderrPath)
@@ -1135,8 +1237,25 @@ func selftestViolationFixture(name: String, tmpRoot: String, reason: String, nor
         "direct_grandchild_pid_dead": grandchildDead,
         "violation_to_group_absent_latency_seconds": latency,
         "passed": childLive && grandchildPID > 0 && groupAbsent && childDead && grandchildDead && latency <= maxTerminationLatencySeconds,
-        "executed_argv": ["/bin/sh", "-c", "<harmless non-target fixture>"],
+        "executed_argv": ["/bin/sh", "-c", script],
     ]
+}
+
+func nmSymbols(_ path: String) -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/nm")
+    process.arguments = ["-g", path]
+    let out = Pipe()
+    let err = Pipe()
+    process.standardOutput = out
+    process.standardError = err
+    do {
+        try process.run()
+        process.waitUntilExit()
+    } catch {
+        return ""
+    }
+    return String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 }
 
 func testMain(_ args: [String]) -> Int32 {
@@ -1154,7 +1273,7 @@ func testMain(_ args: [String]) -> Int32 {
         try FileManager.default.createDirectory(atPath: attemptRoot, withIntermediateDirectories: true)
         let plan = try buildPlan(attemptID: "CAL02-A1", outputRoot: tmpRoot)
         let parse = try parseProductionArguments(["--attempt-id", "CAL02-A1", "--output-root", attemptRoot])
-        checks["positive_exact_production_plan_parses"] = checkRow(plan.commands.count == 31 && plan.commands.first?.id == "toolchain_blender_version" && plan.commands.last?.id == "ictool_render_TintedDark", [
+        checks["positive_exact_production_plan_parses"] = checkRow(plan.commands.count == 34 && plan.commands.first?.id == "toolchain_blender_version" && plan.commands.last?.id == "validate_cp02_full_report", [
             "command_count": plan.commands.count,
             "first_command": plan.commands.first?.id ?? "",
             "last_command": plan.commands.last?.id ?? "",
@@ -1200,13 +1319,23 @@ func testMain(_ args: [String]) -> Int32 {
     let frontB = frontmostIdentity()
     checks["non_target_focus_transition_allowed"] = checkRow(frontA != nil && frontB != nil && !identityIsTarget(frontA) && !identityIsTarget(frontB), ["policy": "non-target foreground transitions are recorded and allowed", "before": frontA ?? NSNull(), "after": frontB ?? NSNull()])
     let uniqueArgvCount = Set(executedArgv.map { $0.joined(separator: "\u{1f}") }).count
-    checks["unique_per_command_logs"] = checkRow(uniqueArgvCount >= 1 && executedArgv.count >= 8, ["fixture_count": executedArgv.count, "unique_fixture_argv_count": uniqueArgvCount, "exclusive_stdout_stderr": true])
+    checks["unique_per_command_logs"] = checkRow(uniqueArgvCount >= 8 && executedArgv.count >= 8, ["fixture_count": executedArgv.count, "unique_fixture_argv_count": uniqueArgvCount, "exclusive_stdout_stderr": true])
     let fixtureProbeArg = "-" + "-probe"
     checks["direct_probe_unavailable_in_production_binary"] = checkRow((try? parseProductionArguments([fixtureProbeArg])) == nil)
     checks["arbitrary_argv_unavailable_in_production_plan"] = checkRow((try? parseProductionArguments(["--", "/bin/true"])) == nil)
     let productionBytes = (try? Data(contentsOf: URL(fileURLWithPath: productionBinaryPath))) ?? Data()
-    let productionText = String(data: productionBytes, encoding: .utf8) ?? ""
-    checks["production_fixture_code_absent_from_release_binary"] = checkRow(!productionText.contains("fixture-reports"), ["compile_mode": "CAL02_SELFTEST only", "production_binary_bytes": productionBytes.count])
+    let productionSymbols = nmSymbols(productionBinaryPath)
+    let testSymbols = nmSymbols(testBinaryPath)
+    checks["production_fixture_code_absent_from_release_binary"] = checkRow(
+        !productionSymbols.contains("cal02_selftest_entrypoint_marker") && testSymbols.contains("cal02_selftest_entrypoint_marker"),
+        [
+            "compile_mode": "CAL02_SELFTEST only",
+            "method": "Mach-O global symbol table inspection with nm -g",
+            "production_binary_bytes": productionBytes.count,
+            "production_marker_present": productionSymbols.contains("cal02_selftest_entrypoint_marker"),
+            "selftest_marker_present": testSymbols.contains("cal02_selftest_entrypoint_marker"),
+        ]
+    )
     let status = failures.isEmpty && checks.allSatisfy { key, value in
         if key == "frozen_dag_hash" { return value is String }
         guard let row = value as? [String: Any] else { return false }

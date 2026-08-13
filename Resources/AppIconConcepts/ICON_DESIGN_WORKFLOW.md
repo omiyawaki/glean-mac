@@ -32,7 +32,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-12
+last_updated: 2026-08-13
 ---
 
 # Persistent Glean app-icon design workflow
@@ -718,6 +718,56 @@ Every future icon-design session must:
   group, fails closed on target focus/window/API/session/process discovery
   violations, and records hashes for outputs that the Python validators must
   inspect after the run.
+- **Next action:** Parent independent read-only review. Do not launch Blender,
+  Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
+  independent PASS and explicitly authorizes `CAL02-A1`.
+
+### 2026-08-13 — Seventh Calibration 02 static review rejected
+
+- **Phase:** Background authoring stack setup; review fix required.
+- **Reviewed artifacts:** Immutable commit
+  `6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7`, its target-free
+  `AUDIT_READY` handoff
+  `th1:f934f2762b0e8c7aad7e7344ebcf62f99bb90d230d3e1bb05c0f0b0dfd38badb`,
+  and two independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX`. Commit `6cdd4be` is preserved as
+  the seventh reviewed but rejected static checkpoint. `CAL02-A1` and its
+  focused-remediation budget remain unconsumed.
+- **Rationale:** The reviewers found that the native launcher could still emit
+  top-level pass before a satisfiable CP02 acceptance gate, native audit output
+  lacked a shared canonical state/delta schema, parity lacked a real producer,
+  SVG and Inkscape bounds acceptance was incomplete, the one-shot lock was
+  attempt-local rather than round-global, evidence writes needed stronger
+  durability/path guarantees, and target-free tests/static audit still needed
+  measured scenario-specific proof.
+- **Next action:** Repair strictly target-free, launch zero Blender, Inkscape,
+  `ictool`, or Icon Composer processes, commit and push, then stop at
+  `AUDIT_READY` for another independent read-only review.
+
+### 2026-08-13 — Seventh Calibration 02 static review repair ready
+
+- **Phase:** Background authoring stack setup; audit ready.
+- **Reviewed artifacts:** Native Stage 0 launcher with mandatory post-run
+  acceptance rows, shared CP02 canonical state/delta schema, real 4x alpha
+  parity producer, full review/Paper/Cover SVG acceptance across determinism
+  and unrelated-3D passes, round-level O_EXCL `CAL02-A1` lock semantics,
+  no-follow/fsynced evidence writers, target-free native self-test, static
+  negative tests, static audit, and continuous process inventory.
+- **Decision:** Record `AUDIT_READY` for parent independent read-only review.
+  `CAL02-A1` and its focused-remediation budget remain unconsumed.
+- **Rationale:** The future parent-approved target run now has a fixed DAG that
+  produces every artifact the pure validators require, then runs the pure
+  toolchain validator and full CP02 validator as supervised validation rows
+  before top-level success. The audit reports compare canonical ICON_VECTOR
+  state through before/reopen/edit/reopen/unrelated transitions and enforce the
+  exact declared handle-coordinate delta. Parity, SVG, query, frozen-proof,
+  and process-containment evidence are attempt-scoped and hash-bound.
+- **Retained traits:** All prior rejected checkpoints remain preserved, the
+  approved non-target foreground policy remains unchanged, no target process
+  launched during this repair, protected shipping icon/application/palette/
+  packaging/apple-app-tools paths remain untouched, and no Glean icon
+  candidate, palette, material treatment, or shipping replacement is
+  authorized.
 - **Next action:** Parent independent read-only review. Do not launch Blender,
   Inkscape, `ictool`, or Icon Composer until the parent acknowledges an
   independent PASS and explicitly authorizes `CAL02-A1`.

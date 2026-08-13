@@ -95,12 +95,17 @@ def main() -> int:
     require("#if CAL02_SELFTEST" in launcher and "production launcher rejects fixture/authorization environment variable" in launcher, "self-test fixture mode is not compile-separated from production rejection", failures)
     require("buildPlan(attemptID:" in launcher and "cal02-native-stage0-launcher" in launcher, "native launcher does not own the fixed Stage 0 plan", failures)
     require("toolchain_blender_version" in launcher and "toolchain_ictool_help" in launcher, "native launcher DAG lacks toolchain version/help rows", failures)
-    require("create_cp02_blend" in launcher and "serialize_cp02_unrelated_3d" in launcher and "ictool_render_TintedDark" in launcher, "native launcher DAG lacks required CP02/frozen-proof rows", failures)
+    require("create_cp02_blend" in launcher and "serialize_cp02_unrelated_3d" in launcher and "ictool_render_\\(rendition)" in launcher and "TintedDark" in launcher, "native launcher DAG lacks required CP02/frozen-proof rows", failures)
+    require("produce_cp02_alpha_parity" in launcher and "calculate_cp02_parity.py" in launcher, "native launcher DAG lacks real parity producer row", failures)
+    require("validate_toolchain_report" in launcher and "verify_toolchain.py" in launcher, "native launcher DAG lacks mandatory pure toolchain validator row", failures)
+    require("validate_cp02_full_report" in launcher and "verify_cp02_stage0.py" in launcher, "native launcher DAG lacks mandatory full CP02 validator row", failures)
+    require("writeTargetResultsInput" in launcher and "writeAcceptanceInput" in launcher, "native launcher does not create exact validator input manifests", failures)
+    require("mandatory acceptance validation rows did not pass" in launcher, "native launcher can pass without acceptance validator rows", failures)
     require("validateToolchainMetadataBeforeTargets" in launcher and "strict pre-target toolchain metadata failed" in launcher and "blender-sha256" in launcher and "declared-ictool-generation-27" in launcher, "native launcher lacks strict target-free metadata toolchain gate", failures)
     require("validateFrozenProofBeforeIctool" in launcher and "frozen proof file inventory/hash/git-blob mismatch" in launcher, "native launcher lacks frozen ArchivalPacket pre-ictool gate", failures)
     require("validateStaticEvidenceManifest(plan:" in launcher and "frozen_dag_sha256" in launcher, "native launcher does not bind reviewed static evidence/DAG hash", failures)
     require("validateCleanReviewedInputs" in launcher, "native launcher does not require clean reviewed/protected inputs before target launch", failures)
-    require("writeExclusiveJSON" in launcher and "createExclusiveEmptyFile" in launcher and "CAL02-A1.consumed.lock" in launcher, "native launcher lacks O_EXCL attempt/report/consumption evidence", failures)
+    require("writeExclusiveJSON" in launcher and "createExclusiveEmptyFile" in launcher and "CAL02-A1.consumed.lock.json" in launcher and "roundLockRoot" in launcher, "native launcher lacks round-level O_EXCL attempt/report/consumption evidence", failures)
     require("posix_spawn(" in launcher and "POSIX_SPAWN_SETPGROUP" in launcher and "child process group was not atomically established" in launcher, "native launcher does not atomically establish child process groups", failures)
     require("sampleWindowViolation" in launcher and "target-owned onscreen finite positive-area alpha-greater-than-zero window appeared" in launcher, "native launcher lacks target-window fail-closed sampling", failures)
     require("target application became frontmost" in launcher, "native launcher must fail on target focus", failures)
@@ -115,11 +120,16 @@ def main() -> int:
     require("pure validator" in verifier and "Production target execution belongs only" in verifier, "verify_cp02_stage0.py is not a pure validator", failures)
     require("subprocess.run" not in verifier or "ls-tree" in verifier, "verify_cp02_stage0.py contains unexpected process launch path", failures)
     require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier and "validate_audit_pair" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
+    require("produce_cp02_alpha_parity" in verifier and "validate_toolchain_report" in verifier and "validate_cp02_full_report" in verifier, "verify_cp02_stage0.py does not include acceptance producer/validator rows in expected DAG", failures)
     require("EXPECTED_GROUP_SVGS" in verifier and "data-cal02-group" in verifier and "duplicate SVG IDs" in verifier, "SVG semantic acceptance checks are incomplete", failures)
     require("verify_frozen_proof_gate" in verifier and "frozen proof inventory SHA-256 mismatch" in verifier, "frozen ArchivalPacket proof gate missing", failures)
     require("SUPERSAMPLE_SCALE = 4" in verifier and "ALPHA_THRESHOLD = 128" in verifier and "parity IoU below threshold" in verifier, "declared supersampled parity constants/gate missing", failures)
+    require("verify_cubic_path_data" in verifier and "closed path must contain at least three cubic segments" in verifier, "SVG cubic path grammar/closure validator missing", failures)
+    require("EXPECTED_QUERY_BOUNDS" in verifier and "724.0" in verifier and "850.0" in verifier and "1024.0, 1024.0" not in verifier.partition("EXPECTED_QUERY_BOUNDS = {")[2].partition("}")[0], "Inkscape bounds contract is still impossible/full-canvas", failures)
     require("SVG byte determinism/unrelated-3D isolation failed" in verifier, "Stage 0 validator does not enforce SVG determinism and unrelated-3D isolation", failures)
     require("exact one-handle-only canonical delta" in verifier, "Stage 0 validator does not enforce one-handle-only canonical delta", failures)
+    require("calculate_cp02_parity.py" in files, "real parity producer script missing", failures)
+    require("read_png_alpha" in files.get("calculate_cp02_parity.py", "") and "downsample_threshold" in files.get("calculate_cp02_parity.py", ""), "parity producer does not implement PNG alpha downsample calculation", failures)
 
     require("never launches Blender, Inkscape, or ictool" in toolchain, "verify_toolchain.py is not explicitly target-free", failures)
     require("native_command_result" in toolchain and "validate_target_results_inventory" in toolchain and "target-results path is not under a fresh native attempt directory" in toolchain, "toolchain validator does not bind exact native result inventory/path", failures)
@@ -145,6 +155,8 @@ def main() -> int:
     require('"spline_point_counts": [4, 3]' in files.get("cp02_contract.py", ""), "contract does not lock Cover compound topology", failures)
     for symbol in ("_check_allowed_custom_props", "_check_visibility", "_check_collection_visibility", "_check_view_layer_collection", "_validate_scene_render_state"):
         require(symbol in files.get("cp02_contract.py", ""), f"contract missing {symbol}", failures)
+    require("canonical_state_from_report" in files.get("cp02_contract.py", "") and "EXPECTED_ONE_HANDLE_DELTA" in files.get("cp02_contract.py", ""), "CP02 contract lacks shared canonical state/delta schema", failures)
+    require("--state-label" in files.get("audit_cp02_blend.py", "") and "--previous-state-report" in files.get("audit_cp02_blend.py", ""), "Blender audit does not emit labeled canonical state/delta reports", failures)
     require("validate_scene()" in files.get("serialize_cp02_svg.py", ""), "SVG serializer does not share CP02 validation", failures)
     require("validate_scene()" in files.get("render_cp02_blend_mask.py", ""), "mask renderer does not share CP02 validation", failures)
     require("vector_names = {obj.name for obj in objects}" in files.get("render_cp02_blend_mask.py", ""), "mask render does not isolate ICON_VECTOR", failures)
@@ -254,7 +266,7 @@ def main() -> int:
 
     repair_manifest = read_json(REPAIR_MANIFEST) if REPAIR_MANIFEST.exists() else {}
     if repair_manifest:
-        require(repair_manifest.get("reviewed_checkpoint_repaired") == "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd", "repair manifest does not bind rejected e0a430d checkpoint", failures)
+        require(repair_manifest.get("reviewed_checkpoint_repaired") == "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7", "repair manifest does not bind rejected 6cdd4be checkpoint", failures)
         require(repair_manifest.get("stage0_target_entrypoint") == "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift", "repair manifest does not bind native launcher as sole target entrypoint", failures)
     content_manifest = read_json(CONTENT_MANIFEST) if CONTENT_MANIFEST.exists() else {}
     if content_manifest:
@@ -268,7 +280,7 @@ def main() -> int:
         "status": "passed" if not failures else "failed",
         "failures": failures,
         "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
-        "reviewed_checkpoint_repaired": "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd",
+        "reviewed_checkpoint_repaired": "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7",
         "operative_script_sha256": script_hashes,
         "native_launcher": {
             "source": str(CAL / "scripts/stage0_launcher.swift"),

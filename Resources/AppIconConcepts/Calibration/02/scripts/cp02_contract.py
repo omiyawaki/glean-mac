@@ -55,6 +55,15 @@ EXPECTED_PROBE = {
     "mesh_name": "CP02_Unrelated_3D_probe_mesh",
     "semantic_id": "REFERENCE_3D_PROBE_01",
 }
+EXPECTED_ONE_HANDLE_DELTA = {
+    "semantic_handle_id": "PATH_COVER_COMPOUND:spline0:point1:handle_right",
+    "path_semantic_id": "PATH_COVER_COMPOUND",
+    "spline_index": 0,
+    "point_index": 1,
+    "handle": "handle_right",
+    "before": [812.0, 266.0, 0.0],
+    "after": [830.0, 242.0, 0.0],
+}
 SVG_FILL_FOR_BLENDER = {"NONZERO": "nonzero", "EVEN_ODD": "evenodd"}
 ALLOWED_HANDLE_TYPES = {"FREE", "ALIGNED", "VECTOR"}
 REQUIRED_FILL_SOLVER = "CDT"
@@ -691,6 +700,113 @@ def validate_scene() -> tuple[list[bpy.types.Object], dict]:
         "objects": object_reports,
     }
     return ordered_objects, report
+
+
+def canonical_state_from_report(report: dict) -> dict:
+    """Return the stable ICON_VECTOR state used by reopen/edit/determinism gates."""
+    objects = []
+    for obj in sorted(report.get("objects", []), key=lambda item: (item.get("group_order", 0), item.get("path_order", 0))):
+        splines = []
+        for spline in obj.get("splines", []):
+            points = []
+            for point in spline.get("points", []):
+                point_id = f"{obj.get('path_semantic_id')}:spline{spline.get('index')}:point{point.get('index')}"
+                points.append(
+                    {
+                        "semantic_point_id": point_id,
+                        "co": point.get("co"),
+                        "handle_left": point.get("handle_left"),
+                        "handle_right": point.get("handle_right"),
+                        "handle_left_type": point.get("handle_left_type"),
+                        "handle_right_type": point.get("handle_right_type"),
+                    }
+                )
+            splines.append(
+                {
+                    "semantic_spline_id": f"{obj.get('path_semantic_id')}:spline{spline.get('index')}",
+                    "index": spline.get("index"),
+                    "role": spline.get("role"),
+                    "point_count": spline.get("point_count"),
+                    "points": points,
+                }
+            )
+        objects.append(
+            {
+                "semantic_object_id": obj.get("path_semantic_id"),
+                "blender_object_name": obj.get("name"),
+                "collection": obj.get("collection"),
+                "group": obj.get("group"),
+                "group_order": obj.get("group_order"),
+                "layer_semantic_id": obj.get("layer_semantic_id"),
+                "path_semantic_id": obj.get("path_semantic_id"),
+                "path_order": obj.get("path_order"),
+                "srgb_fill_hex": obj.get("srgb_fill_hex"),
+                "svg_fill_rule": obj.get("svg_fill_rule"),
+                "blender_fill_rule": obj.get("blender_fill_rule"),
+                "blender_fill_solver": obj.get("blender_fill_solver"),
+                "spline_count": obj.get("spline_count"),
+                "splines": splines,
+            }
+        )
+    return {
+        "schema": "cal02-canonical-icon-vector-state-v1",
+        "canvas": report.get("canvas"),
+        "contract": report.get("contract"),
+        "icon_vector_only": True,
+        "objects": objects,
+    }
+
+
+def _flatten_state(state: dict) -> dict[str, Any]:
+    flat: dict[str, Any] = {}
+    for obj in state.get("objects", []):
+        object_id = obj.get("semantic_object_id")
+        for key, value in obj.items():
+            if key != "splines":
+                flat[f"{object_id}:{key}"] = value
+        for spline in obj.get("splines", []):
+            spline_id = spline.get("semantic_spline_id")
+            for key, value in spline.items():
+                if key != "points":
+                    flat[f"{spline_id}:{key}"] = value
+            for point in spline.get("points", []):
+                point_id = point.get("semantic_point_id")
+                for key, value in point.items():
+                    if key != "semantic_point_id":
+                        flat[f"{point_id}:{key}"] = value
+    return flat
+
+
+def diff_canonical_states(before: dict, after: dict) -> dict:
+    before_flat = _flatten_state(before)
+    after_flat = _flatten_state(after)
+    keys = sorted(set(before_flat) | set(after_flat))
+    changes = [
+        {
+            "field": key,
+            "before": before_flat.get(key),
+            "after": after_flat.get(key),
+        }
+        for key in keys
+        if before_flat.get(key) != after_flat.get(key)
+    ]
+    expected = EXPECTED_ONE_HANDLE_DELTA
+    expected_field = expected["semantic_handle_id"]
+    exact = (
+        len(changes) == 1
+        and changes[0]["field"] == expected_field
+        and changes[0]["before"] == expected["before"]
+        and changes[0]["after"] == expected["after"]
+    )
+    return {
+        "schema": "cal02-canonical-state-diff-v1",
+        "status": "passed" if exact else "failed",
+        "expected": expected,
+        "changed_field_count": len(changes),
+        "changes": changes,
+        "only_declared_handle_changed": exact,
+        "handle_type_changed": any(change["field"].endswith("_type") for change in changes),
+    }
 
 
 def report_json(report: dict) -> str:

@@ -163,6 +163,7 @@ def native_command_result(row: dict) -> dict:
 
 def validate_target_results_inventory(target_results: dict, path: Path) -> list[str]:
     failures: list[str] = []
+    attempt_dir = path.parent.parent if path.parent.name == "validation" else path.parent
     expected = {
         "toolchain_blender_version": "Blender",
         "toolchain_inkscape_version": "Inkscape",
@@ -194,13 +195,13 @@ def validate_target_results_inventory(target_results: dict, path: Path) -> list[
             failures.append(f"{command_id} row DAG hash mismatch")
         if row.get("report_path"):
             report_path = Path(row["report_path"])
-            if not report_path.is_absolute() or not str(report_path).startswith(str(path.parent)):
+            if not report_path.is_absolute() or not str(report_path).startswith(str(attempt_dir)):
                 failures.append(f"{command_id} report path is outside attempt directory")
             elif report_path.exists():
                 observed_hash = sha256(report_path)
                 if row.get("report_sha256") not in (None, observed_hash):
                     failures.append(f"{command_id} report hash mismatch")
-        if row.get("report_path") and not str(row["report_path"]).startswith(str(path.parent.parent)):
+        if row.get("report_path") and not str(row["report_path"]).startswith(str(attempt_dir)):
             failures.append(f"{command_id} report path is outside attempt directory")
     return failures
 

@@ -56,6 +56,7 @@ EXPECTED_COMMAND_IDS = [
     "inkscape_export_32",
     "inkscape_export_16",
     "inkscape_export_4096",
+    "produce_cp02_alpha_parity",
     "inkscape_query_all",
     "ictool_render_Default",
     "ictool_render_Dark",
@@ -63,21 +64,24 @@ EXPECTED_COMMAND_IDS = [
     "ictool_render_ClearDark",
     "ictool_render_TintedLight",
     "ictool_render_TintedDark",
+    "validate_toolchain_report",
+    "validate_cp02_full_report",
 ]
 EXPECTED_TARGET_BY_ID = {
     **{name: "Blender" for name in EXPECTED_COMMAND_IDS if name.startswith(("create_", "audit_", "edit_", "serialize_", "render_cp02_blender"))},
     **{name: "Inkscape" for name in EXPECTED_COMMAND_IDS if name.startswith("inkscape_")},
     **{name: "Icon Composer" for name in EXPECTED_COMMAND_IDS if name.startswith("ictool_")},
+    **{name: "Validation" for name in EXPECTED_COMMAND_IDS if name.startswith(("produce_", "validate_"))},
     "toolchain_blender_version": "Blender",
     "toolchain_inkscape_version": "Inkscape",
     "toolchain_ictool_version": "Icon Composer",
     "toolchain_ictool_help": "Icon Composer",
 }
 EXPECTED_QUERY_BOUNDS = {
-    "LAYER_PAPER": (0.0, 0.0, 1024.0, 1024.0),
-    "PATH_PAPER_OUTER": (0.0, 0.0, 1024.0, 1024.0),
-    "LAYER_COVER": (180.0, 168.0, 700.0, 680.0),
-    "PATH_COVER_COMPOUND": (180.0, 168.0, 700.0, 680.0),
+    "LAYER_PAPER": (128.0, 132.0, 748.0, 724.0),
+    "PATH_PAPER_OUTER": (128.0, 132.0, 748.0, 724.0),
+    "LAYER_COVER": (86.0, 86.0, 860.0, 850.0),
+    "PATH_COVER_COMPOUND": (86.0, 86.0, 860.0, 850.0),
 }
 EXPECTED_ICON_RENDITIONS = {"Default", "Dark", "ClearLight", "ClearDark", "TintedLight", "TintedDark"}
 ALLOWED_TAGS = {"{http://www.w3.org/2000/svg}svg", "{http://www.w3.org/2000/svg}g", "{http://www.w3.org/2000/svg}path"}
@@ -134,6 +138,34 @@ def read_json(path: Path) -> Any:
 
 def canonical_sha(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_cubic_path_data(d: str) -> list[str]:
+    failures: list[str] = []
+    tokens = d.replace(",", " ").split()
+    if not tokens or tokens[0] != "M" or tokens[-1] != "Z":
+        return ["path data must start with M and close with Z"]
+    index = 1
+    try:
+        float(tokens[index])
+        float(tokens[index + 1])
+        index += 2
+        cubic_count = 0
+        while index < len(tokens) - 1:
+            if tokens[index] != "C":
+                failures.append(f"unsupported path command {tokens[index]!r}")
+                break
+            for value in tokens[index + 1 : index + 7]:
+                parsed = float(value)
+                if parsed != parsed or parsed in (float("inf"), float("-inf")):
+                    failures.append("non-finite cubic path coordinate")
+            cubic_count += 1
+            index += 7
+        if cubic_count < 3:
+            failures.append("closed path must contain at least three cubic segments")
+    except (IndexError, ValueError):
+        failures.append("malformed cubic path coordinate sequence")
+    return failures
 
 
 def git_blob_for(path: Path) -> str:
@@ -198,6 +230,7 @@ def validate_svg(path: Path) -> dict[str, Any]:
         failures.append(f"width/height not 1024: {root.attrib.get('width')} {root.attrib.get('height')}")
     if root.attrib.get("viewBox") != "0 0 1024 1024":
         failures.append(f"viewBox not 1024 square: {root.attrib.get('viewBox')}")
+    path_bounds: dict[str, tuple[float, float, float, float]] = {}
     for elem in root.iter():
         local = elem.tag.split("}")[-1]
         if elem.tag not in ALLOWED_TAGS or local in FORBIDDEN_LOCAL_NAMES:
@@ -210,6 +243,28 @@ def validate_svg(path: Path) -> dict[str, Any]:
             ids.append(elem.attrib["id"])
         if "data-cal02-order" in elem.attrib:
             orders.append(elem.attrib["data-cal02-order"])
+        if elem.tag == "{http://www.w3.org/2000/svg}path":
+            path_id = elem.attrib.get("id", "")
+            d = elem.attrib.get("d", "")
+            failures.extend(f"{path_id}: {failure}" for failure in verify_cubic_path_data(d))
+            coords: list[float] = []
+            for token in d.replace(",", " ").split():
+                if token in {"M", "C", "Z"}:
+                    continue
+                try:
+                    value = float(token)
+                except ValueError:
+                    continue
+                if not (value == value and abs(value) != float("inf")):
+                    failures.append(f"{path_id}: non-finite SVG coordinate")
+                coords.append(value)
+            xs = coords[0::2]
+            ys = coords[1::2]
+            if xs and ys:
+                bounds = (round(min(xs), 3), round(min(ys), 3), round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3))
+                path_bounds[path_id] = bounds
+                if bounds[2] <= 50 or bounds[3] <= 50:
+                    failures.append(f"{path_id}: nontrivial bounds check failed: {bounds}")
     if len(ids) != len(set(ids)):
         failures.append(f"duplicate SVG IDs: {ids}")
     if path.name == "cp02-review.svg":
@@ -233,6 +288,8 @@ def validate_svg(path: Path) -> dict[str, Any]:
                     failures.append(f"{path_id} {field} mismatch: {elem.attrib.get(field)!r}")
             if elem.attrib.get("data-cal02-order") != spec["order"]:
                 failures.append(f"{path_id} order mismatch: {elem.attrib.get('data-cal02-order')!r}")
+            if path_id == "PATH_COVER_COMPOUND" and elem.attrib.get("fill-rule") != "evenodd":
+                failures.append("Cover compound-hole semantics require evenodd fill-rule")
         if observed_path_ids != ["PATH_PAPER_OUTER", "PATH_COVER_COMPOUND"]:
             failures.append(f"review SVG path order mismatch: {observed_path_ids}")
         if orders != ["1", "1", "2", "2"]:
@@ -255,7 +312,7 @@ def validate_svg(path: Path) -> dict[str, Any]:
             for field, expected in (("id", spec["path_id"]), ("fill", spec["fill"]), ("fill-rule", spec["fill-rule"]), ("data-cal02-order", spec["path_order"])):
                 if elem.attrib.get(field) != expected:
                     failures.append(f"{path.name} path {field} mismatch: {elem.attrib.get(field)!r}")
-    return {"path": str(path), "sha256": sha256(path), "failures": failures, "path_count": sum(1 for elem in root.iter("{http://www.w3.org/2000/svg}path")), "ids": ids}
+    return {"path": str(path), "sha256": sha256(path), "failures": failures, "path_count": sum(1 for elem in root.iter("{http://www.w3.org/2000/svg}path")), "ids": ids, "path_bounds": path_bounds}
 
 
 def require_file_hash(path: Path, failures: list[str], label: str) -> str:
@@ -285,7 +342,7 @@ def validate_audit_pair(attempt_dir: Path, failures: list[str]) -> None:
     if second_state != reopen_after_state:
         failures.append("reopened native-state equality failed after edit")
     diff = read_json(second).get("one_handle_delta_from_previous") or read_json(second).get("declared_handle_delta")
-    if not isinstance(diff, dict) or diff.get("changed_field_count") != 1 or diff.get("handle_type_changed") not in (False, None):
+    if not isinstance(diff, dict) or diff.get("status") != "passed" or diff.get("changed_field_count") != 1 or diff.get("only_declared_handle_changed") is not True or diff.get("handle_type_changed") not in (False, None):
         failures.append("exact one-handle-only canonical delta is missing or not enforced")
     if second_state != unrelated_state:
         failures.append("unrelated-3D edit changed ICON_VECTOR canonical audit state")
@@ -304,15 +361,24 @@ def validate_svg_outputs(attempt_dir: Path, failures: list[str]) -> dict[str, st
     observed = {path.name for path in (attempt_dir / "svg").glob("*.svg")} if (attempt_dir / "svg").exists() else set()
     if observed != expected_files:
         failures.append(f"primary SVG inventory mismatch: {sorted(observed)!r}")
-    for rel in ("determinism/svg-pass-1/cp02-review.svg", "determinism/svg-pass-2/cp02-review.svg", "determinism/reopened-svg-pass-1/cp02-review.svg", "determinism/reopened-svg-pass-2/cp02-review.svg", "unrelated-3d-edit/svg/cp02-review.svg"):
-        path = attempt_dir / rel
-        h = require_file_hash(path, failures, rel)
-        if h:
-            hashes[rel] = h
-    primary_hash = hashes.get("svg/cp02-review.svg")
-    for rel in ("determinism/svg-pass-1/cp02-review.svg", "determinism/svg-pass-2/cp02-review.svg", "determinism/reopened-svg-pass-1/cp02-review.svg", "determinism/reopened-svg-pass-2/cp02-review.svg", "unrelated-3d-edit/svg/cp02-review.svg"):
-        if primary_hash and hashes.get(rel) != primary_hash:
-            failures.append(f"SVG byte determinism/unrelated-3D isolation failed for {rel}")
+    for directory in ("determinism/svg-pass-1", "determinism/svg-pass-2", "determinism/reopened-svg-pass-1", "determinism/reopened-svg-pass-2", "unrelated-3d-edit/svg"):
+        observed = {path.name for path in (attempt_dir / directory).glob("*.svg")} if (attempt_dir / directory).exists() else set()
+        if observed != expected_files:
+            failures.append(f"{directory} SVG inventory mismatch: {sorted(observed)!r}")
+        for name in sorted(expected_files):
+            rel = f"{directory}/{name}"
+            path = attempt_dir / rel
+            report = validate_svg(path)
+            if report["failures"]:
+                failures.extend(f"{rel}: {failure}" for failure in report["failures"])
+            if report["sha256"]:
+                hashes[rel] = report["sha256"]
+    for name in sorted(expected_files):
+        primary_hash = hashes.get(f"svg/{name}")
+        for directory in ("determinism/svg-pass-1", "determinism/svg-pass-2", "determinism/reopened-svg-pass-1", "determinism/reopened-svg-pass-2", "unrelated-3d-edit/svg"):
+            rel = f"{directory}/{name}"
+            if primary_hash and hashes.get(rel) != primary_hash:
+                failures.append(f"SVG byte determinism/unrelated-3D isolation failed for {rel}")
     return hashes
 
 

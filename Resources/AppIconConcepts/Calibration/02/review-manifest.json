@@ -1,15 +1,16 @@
 {
   "artifact_sha256": {
-    "native_content_manifest": "ad48a7d8a87cfe524b7c65872cec23ffae8fea7a92e73445caa0ffc437c00381",
-    "native_selftest_json": "04a4b3078b3b41e2b03d75679e770e6861211280861f0117ed5a2333ed8b369e",
-    "process_inventory_json": "51b94fe112438b7323a2e5362734a229169c08b286ac8c8171f1be352efcea7c",
-    "static_audit": "d349abbe9d12e0226b0492584eea737f1d66840ddf08244504fa936258c96287",
-    "static_negative_json": "9d72509aa0cc8320e15db4f5c1da4f6cd1018230ccf7f8166beede9a90679cc4",
-    "static_repair_manifest": "1d1c4232e3b008e31f9629bbe7fc7caa0a71a26b14e53830f27c81b3585a7e54"
+    "frozen_proof_manifest": "20c0d4badf4f86255d58ee4c27e11d9b55aac9ea2d5b235eea8962c5237f5c63",
+    "native_content_manifest": "a2b62d890bbabe2412495e91104696d8b63c5af570d49a52e021b3fbba2301e9",
+    "native_selftest_json": "f43463e3bb17c8ceedab286692e56a57a14c86f7f098d7ed74205241a1062fdd",
+    "process_inventory_json": "de3458cfb3d6d68ac7f421ff07ef1bc74c0ef1fd256ce4f23d813b2fff17f882",
+    "static_audit": "6d5a862523195c951b0397667ca81a797751d79bf0eef029fdfebf0eff2896fb",
+    "static_negative_json": "04b504b24b8c930dd5af3ce833c954c71c7b4274d4fb3a3cc2b552b505803043",
+    "static_repair_manifest": "44f21c9a748e5ac5b142563a71563531398161654cb1d8fc8e01bb348cb11d06"
   },
   "attempt_id": "CAL02-A1",
   "cal02_a1_status": "unconsumed",
-  "generated_at": "2026-08-12T03:04:12Z",
+  "generated_at": "2026-08-13T02:05:38Z",
   "hash_algorithm": "sha256",
   "protected_path_diff_checks": [
     {
@@ -25,7 +26,7 @@
       "status": "passed"
     }
   ],
-  "reviewed_checkpoint_repaired": "e81c445f866ad10786fa2cc634d258c405da3d81",
+  "reviewed_checkpoint_repaired": "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "tracked_artifacts": [
@@ -46,9 +47,10 @@
     "python py_compile scripts: passed",
     "native launcher self-test: passed target-free",
     "static negative tests: passed target-free",
-    "target-free process inventory: passed with zero target process rows",
+    "continuous target-free process inventory: passed with zero target process rows",
     "static audit: passed with zero failures",
     "static gate readback: passed, authority_granted=false",
+    "swift test: passed (230 tests, 1 skipped, 0 failures)",
     "git diff --check: passed",
     "json validation: passed"
   ]

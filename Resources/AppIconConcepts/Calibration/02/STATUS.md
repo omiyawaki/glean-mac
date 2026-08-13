@@ -1,11 +1,11 @@
 # Calibration 02 Status
 
-Updated: 2026-08-12T06:18:00Z
+Updated: 2026-08-13T02:02:23Z
 
 ## Lane
 
-- Dispatch: `td1:8f40ad67dc7e0e0b9c82c6a3fd3752a7f907b80d5a8d9a71c4a41fd2e44b882a`
-- Contract SHA-256: `890862803c706356d93a49b48466c6ba0c497937455ee2c48d0727cdc9513372`
+- Dispatch: `td1:5e8d33a7cdf9ae01f72cc658d557b2f0d8535d65d3f638931fd1fdaaa3caf3f6`
+- Contract SHA-256: `4e2a676d7005209343071f1c1edd0d5564cc24195a3a130958d5825bea9b757f`
 - Lane: `glean-icon-calibration-background-round-2`
 - Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
 - Active child thread: `019ff0e9-910d-7fd0-ae73-b562cfc2ac25`
@@ -22,7 +22,7 @@ Updated: 2026-08-12T06:18:00Z
 - Gate state: `in_progress`
 - Terminal status: `AUDIT_READY`
 - Next allowed action: `parent_independent_read_only_review`
-- Active work interval: completed target-free repair of the sixth rejected
+- Active work interval: completed target-free repair of the seventh rejected
   static checkpoint. The successor commit is intentionally not embedded here
   because that would be self-referential; bind it through Git history, the
   review/content manifests, and the terminal handoff.
@@ -433,6 +433,32 @@ Updated: 2026-08-12T06:18:00Z
   `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
   and
   `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
+- Parent consumed handoff
+  `th1:f934f2762b0e8c7aad7e7344ebcf62f99bb90d230d3e1bb05c0f0b0dfd38badb`
+  with action `review`, then both independent read-only reviewers rejected
+  immutable commit `6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7`. Preserve
+  `6cdd4be` and all earlier rejected checkpoints as provenance. Record
+  `REVIEW_NEEDS_FIX`; `CAL02-A1` and its focused-remediation budget remain
+  unconsumed.
+- Seventh-review target-free successor repair is bounded by dispatch
+  `td1:5e8d33a7cdf9ae01f72cc658d557b2f0d8535d65d3f638931fd1fdaaa3caf3f6`
+  and contract
+  `4e2a676d7005209343071f1c1edd0d5564cc24195a3a130958d5825bea9b757f`.
+  The repair makes post-run acceptance mandatory by adding fixed DAG rows for
+  real parity production, pure toolchain validation, and full CP02 validation;
+  replaces thin native audit reports with a shared canonical state/delta schema;
+  validates review/Paper/Cover SVGs across all determinism, reopen, and
+  unrelated-3D passes; uses a round-level O_EXCL `CAL02-A1` consumption lock
+  outside timestamped attempt directories; and adds no-follow/fsynced evidence
+  writes for attempt reports and locks.
+- Target-free compile, measured native self-tests with distinct harmless
+  fixture argv, static negative fixtures, continuous process inventory,
+  static audit, Python syntax checks, and protected-path proof pass for this
+  seventh repair. No Blender, Inkscape, `ictool`, or Icon Composer process is
+  launched in this successor turn. Final evidence hashes are bound in
+  `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
+  and
+  `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
 
 ## Storage Disposition
 
@@ -453,7 +479,7 @@ Updated: 2026-08-12T06:18:00Z
 
 ## Next Action
 
-Parent independent read-only review of the pushed fifth-review target-free
+Parent independent read-only review of the pushed seventh-review target-free
 native-launcher `AUDIT_READY` checkpoint. Do not launch Blender, Inkscape,
 `ictool`, or Icon Composer until the parent acknowledges an independent PASS
 and explicitly authorizes `CAL02-A1`.
