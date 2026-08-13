@@ -1102,3 +1102,33 @@ Every future icon-design session must:
 - **Next action:** Regenerate the acyclic tracked review artifacts, commit and
   push the clean repair, run one new nonce-bound target-free seal, and obtain
   two independent PASS verdicts on that exact immutable state.
+
+### 2026-08-13 — Post-5ce2391 authorization canonicalization repair
+
+- **Phase:** Background authoring stack setup; pre-attempt hash repair.
+- **Reviewed artifacts:** Immutable commit
+  `5ce23915865d43b3fc8f6fc05a17a06db38f0120`, target-free sealed preflight
+  `preflight-711c104efde848d283655aa1f8015533`, two exact independent PASS
+  verdicts, the signed one-use authorization, and durable pre-attempt failure
+  `.build/app-icon-calibration/02/locks/CAL02-A1.pre-attempt-failure.32257.json`.
+- **Decision:** Preserve the checkpoint and evidence, repair the language-level
+  full-plan hash mismatch target-free, and keep `CAL02-A1` plus its focused
+  remediation budget unconsumed.
+- **Rationale:** Python canonical JSON encoded the reviewed sample interval as
+  `0.05`, while Foundation `JSONSerialization` expanded the same value to
+  `0.050000000000000003`. The command-DAG hash matched, but the full-plan hash
+  failed closed before nonce consumption, round lock, attempt directory, or
+  target launch. This is a pre-attempt authorization defect rather than a
+  calibration execution.
+- **Repair:** Decode the complete plan into a recursive typed Codable JSON tree
+  and hash both the whole tree and its command child through JSONEncoder's
+  sorted, unescaped canonical path. Extend the native self-test, static audit,
+  sealed checker, and negative fixture parser to require exact Python/Swift
+  full-plan SHA equality rather than a path-only canonical JSON smoke check.
+- **Safety:** The pre-attempt failure records
+  `target_invocations_started: false`; no attempt directory or consumption lock
+  exists, and the exact two-process user-owned Icon Composer baseline remains
+  unchanged. No target or production launcher will run during repair.
+- **Next action:** Regenerate acyclic tracked evidence, commit and push, create
+  a fresh target-free seal, and obtain two fresh independent PASS verdicts
+  before issuing a new signed one-use authorization for `CAL02-A1`.

@@ -515,6 +515,27 @@ Updated: 2026-08-13
   `git diff --check`, and the 230-test Swift suite pass. The two pre-existing
   user-owned Icon Composer identities stayed unchanged, no target was launched,
   and protected shipping/app/palette/frozen-proof paths have no diff.
+- Immutable checkpoint `5ce23915865d43b3fc8f6fc05a17a06db38f0120`
+  and sealed target-free preflight
+  `preflight-711c104efde848d283655aa1f8015533` passed both fresh independent
+  contract and native reviews. The parent created and verified the signed
+  one-use authorization, but the launcher rejected it before nonce
+  consumption, round lock, attempt directory, or target launch because
+  Foundation serialized the plan's `0.05` sample interval as
+  `0.050000000000000003`. Python and Swift therefore disagreed only on the
+  full-plan SHA while agreeing on the exact command-DAG SHA.
+- Preserve `5ce2391`, its bundle/verdict/authorization evidence, and
+  `.build/app-icon-calibration/02/locks/CAL02-A1.pre-attempt-failure.32257.json`
+  as rejected pre-attempt provenance. This is not `CAL02-A1` and consumes
+  neither the attempt nor its focused-remediation budget; the failure report
+  records `target_invocations_started: false`, the attempt namespace stayed
+  empty, and the exact two-process user-owned Icon Composer baseline was
+  unchanged.
+- The target-free successor canonicalizes the complete tracked plan and its
+  command child through one recursive typed JSON tree before hashing. Native
+  self-test, static audit, sealed-bundle checker, and negative-report parser now
+  require the observed Swift full-plan SHA to equal the independently computed
+  Python SHA. No target or production launcher is used to verify this repair.
 
 ## Storage Disposition
 
@@ -522,20 +543,21 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the target-free repair is still being frozen into an
-  immutable checkpoint. Preserve all active evidence until that checkpoint has
+- Archive blocker: the full-plan canonicalization repair is still being frozen
+  into an immutable checkpoint. Preserve all active evidence until that checkpoint has
   a sealed preflight, two independent PASS verdicts, and an explicit parent
   authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the repaired source is
-  uncommitted. The first post-review target execution remains `CAL02-A1`; its
-  focused-remediation budget remains unconsumed.
+- Target-tool execution is intentionally blocked while the canonicalization
+  repair is uncommitted. The first post-review target execution remains
+  `CAL02-A1`; its focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Commit and push the target-free repair, run the clean nonce-bound sealed
-preflight from that exact immutable checkout, then obtain two independent PASS
-verdicts. Do not launch Blender, Inkscape, `ictool`, or Icon Composer until the
-parent verifies those exact bindings and explicitly authorizes `CAL02-A1`.
+Commit and push the target-free canonicalization repair, run a fresh clean
+nonce-bound sealed preflight from that exact immutable checkout, then obtain
+two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
+Icon Composer until the parent verifies those exact bindings and explicitly
+authorizes `CAL02-A1`.

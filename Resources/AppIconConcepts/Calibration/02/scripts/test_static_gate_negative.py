@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from stage0_plan import DEFAULT_PLAN, load_plan, plan_sha256
 from verify_cp02_stage0 import (
     CP02_ACCEPTANCE_INPUT_IDS,
     EXPECTED_GROUP_SVGS,
@@ -647,6 +648,17 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
     ]
     contains_target_executable = any(fragment in executed_argv_text for fragment in fragments)
     native_checks = report.get("checks") if isinstance(report.get("checks"), dict) else {}
+    try:
+        expected_plan_hash = plan_sha256(load_plan(DEFAULT_PLAN))
+    except Exception:
+        expected_plan_hash = None
+    canonical_row = native_checks.get("python_compatible_canonical_json_paths", {})
+    canonical_plan_bound = (
+        isinstance(canonical_row, dict)
+        and expected_plan_hash is not None
+        and canonical_row.get("observed_fixed_plan_sha256") == expected_plan_hash
+        and canonical_row.get("expected_fixed_plan_sha256") == expected_plan_hash
+    )
     missing_checks = sorted(REQUIRED_NATIVE_SELFTEST_CHECKS - set(native_checks))
     failed_checks = sorted(
         name
@@ -674,6 +686,7 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
             and harmless_argv
             and not missing_checks
             and not failed_checks
+            and canonical_plan_bound
         ),
         "evidence_mode": "parse-preflight-selftest-report-only",
         "production_launcher_invoked": False,
@@ -683,6 +696,8 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
         "native_check_count": len(native_checks),
         "missing_required_checks": missing_checks,
         "failed_required_checks": failed_checks,
+        "python_swift_full_plan_hash_bound": canonical_plan_bound,
+        "expected_fixed_plan_sha256": expected_plan_hash,
         "executed_selftest_argv": executed_argv,
         "harmless_argv_only": harmless_argv,
         "contains_target_executable_in_selftest_argv": contains_target_executable,

@@ -536,6 +536,65 @@ func sha256File(_ path: String) throws -> String {
     return try sha256Data(Data(contentsOf: URL(fileURLWithPath: path)))
 }
 
+/// A typed JSON tree keeps numeric canonicalization consistent with Python's
+/// `json.dumps(..., sort_keys=True, separators=(",", ":"))`. Foundation's
+/// JSONSerialization re-expands some parsed doubles (notably 0.05) to a longer
+/// decimal spelling, which changes the full-plan digest even though the JSON
+/// value is identical.
+indirect enum PythonCompatibleJSONValue: Codable {
+    case null
+    case boolean(Bool)
+    case integer(Int64)
+    case number(Double)
+    case string(String)
+    case array([PythonCompatibleJSONValue])
+    case object([String: PythonCompatibleJSONValue])
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .boolean(value)
+        } else if let value = try? container.decode(Int64.self) {
+            self = .integer(value)
+        } else if let value = try? container.decode(Double.self) {
+            guard value.isFinite else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "non-finite JSON number")
+            }
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([PythonCompatibleJSONValue].self) {
+            self = .array(value)
+        } else if let value = try? container.decode([String: PythonCompatibleJSONValue].self) {
+            self = .object(value)
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unsupported JSON value")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null:
+            try container.encodeNil()
+        case .boolean(let value):
+            try container.encode(value)
+        case .integer(let value):
+            try container.encode(value)
+        case .number(let value):
+            try container.encode(value)
+        case .string(let value):
+            try container.encode(value)
+        case .array(let value):
+            try container.encode(value)
+        case .object(let value):
+            try container.encode(value)
+        }
+    }
+}
+
 func canonicalJSONData<T: Encodable>(_ value: T) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -822,11 +881,13 @@ func buildPlan(attemptID: String, outputRoot: String) throws -> LaunchPlan {
     }) else {
         throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "expanded fixed-DAG evidence path escapes the attempt directory"])
     }
-    guard let rawRows = rawObject["commands"] as? [[String: Any]] else {
-        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "tracked fixed-DAG JSON command inventory is malformed"])
+    let canonicalPlan = try JSONDecoder().decode(PythonCompatibleJSONValue.self, from: raw)
+    guard case .object(let canonicalPlanObject) = canonicalPlan,
+          let canonicalCommands = canonicalPlanObject["commands"] else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "tracked fixed-DAG canonical JSON shape is malformed"])
     }
-    let dagData = try JSONSerialization.data(withJSONObject: rawRows, options: [.sortedKeys, .withoutEscapingSlashes])
-    let planData = try JSONSerialization.data(withJSONObject: rawObject, options: [.sortedKeys, .withoutEscapingSlashes])
+    let dagData = try canonicalJSONData(canonicalCommands)
+    let planData = try canonicalJSONData(canonicalPlan)
     return LaunchPlan(
         attemptID: attemptID,
         attemptDir: attemptDir,
@@ -3328,9 +3389,20 @@ func testMain(_ args: [String]) -> Int32 {
     var executedArgv: [[String]] = []
     do {
         let bytes = try canonicalJSONData(["path": "/review/verdict.json"])
+        let planBytes = try secureEvidenceRoot().readExistingFile(absolutePath: fixedDAGPath)
+        let canonicalPlan = try JSONDecoder().decode(PythonCompatibleJSONValue.self, from: planBytes)
+        let observedPlanHash = sha256Data(try canonicalJSONData(canonicalPlan))
+        let contentManifest = try jsonObject(contentManifestPath)
+        let expectedPlanHash = contentManifest["fixed_plan_sha256"] as? String
         checks["python_compatible_canonical_json_paths"] = checkRow(
-            bytes == Data("{\"path\":\"/review/verdict.json\"}".utf8),
-            ["canonical_utf8": String(decoding: bytes, as: UTF8.self)]
+            bytes == Data("{\"path\":\"/review/verdict.json\"}".utf8)
+                && expectedPlanHash != nil
+                && observedPlanHash == expectedPlanHash,
+            [
+                "canonical_utf8": String(decoding: bytes, as: UTF8.self),
+                "observed_fixed_plan_sha256": observedPlanHash,
+                "expected_fixed_plan_sha256": expectedPlanHash as Any,
+            ]
         )
     } catch {
         checks["python_compatible_canonical_json_paths"] = checkRow(false, ["error": error.localizedDescription])

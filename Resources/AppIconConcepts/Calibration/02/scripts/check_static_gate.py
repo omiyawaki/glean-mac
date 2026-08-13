@@ -195,6 +195,15 @@ def validate_preflight_artifact_semantics(
                 f"native self-test lacks exact measured pass: {name}",
                 failures,
             )
+        canonical_row = checks.get("python_compatible_canonical_json_paths", {})
+        expected_plan_hash = plan_sha256(plan)
+        require(
+            isinstance(canonical_row, dict)
+            and canonical_row.get("observed_fixed_plan_sha256") == expected_plan_hash
+            and canonical_row.get("expected_fixed_plan_sha256") == expected_plan_hash,
+            "native self-test does not prove Python/Swift full-plan canonical hash equality",
+            failures,
+        )
         for name in sorted(SELFTEST_FAILURE_SCENARIOS):
             row = checks.get(name) if isinstance(checks.get(name), dict) else {}
             child = row.get("child_live") if isinstance(row.get("child_live"), dict) else {}

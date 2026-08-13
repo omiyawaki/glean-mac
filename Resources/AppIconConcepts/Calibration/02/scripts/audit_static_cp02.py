@@ -405,6 +405,16 @@ def main() -> int:
             f"native launcher self-test missing measured pass: {name}",
             failures,
         )
+    canonical_row = checks.get("python_compatible_canonical_json_paths", {})
+    expected_plan_hash = plan_sha256(fixed_plan) if fixed_plan else None
+    require(
+        isinstance(canonical_row, dict)
+        and expected_plan_hash is not None
+        and canonical_row.get("observed_fixed_plan_sha256") == expected_plan_hash
+        and canonical_row.get("expected_fixed_plan_sha256") == expected_plan_hash,
+        "native launcher self-test does not prove Python/Swift full-plan canonical hash equality",
+        failures,
+    )
     failure_scenarios = (
         "target_activation_fixture_fails_closed",
         "target_window_fixture_fails_closed",
