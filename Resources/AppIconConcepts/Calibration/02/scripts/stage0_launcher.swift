@@ -58,6 +58,23 @@ let forbiddenProductionEnvPrefixes = [
     "CAL02_LAUNCHER_FIXTURE",
     "CAL02_TEST",
 ]
+let noForkSandboxExecutable = "/usr/bin/sandbox-exec"
+let noForkSandboxExecutableSHA256 = "e3d7a792c58a5d3783d2f7274c82d70062393830d8cb1ded713ca554a470bd2f"
+let noForkSandboxCodeIdentifier = "com.apple.sandbox-exec"
+let noForkSandboxPlatformIdentifier = "26"
+let noForkSandboxProfile = "(version 1)(allow default)(deny process-fork)"
+let noForkSandboxProfileSHA256 = "dbd367a1e00dd2df2b7cd1e7fb82e167c9f2a7f376cfed2ab08ea2fff57e68f7"
+let noForkEnvelopeTargets = Set(["Blender", "Inkscape", "Icon Composer"])
+let exactProtectedPaths = [
+    "APPLE_APP_MAP.md",
+    "AppleAppBlueprint.yaml",
+    "Package.swift",
+    "Resources/AppIcon.icon",
+    "Resources/AppIconConcepts/ArchivalPacket.icon",
+    "Resources/AppIconConcepts/Palettes",
+    "Sources",
+    "build-app.sh",
+]
 
 let currentExecutablePath: String = {
     var size: UInt32 = 0
@@ -240,6 +257,14 @@ let cp02AcceptanceInputIDs = [
 ]
 
 let finalManifestValidationIDs = cp02AcceptanceInputIDs + ["validate_cp02_full_report"]
+let forkCapableValidationCommandIDs = [
+    "produce_cp02_alpha_parity",
+    "validate_toolchain_report",
+    "validate_cp02_full_report",
+]
+let noForkEnvelopeCommandIDs = finalManifestValidationIDs.filter {
+    !forkCapableValidationCommandIDs.contains($0)
+}
 
 struct CommandSpec: Codable {
     let index: Int
@@ -278,6 +303,7 @@ struct FixedDAGContract: Codable {
     let attemptID: String
     let commands: [CommandSpec]
     let rowSets: FixedDAGRowSets
+    let protectedPaths: [String]
     let reviewedInputs: [String]
     let swiftSources: [String]
 
@@ -287,6 +313,7 @@ struct FixedDAGContract: Codable {
         case attemptID = "attempt_id"
         case commands
         case rowSets = "row_sets"
+        case protectedPaths = "protected_paths"
         case reviewedInputs = "reviewed_inputs"
         case swiftSources = "swift_sources"
     }
@@ -313,6 +340,7 @@ struct LaunchPlan: Codable {
     let logPath: String
     let dagHash: String
     let fixedPlanHash: String
+    let protectedPaths: [String]
     let reviewedInputs: [String]
     let swiftSources: [String]
     let commands: [CommandSpec]
@@ -514,6 +542,30 @@ func canonicalJSONData<T: Encodable>(_ value: T) throws -> Data {
     return try encoder.encode(value)
 }
 
+func fixedProcessPolicyObject() -> [String: Any] {
+    [
+        "schema_version": schemaVersion,
+        "policy_id": "cal02-target-no-fork-envelope-v1",
+        "sandbox_executable": noForkSandboxExecutable,
+        "sandbox_executable_sha256": noForkSandboxExecutableSHA256,
+        "sandbox_code_identifier": noForkSandboxCodeIdentifier,
+        "sandbox_platform_identifier": noForkSandboxPlatformIdentifier,
+        "sandbox_profile": noForkSandboxProfile,
+        "sandbox_profile_sha256": noForkSandboxProfileSHA256,
+        "covered_targets": noForkEnvelopeTargets.sorted(),
+        "covered_command_ids": noForkEnvelopeCommandIDs,
+        "fork_capable_validation_command_ids": forkCapableValidationCommandIDs,
+    ]
+}
+
+func fixedProcessPolicySHA256() throws -> String {
+    let data = try JSONSerialization.data(
+        withJSONObject: fixedProcessPolicyObject(),
+        options: [.sortedKeys, .withoutEscapingSlashes]
+    )
+    return sha256Data(data)
+}
+
 func jsonObject(_ path: String) throws -> [String: Any] {
     let data = path.hasPrefix(repoRoot + "/")
         ? try secureEvidenceRoot().readExistingFile(absolutePath: path)
@@ -670,19 +722,37 @@ func validateExactFixedDAGObject(_ root: [String: Any], contract: FixedDAGContra
         }
     }
     guard Set(contract.reviewedInputs).count == contract.reviewedInputs.count,
+          contract.protectedPaths == exactProtectedPaths,
+          Set(contract.protectedPaths).count == contract.protectedPaths.count,
           Set(contract.swiftSources).count == contract.swiftSources.count,
           Set(contract.swiftSources).isSubset(of: Set(contract.reviewedInputs)),
           contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json"),
+          contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json"),
+          contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json"),
           contract.reviewedInputs.contains("Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers"),
           Set(contract.swiftSources) == Set([
               "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift",
               "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift",
               "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
           ]),
-          (contract.reviewedInputs + contract.swiftSources).allSatisfy({ value in
+          (contract.protectedPaths + contract.reviewedInputs + contract.swiftSources).allSatisfy({ value in
               !value.isEmpty && !value.hasPrefix("/") && !value.split(separator: "/").contains("..")
           }) else {
-        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG reviewed-input/native-source inventory mismatch"])
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG protected/reviewed-input/native-source inventory mismatch"])
+    }
+    let actualNoForkIDs = contract.commands.filter {
+        noForkEnvelopeTargets.contains($0.target)
+    }.map(\.id)
+    let actualValidationIDs = contract.commands.filter {
+        $0.target == "Validation"
+    }.map(\.id)
+    guard actualNoForkIDs == noForkEnvelopeCommandIDs,
+          actualValidationIDs == forkCapableValidationCommandIDs,
+          contract.commands.allSatisfy({ row in
+              row.target == "Validation" || noForkEnvelopeTargets.contains(row.target)
+          }),
+          sha256Data(Data(noForkSandboxProfile.utf8)) == noForkSandboxProfileSHA256 else {
+        throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG command inventory differs from the exact native process-policy contract"])
     }
     guard let preflight = root["preflight"] as? [String: Any],
           Set(preflight.keys) == ["commands", "max_sample_gap_seconds", "sample_interval_seconds"],
@@ -763,6 +833,7 @@ func buildPlan(attemptID: String, outputRoot: String) throws -> LaunchPlan {
         logPath: logPath,
         dagHash: sha256Data(dagData),
         fixedPlanHash: sha256Data(planData),
+        protectedPaths: contract.protectedPaths,
         reviewedInputs: contract.reviewedInputs,
         swiftSources: contract.swiftSources,
         commands: rows
@@ -838,14 +909,76 @@ func gitBranchTip() throws -> String {
     return stdout.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-func validateCleanReviewedInputs() throws {
-    let (status, stdout, _) = try runOutput(["/usr/bin/git", "-C", repoRoot, "status", "--porcelain", "--", "Resources/AppIconConcepts/Calibration/02", "Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md", "Resources/AppIcon.icon", "Sources", "Package.swift", "build-app.sh", "APPLE_APP_MAP.md", "AppleAppBlueprint.yaml"], timeout: 30)
-    if status != 0 || !stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "reviewed/protected inputs are not clean before target launch"])
+func validateProtectedPathContract(_ protectedPaths: [String]) throws {
+    guard protectedPaths == exactProtectedPaths,
+          Set(protectedPaths).count == protectedPaths.count,
+          protectedPaths.allSatisfy({ value in
+              !value.isEmpty && !value.hasPrefix("/") && !value.split(separator: "/").contains("..")
+          }) else {
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "fixed-DAG protected-path inventory does not exactly match the native reviewed contract"])
     }
 }
 
+func validateCleanReviewedInputs(plan: LaunchPlan) throws {
+    try validateProtectedPathContract(plan.protectedPaths)
+    let scopes = Array(Set(
+        plan.protectedPaths
+            + plan.reviewedInputs
+            + ["Resources/AppIconConcepts/ICON_DESIGN_WORKFLOW.md"]
+    )).sorted()
+    let statusArgv = [
+        "/usr/bin/git", "-C", repoRoot, "status", "--porcelain=v1", "-z",
+        "--untracked-files=all", "--",
+    ] + scopes
+    let (status, stdout, stderr) = try runOutput(statusArgv, timeout: 30)
+    if status != 0 || !stdout.isEmpty {
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "reviewed/protected inputs are not clean before target launch"])
+    }
+    let diffArgv = [
+        "/usr/bin/git", "-C", repoRoot, "diff", "--name-only", "-z", "HEAD", "--",
+    ] + scopes
+    let (diffStatus, diffStdout, diffStderr) = try runOutput(diffArgv, timeout: 30)
+    if diffStatus != 0 || !diffStdout.isEmpty {
+        let diagnostic = diffStatus != 0 ? (diffStderr.isEmpty ? stderr : diffStderr) : "tracked protected input drift"
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "reviewed/protected input diff check failed before target launch: \(diagnostic)"])
+    }
+}
+
+func validateNoForkSandboxExecutable() throws -> [String: Any] {
+    var statBuffer = stat()
+    guard lstat(noForkSandboxExecutable, &statBuffer) == 0,
+          (statBuffer.st_mode & S_IFMT) == S_IFREG else {
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "security-critical sandbox-exec path is missing, symlinked, or non-regular"])
+    }
+    let executableSHA256 = try sha256File(noForkSandboxExecutable)
+    guard executableSHA256 == noForkSandboxExecutableSHA256 else {
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "security-critical sandbox-exec SHA-256 drift"])
+    }
+    let verify = try runOutput(["/usr/bin/codesign", "--verify", "--strict", "--verbose=2", noForkSandboxExecutable], timeout: 30)
+    let display = try runOutput(["/usr/bin/codesign", "-dv", "--verbose=4", noForkSandboxExecutable], timeout: 30)
+    let verifyText = verify.1 + verify.2
+    let displayText = display.1 + display.2
+    guard verify.0 == 0,
+          verifyText.contains("valid on disk"),
+          verifyText.contains("satisfies its Designated Requirement"),
+          display.0 == 0,
+          displayText.contains("Identifier=\(noForkSandboxCodeIdentifier)"),
+          displayText.contains("Platform identifier=\(noForkSandboxPlatformIdentifier)") else {
+        throw NSError(domain: "cal02", code: 4, userInfo: [NSLocalizedDescriptionKey: "security-critical sandbox-exec code-signing identity failed exact validation"])
+    }
+    return [
+        "path": noForkSandboxExecutable,
+        "sha256": executableSHA256,
+        "code_identifier": noForkSandboxCodeIdentifier,
+        "platform_identifier": noForkSandboxPlatformIdentifier,
+        "profile": noForkSandboxProfile,
+        "profile_sha256": noForkSandboxProfileSHA256,
+        "codesign_verified": true,
+    ]
+}
+
 func validateToolchainMetadataBeforeTargets() throws -> [[String: Any]] {
+    _ = try validateNoForkSandboxExecutable()
     struct Check {
         let label: String
         let argv: [String]
@@ -861,6 +994,9 @@ func validateToolchainMetadataBeforeTargets() throws -> [[String: Any]] {
     let ictool = "\(icon)/Contents/Executables/ictool"
     let iconDMG = "\(repoRoot)/.build/app-icon-calibration/01/installers/Icon_Composer_2_beta_4.dmg"
     let checks: [Check] = [
+        Check(label: "sandbox-exec-sha256", argv: ["/usr/bin/shasum", "-a", "256", noForkSandboxExecutable], accepted: [0], required: [noForkSandboxExecutableSHA256]),
+        Check(label: "sandbox-exec-codesign-verify", argv: ["/usr/bin/codesign", "--verify", "--strict", "--verbose=2", noForkSandboxExecutable], accepted: [0], required: ["valid on disk", "satisfies its Designated Requirement"]),
+        Check(label: "sandbox-exec-codesign-display", argv: ["/usr/bin/codesign", "-dv", "--verbose=4", noForkSandboxExecutable], accepted: [0], required: ["Identifier=\(noForkSandboxCodeIdentifier)", "Platform identifier=\(noForkSandboxPlatformIdentifier)"]),
         Check(label: "darwin-host", argv: ["/usr/bin/uname", "-s"], accepted: [0], required: ["Darwin"]),
         Check(label: "arm64-host", argv: ["/usr/bin/uname", "-m"], accepted: [0], required: ["arm64"]),
         Check(label: "blender-bundle-id", argv: ["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", "\(blender)/Contents/Info.plist"], accepted: [0], required: ["org.blenderfoundation.blender"]),
@@ -1717,6 +1853,7 @@ func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throw
         let actualStdoutHash = try sha256File(expectedStdout)
         let actualStderrHash = try sha256File(expectedStderr)
         let expectedArtifacts = try commandOutputArtifactHashes(command)
+        let expectedSpawnArgv = try executionArgv(for: command)
         let actualArtifacts = row["output_artifact_hashes"] as? [[String: String]] ?? []
         let descendantDeath = row["descendant_pid_death"] as? [[String: Any]] ?? []
         let watchdog = row["watchdog"] as? [String: Any]
@@ -1729,6 +1866,9 @@ func validateFinalManifestRows(plan: LaunchPlan, reports: [[String: Any]]) throw
               row["attempt_dir"] as? String == plan.attemptDir,
               row["argv"] as? [String] == command.argv,
               row["argv_sha256"] as? String == sha256Data(try canonicalJSONData(command.argv)),
+              row["spawn_argv"] as? [String] == expectedSpawnArgv,
+              row["spawn_argv_sha256"] as? String == sha256Data(try canonicalJSONData(expectedSpawnArgv)),
+              row["process_policy_sha256"] as? String == (try fixedProcessPolicySHA256()),
               row["report_path"] as? String == command.reportPath,
               row["report_path_under_attempt_dir"] as? Bool == true,
               row["report_sha256"] as? String == actualReportHash,
@@ -1976,12 +2116,13 @@ func discoverChildProcess(_ pid: pid_t) throws -> ProcessDiscovery {
     )
 }
 
-func terminateGroup(pgid: pid_t) -> [[String: Any]] {
+func terminateGroup(pgid: pid_t, heartbeat: () -> Void = {}) -> [[String: Any]] {
     var chronology: [[String: Any]] = []
     let start = monotonicSeconds()
     chronology.append(["event": "TERM", "at": wallStamp(), "pgid": Int(pgid)])
     kill(-pgid, SIGTERM)
     while monotonicSeconds() - start < terminationGraceSeconds {
+        heartbeat()
         if !processGroupHasMembers(pgid) {
             chronology.append(["event": "group_absent_after_TERM", "at": wallStamp(), "group_has_members": false])
             return chronology
@@ -1992,6 +2133,7 @@ func terminateGroup(pgid: pid_t) -> [[String: Any]] {
     kill(-pgid, SIGKILL)
     let killStart = monotonicSeconds()
     while monotonicSeconds() - killStart < 0.35 {
+        heartbeat()
         if !processGroupHasMembers(pgid) {
             chronology.append(["event": "group_absent_after_KILL", "at": wallStamp(), "group_has_members": false])
             return chronology
@@ -2062,6 +2204,29 @@ func spawnCommand(_ argv: [String], stdoutPath: String, stderrPath: String) thro
         throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "child process group was not atomically established: pid \(pid) pgid \(observedPGID)"])
     }
     return SpawnedChild(pid: pid, pgid: observedPGID, stdoutPath: stdoutPath, stderrPath: stderrPath)
+}
+
+func executionArgv(for command: CommandSpec) throws -> [String] {
+    let reviewedTargetRow = noForkEnvelopeCommandIDs.contains(command.id)
+        && noForkEnvelopeTargets.contains(command.target)
+#if CAL02_SELFTEST
+    let measuredNoForkFixture = command.id == "immediate_double_fork_denied_by_production_envelope"
+        && command.target == "Blender"
+#else
+    let measuredNoForkFixture = false
+#endif
+    if reviewedTargetRow || measuredNoForkFixture {
+        return [noForkSandboxExecutable, "-p", noForkSandboxProfile, "--"] + command.argv
+    }
+    if forkCapableValidationCommandIDs.contains(command.id) && command.target == "Validation" {
+        return command.argv
+    }
+#if CAL02_SELFTEST
+    if command.target == "NonTargetFixture" {
+        return command.argv
+    }
+#endif
+    throw NSError(domain: "cal02", code: 24, userInfo: [NSLocalizedDescriptionKey: "command target \(command.target) has no reviewed native execution envelope"])
 }
 
 func pidIsRunning(_ pid: pid_t) -> Bool {
@@ -2251,7 +2416,8 @@ func runSupervised(
     let started = wallStamp()
     let stdoutPath = command.reportPath + ".stdout"
     let stderrPath = command.reportPath + ".stderr"
-    let child = try spawnCommand(command.argv, stdoutPath: stdoutPath, stderrPath: stderrPath)
+    let effectiveArgv = try executionArgv(for: command)
+    let child = try spawnCommand(effectiveArgv, stdoutPath: stdoutPath, stderrPath: stderrPath)
     let childPID = child.pid
     let pgid = child.pgid
     let cleanupLease: ProcessGroupCleanupLease
@@ -2270,6 +2436,7 @@ func runSupervised(
             guard let cleanupLease else { return "cleanup lease disappeared while target was live" }
             do {
                 try cleanupLease.record(processGroupIdentitiesChecked(pgid))
+                try cleanupLease.refreshTrackedIdentities()
                 return nil
             } catch {
                 return "independent process-group identity refresh failed: \(error.localizedDescription)"
@@ -2284,6 +2451,7 @@ func runSupervised(
         try cleanupLease.record(processGroupIdentitiesChecked(pgid))
         discovery = try discoverChildProcess(childPID)
         try cleanupLease.record(discovery.descendantIdentities)
+        try cleanupLease.refreshTrackedIdentities()
     } catch {
         watchdog.stop()
         let cleanup = cleanupLease.finish()
@@ -2309,6 +2477,9 @@ func runSupervised(
             "target": command.target,
             "argv": command.argv,
             "argv_sha256": sha256Data(try canonicalJSONData(command.argv)),
+            "spawn_argv": effectiveArgv,
+            "spawn_argv_sha256": sha256Data(try canonicalJSONData(effectiveArgv)),
+            "process_policy_sha256": try fixedProcessPolicySHA256(),
             "stdout_path": stdoutPath,
             "stdout_sha256": try sha256File(stdoutPath),
             "stderr_path": stderrPath,
@@ -2319,7 +2490,15 @@ func runSupervised(
             "completed_at": wallStamp(),
             "baseline_identity": baseline,
             "final_identity": frontmostIdentity() ?? NSNull(),
-            "child_live": ["pid": Int(childPID), "pgid": Int(pgid), "discovery_error": error.localizedDescription, "cleanup_ownership_installed": cleanupInstalled],
+            "child_live": [
+                "pid": Int(childPID),
+                "pgid": Int(pgid),
+                "discovery_error": error.localizedDescription,
+                "cleanup_ownership_installed": cleanupInstalled,
+                "execution_argv": effectiveArgv,
+                "execution_argv_sha256": sha256Data(try canonicalJSONData(effectiveArgv)),
+                "process_fork_policy": noForkEnvelopeTargets.contains(command.target) ? "sandbox-exec deny process-fork" : "tracked descendants with fail-closed cleanup",
+            ],
             "child_exit_code": exitCode(nil),
             "direct_child_pid_dead": !pidIsRunning(childPID),
             "ever_seen_descendant_paths": [:],
@@ -2349,6 +2528,9 @@ func runSupervised(
         "descendants": discovery.descendants.map(Int.init),
         "descendant_paths": discovery.descendantPaths,
         "cleanup_ownership_installed": cleanupInstalled,
+        "execution_argv": effectiveArgv,
+        "execution_argv_sha256": sha256Data(try canonicalJSONData(effectiveArgv)),
+        "process_fork_policy": noForkEnvelopeTargets.contains(command.target) ? "sandbox-exec deny process-fork" : "tracked descendants with fail-closed cleanup",
         "at": wallStamp(),
     ]
     var samples: [[String: Any]] = []
@@ -2431,6 +2613,7 @@ func runSupervised(
             try cleanupLease.record(processGroupIdentitiesChecked(pgid))
             discovery = try discoverChildProcess(childPID)
             try cleanupLease.record(discovery.descendantIdentities)
+            try cleanupLease.refreshTrackedIdentities()
             for (pid, path) in discovery.descendantPaths {
                 everSeenDescendantPaths[pid] = path
             }
@@ -2472,7 +2655,7 @@ func runSupervised(
     }
     var terminationChronology: [[String: Any]] = []
     if !violations.isEmpty || waitStatus == nil {
-        terminationChronology = terminateGroup(pgid: pgid)
+        terminationChronology = terminateGroup(pgid: pgid, heartbeat: { watchdog.heartbeat() })
     }
     if waitStatus == nil {
         waitStatus = waitChildBlocking(childPID, timeout: 1.0)
@@ -2525,6 +2708,7 @@ func runSupervised(
                     break
                 }
             }
+            try cleanupLease.refreshTrackedIdentities()
         } catch {
             noteViolation(error.localizedDescription)
             break
@@ -2553,6 +2737,10 @@ func runSupervised(
     if watchdogAfterGrace["fired"] as? Bool == true {
         noteViolation("independent watchdog observed a sampler heartbeat stall")
     }
+    // Sampling and grace have ended; all remaining cleanup primitives are
+    // independently bounded. Stop the watchdog so it cannot race the lease's
+    // measured detached-identity cleanup.
+    watchdog.stop()
     var finalGroupAbsent = false
     do {
         finalGroupAbsent = !(try processGroupHasMembersChecked(pgid))
@@ -2574,6 +2762,20 @@ func runSupervised(
             finalGroupAbsent = false
         }
     }
+    do {
+        try cleanupLease.refreshTrackedIdentities()
+        let liveTrackedDescendants = try cleanupLease.liveTrackedDescendantsChecked()
+        if !liveTrackedDescendants.isEmpty {
+            terminationChronology.append([
+                "event": "tracked_descendants_live_before_identity_cleanup",
+                "rows": liveTrackedDescendants,
+                "at": wallStamp(),
+            ])
+            noteViolation("tracked descendant remained live after bounded process-group cleanup")
+        }
+    } catch {
+        noteViolation("detached-descendant final ownership proof failed: \(error.localizedDescription)")
+    }
     watchdog.stop()
     let cleanup = cleanupLease.finish()
     terminationChronology.append(contentsOf: cleanup.chronology)
@@ -2594,6 +2796,7 @@ func runSupervised(
     let latency = firstViolationTime == nil ? 0.0 : max(0.0, monotonicSeconds() - (firstViolationTime ?? monotonicSeconds()))
     let events = recorder.snapshot()
     var descendantDeath: [[String: Any]] = []
+    let detachedIdentityPIDs = cleanupLease.detachedIdentityPIDs()
     for identity in cleanupLease.snapshotIdentities().filter({ $0.pid != childPID }) {
         do {
             let current = try stableProcessIdentityIfAlive(identity.pid)
@@ -2601,6 +2804,7 @@ func runSupervised(
                 "pid": Int(identity.pid),
                 "dead": current == nil,
                 "identity_changed": current.map { !sameProcessInstance($0, identity) } ?? false,
+                "observed_detached": detachedIdentityPIDs.contains(identity.pid),
                 "path": identity.executablePath,
                 "start_seconds": identity.startSeconds,
                 "start_microseconds": identity.startMicroseconds,
@@ -2611,6 +2815,7 @@ func runSupervised(
                 "pid": Int(identity.pid),
                 "dead": false,
                 "identity_changed": NSNull(),
+                "observed_detached": detachedIdentityPIDs.contains(identity.pid),
                 "path": identity.executablePath,
                 "start_seconds": identity.startSeconds,
                 "start_microseconds": identity.startMicroseconds,
@@ -2634,6 +2839,9 @@ func runSupervised(
         "target": command.target,
         "argv": command.argv,
         "argv_sha256": sha256Data(try canonicalJSONData(command.argv)),
+        "spawn_argv": effectiveArgv,
+        "spawn_argv_sha256": sha256Data(try canonicalJSONData(effectiveArgv)),
+        "process_policy_sha256": try fixedProcessPolicySHA256(),
         "stdout_path": stdoutPath,
         "stdout_sha256": try sha256File(stdoutPath),
         "stderr_path": stderrPath,
@@ -2732,7 +2940,7 @@ func productionMain(_ args: [String]) -> Int32 {
             throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "current exact target-process baseline differs from the signed sealed preflight immediately before execution"])
         }
         try validateStaticEvidenceManifest(plan: plan)
-        try validateCleanReviewedInputs()
+        try validateCleanReviewedInputs(plan: plan)
         let frozenProof = try validateFrozenProofBeforeIctool()
         // Metadata validation is target-free and must pass before CAL02-A1 is
         // consumed or an attempt directory is created.
@@ -2762,6 +2970,8 @@ func productionMain(_ args: [String]) -> Int32 {
                 "final_manifest_validation": finalManifestValidationIDs,
             ],
             "commands": encodedCommands,
+            "process_policy": fixedProcessPolicyObject(),
+            "process_policy_sha256": try fixedProcessPolicySHA256(),
             "pretarget_toolchain_metadata": pretargetEvidence,
             "reviewed_input_tree": reviewedInputTree,
             "review_authorization": reviewAuthorization,
@@ -2774,7 +2984,7 @@ func productionMain(_ args: [String]) -> Int32 {
             guard checkpointHead == headCommit && checkpointTree == headTree else {
                 throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "reviewed Git state changed mid-run before \(command.id)"])
             }
-            try validateCleanReviewedInputs()
+            try validateCleanReviewedInputs(plan: plan)
             try validateStaticEvidenceManifest(plan: plan)
             guard try validateReviewedInputTree(plan) == reviewedInputTree else {
                 throw NSError(domain: "cal02", code: 3, userInfo: [NSLocalizedDescriptionKey: "reviewed input bytes/blob inventory changed mid-run before \(command.id)"])
@@ -2937,9 +3147,35 @@ final class ClosureSupervisionFault: SupervisionFaultProvider {
 struct SelftestScenario {
     let name: String
     let script: String
+    let exactArgv: [String]?
+    let target: String
     let timeoutSeconds: Int
     let expectedViolationFragment: String
     let faultProvider: SupervisionFaultProvider?
+    let detachedMarkerPath: String?
+    let noForkMarkerPath: String?
+
+    init(
+        name: String,
+        script: String = "",
+        exactArgv: [String]? = nil,
+        target: String = "NonTargetFixture",
+        timeoutSeconds: Int,
+        expectedViolationFragment: String,
+        faultProvider: SupervisionFaultProvider?,
+        detachedMarkerPath: String? = nil,
+        noForkMarkerPath: String? = nil
+    ) {
+        self.name = name
+        self.script = script
+        self.exactArgv = exactArgv
+        self.target = target
+        self.timeoutSeconds = timeoutSeconds
+        self.expectedViolationFragment = expectedViolationFragment
+        self.faultProvider = faultProvider
+        self.detachedMarkerPath = detachedMarkerPath
+        self.noForkMarkerPath = noForkMarkerPath
+    }
 }
 
 func runSharedSupervisionSelftest(
@@ -2953,8 +3189,8 @@ func runSharedSupervisionSelftest(
     let command = CommandSpec(
         index: index,
         id: scenario.name,
-        target: "NonTargetFixture",
-        argv: ["/bin/sh", "-c", scenario.script],
+        target: scenario.target,
+        argv: scenario.exactArgv ?? ["/bin/sh", "-c", scenario.script],
         timeoutSeconds: scenario.timeoutSeconds,
         reportPath: reportPath,
         dependsOn: [],
@@ -2976,7 +3212,58 @@ func runSharedSupervisionSelftest(
     let elapsed = monotonicSeconds() - started
     let violations = report["violations"] as? [String] ?? []
     let descendantDeath = report["descendant_pid_death"] as? [[String: Any]] ?? []
+    let terminationChronology = report["termination_chronology"] as? [[String: Any]] ?? []
     let childLive = report["child_live"] as? [String: Any]
+    var detachedMarker: [String: Any] = [:]
+    var detachedEvidencePassed = scenario.detachedMarkerPath == nil
+    if let markerPath = scenario.detachedMarkerPath,
+       let markerData = try? secureEvidenceRoot().readExistingFile(absolutePath: markerPath),
+       let markerObject = try? JSONSerialization.jsonObject(with: markerData) as? [String: Any] {
+        detachedMarker = markerObject
+        let markerPID = markerObject["pid"] as? Int ?? -1
+        let markerPGID = markerObject["pgid"] as? Int ?? -1
+        let markerSessionID = markerObject["sid"] as? Int ?? -1
+        let markerParentPID = markerObject["ppid"] as? Int ?? -1
+        let deathProved = descendantDeath.contains { row in
+            row["pid"] as? Int == markerPID
+                && row["dead"] as? Bool == true
+                && row["identity_changed"] as? Bool == false
+                && row["observed_detached"] as? Bool == true
+        }
+        let liveDetachedDetected = terminationChronology.contains { row in
+            guard row["event"] as? String == "tracked_descendants_live_before_identity_cleanup",
+                  let liveRows = row["rows"] as? [[String: Any]] else { return false }
+            return liveRows.contains { live in
+                live["pid"] as? Int == markerPID
+                    && live["detached_from_owned_group"] as? Bool == true
+            }
+        }
+        detachedEvidencePassed = markerPID > 1
+            && markerPGID == markerPID
+            && markerSessionID == markerPID
+            && markerParentPID == 1
+            && deathProved
+            && liveDetachedDetected
+    }
+    var noForkMarker: [String: Any] = [:]
+    var noForkEvidencePassed = scenario.noForkMarkerPath == nil
+    if let markerPath = scenario.noForkMarkerPath,
+       let markerData = try? secureEvidenceRoot().readExistingFile(absolutePath: markerPath),
+       let markerObject = try? JSONSerialization.jsonObject(with: markerData) as? [String: Any] {
+        noForkMarker = markerObject
+        let observedSpawnArgv = report["spawn_argv"] as? [String] ?? []
+        let observedSpawnArgvSHA256 = try sha256Data(canonicalJSONData(observedSpawnArgv))
+        let expectedProcessPolicySHA256 = try fixedProcessPolicySHA256()
+        noForkEvidencePassed = markerObject["fork_denied"] as? Bool == true
+            && [Int(EPERM), Int(EACCES)].contains(markerObject["errno"] as? Int ?? -1)
+            && markerObject["detached_pid"] is NSNull
+            && descendantDeath.isEmpty
+            && observedSpawnArgv.prefix(4).elementsEqual([
+                noForkSandboxExecutable, "-p", noForkSandboxProfile, "--",
+            ])
+            && report["spawn_argv_sha256"] as? String == observedSpawnArgvSHA256
+            && report["process_policy_sha256"] as? String == expectedProcessPolicySHA256
+    }
     let passed = report["outcome"] as? String == "failed"
         && (childLive?["pid"] as? Int ?? -1) > 0
         && !(childLive?["child_path"] as? String ?? "").isEmpty
@@ -2984,6 +3271,8 @@ func runSharedSupervisionSelftest(
         && report["direct_child_pid_dead"] as? Bool == true
         && descendantDeath.allSatisfy { $0["dead"] as? Bool == true && $0["identity_changed"] as? Bool == false }
         && violations.contains(where: { $0.contains(scenario.expectedViolationFragment) })
+        && detachedEvidencePassed
+        && noForkEvidencePassed
     return [
         "fixture": scenario.name,
         "executed_argv": command.argv,
@@ -2995,10 +3284,14 @@ func runSharedSupervisionSelftest(
         "max_api_latency_seconds": report["max_api_latency_seconds"] ?? 0,
         "child_live": childLive ?? [:],
         "watchdog": report["watchdog"] ?? [:],
-        "termination_chronology": report["termination_chronology"] ?? [],
+        "termination_chronology": terminationChronology,
         "final_group_absent": report["final_group_absent"] ?? false,
         "direct_child_pid_dead": report["direct_child_pid_dead"] ?? false,
         "descendant_pid_death": descendantDeath,
+        "detached_marker": detachedMarker,
+        "detached_evidence_passed": detachedEvidencePassed,
+        "no_fork_marker": noForkMarker,
+        "no_fork_evidence_passed": noForkEvidencePassed,
         "passed": passed,
     ]
 }
@@ -3078,6 +3371,39 @@ func testMain(_ args: [String]) -> Int32 {
             ]
         )
         checks["frozen_dag_hash"] = plan.dagHash
+        checks["exact_protected_path_inventory_includes_palettes"] = checkRow(
+            plan.protectedPaths == exactProtectedPaths
+                && plan.protectedPaths.contains("Resources/AppIconConcepts/Palettes"),
+            ["protected_paths": plan.protectedPaths]
+        )
+        var paletteOmissionRejected = false
+        do {
+            try validateProtectedPathContract(
+                plan.protectedPaths.filter { $0 != "Resources/AppIconConcepts/Palettes" }
+            )
+        } catch {
+            paletteOmissionRejected = true
+        }
+        checks["protected_palette_omission_rejected"] = checkRow(
+            paletteOmissionRejected,
+            ["omitted_path": "Resources/AppIconConcepts/Palettes"]
+        )
+        let processPolicy = fixedProcessPolicyObject()
+        let sandboxEvidence = try validateNoForkSandboxExecutable()
+        checks["fixed_process_policy_binds_exact_target_rows"] = checkRow(
+            sha256Data(Data(noForkSandboxProfile.utf8)) == noForkSandboxProfileSHA256
+                && processPolicy["sandbox_executable"] as? String == "/usr/bin/sandbox-exec"
+                && processPolicy["sandbox_executable_sha256"] as? String == noForkSandboxExecutableSHA256
+                && processPolicy["covered_command_ids"] as? [String] == noForkEnvelopeCommandIDs
+                && processPolicy["fork_capable_validation_command_ids"] as? [String] == forkCapableValidationCommandIDs
+                && plan.commands.filter({ noForkEnvelopeCommandIDs.contains($0.id) }).allSatisfy({ noForkEnvelopeTargets.contains($0.target) })
+                && plan.commands.filter({ forkCapableValidationCommandIDs.contains($0.id) }).allSatisfy({ $0.target == "Validation" }),
+            [
+                "process_policy": processPolicy,
+                "process_policy_sha256": try fixedProcessPolicySHA256(),
+                "sandbox_executable_evidence": sandboxEvidence,
+            ]
+        )
         checks["production_parser_rejects_arbitrary_argv"] = checkRow((try? parseProductionArguments([
             "--attempt-id", "CAL02-A1", "--output-root", attemptRoot,
             "--review-authorization", mockAuthorization, "--review-signature", mockSignature,
@@ -3102,6 +3428,52 @@ func testMain(_ args: [String]) -> Int32 {
     let unrelated = try? spawnCommand(["/bin/sleep", "5"], stdoutPath: "\(tmpRoot)/unrelated.stdout", stderrPath: "\(tmpRoot)/unrelated.stderr")
     let sharedLogPath = "\(tmpRoot)/shared-supervision-core.jsonl"
     try? createExclusiveEmptyFile(sharedLogPath)
+    let detachedMarkerPath = "\(tmpRoot)/detached-descendant-marker.json"
+    let noForkMarkerPath = "\(tmpRoot)/no-fork-envelope-marker.json"
+    let detachedFixturePython = """
+import json, os, sys, time
+marker = sys.argv[1]
+first = os.fork()
+if first == 0:
+    second = os.fork()
+    if second > 0:
+        os._exit(0)
+    time.sleep(0.50)
+    os.setsid()
+    payload = json.dumps({"pid": os.getpid(), "ppid": os.getppid(), "pgid": os.getpgid(0), "sid": os.getsid(0)}, sort_keys=True).encode("utf-8") + b"\\n"
+    fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.write(fd, payload)
+    os.fsync(fd)
+    os.close(fd)
+    time.sleep(10)
+    os._exit(0)
+os.waitpid(first, 0)
+time.sleep(10)
+"""
+    let noForkFixturePython = """
+import errno, json, os, sys, time
+marker = sys.argv[1]
+payload = {"fork_denied": False, "errno": None, "detached_pid": None}
+try:
+    pid = os.fork()
+except OSError as exc:
+    payload["fork_denied"] = True
+    payload["errno"] = exc.errno
+else:
+    if pid == 0:
+        try:
+            os.setsid()
+        except OSError:
+            pass
+        payload["detached_pid"] = os.getpid()
+    else:
+        payload["detached_pid"] = pid
+fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+os.write(fd, (json.dumps(payload, sort_keys=True) + "\\n").encode("utf-8"))
+os.fsync(fd)
+os.close(fd)
+time.sleep(10)
+"""
     var gapInjected = false
     var stallInjected = false
     let scenarios = [
@@ -3184,11 +3556,21 @@ func testMain(_ args: [String]) -> Int32 {
             faultProvider: nil
         ),
         SelftestScenario(
-            name: "normal_exit_descendant_leak_fails_and_reaps_group",
-            script: "printf 'leak-fixture-ready\\n'; sleep 5 & i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; exit 0",
-            timeoutSeconds: 5,
-            expectedViolationFragment: "process group remained after child exit",
-            faultProvider: nil
+            name: "immediate_double_fork_denied_by_production_envelope",
+            exactArgv: ["/usr/bin/python3", "-c", noForkFixturePython, noForkMarkerPath],
+            target: "Blender",
+            timeoutSeconds: 1,
+            expectedViolationFragment: "target timeout exceeded",
+            faultProvider: nil,
+            noForkMarkerPath: noForkMarkerPath
+        ),
+        SelftestScenario(
+            name: "detached_descendant_setsid_reparent_fails_and_reaps_identity",
+            exactArgv: ["/usr/bin/python3", "-c", detachedFixturePython, detachedMarkerPath],
+            timeoutSeconds: 2,
+            expectedViolationFragment: "tracked descendant remained live after bounded process-group cleanup",
+            faultProvider: nil,
+            detachedMarkerPath: detachedMarkerPath
         ),
     ]
     for (index, scenario) in scenarios.enumerated() {
@@ -3235,7 +3617,7 @@ func testMain(_ args: [String]) -> Int32 {
     let frontBIsTarget = (try? validatedIdentityIsTarget(frontB, label: "self-test non-target baseline B")) ?? true
     checks["non_target_focus_transition_allowed"] = checkRow(frontA != nil && frontB != nil && !frontAIsTarget && !frontBIsTarget, ["policy": "non-target foreground transitions are recorded and allowed", "before": frontA ?? NSNull(), "after": frontB ?? NSNull()])
     let uniqueArgvCount = Set(executedArgv.map { $0.joined(separator: "\u{1f}") }).count
-    checks["unique_per_command_logs"] = checkRow(uniqueArgvCount >= 8 && executedArgv.count >= 8, ["fixture_count": executedArgv.count, "unique_fixture_argv_count": uniqueArgvCount, "exclusive_stdout_stderr": true])
+    checks["unique_per_command_logs"] = checkRow(uniqueArgvCount >= 9 && executedArgv.count >= 9, ["fixture_count": executedArgv.count, "unique_fixture_argv_count": uniqueArgvCount, "exclusive_stdout_stderr": true])
     let fixtureProbeArg = "-" + "-probe"
     checks["direct_probe_unavailable_in_production_binary"] = checkRow((try? parseProductionArguments([fixtureProbeArg])) == nil)
     checks["arbitrary_argv_unavailable_in_production_plan"] = checkRow((try? parseProductionArguments(["--", "/bin/true"])) == nil)

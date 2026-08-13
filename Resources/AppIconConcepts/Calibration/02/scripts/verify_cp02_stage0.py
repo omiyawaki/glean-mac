@@ -170,7 +170,8 @@ NATIVE_REPORT_FIELDS = {
     "fixed_plan_sha256", "production_launcher_source_sha256",
     "production_launcher_binary_sha256", "static_audit_sha256",
     "frozen_proof_manifest_sha256", "command_id", "command_index", "target",
-    "argv", "argv_sha256", "stdout_path", "stdout_sha256", "stderr_path",
+    "argv", "argv_sha256", "spawn_argv", "spawn_argv_sha256",
+    "process_policy_sha256", "stdout_path", "stdout_sha256", "stderr_path",
     "stderr_sha256", "output_artifact_hashes", "report_path",
     "report_path_under_attempt_dir", "started_at", "completed_at",
     "first_baseline_identity", "baseline_identity", "non_target_baseline_transition",
@@ -183,6 +184,44 @@ NATIVE_REPORT_FIELDS = {
     "watchdog", "final_group_absent", "max_termination_latency_seconds",
     "post_exit_grace_seconds_measured", "outcome", "report_sha256",
 }
+
+NO_FORK_SANDBOX_EXECUTABLE = "/usr/bin/sandbox-exec"
+NO_FORK_SANDBOX_EXECUTABLE_SHA256 = "e3d7a792c58a5d3783d2f7274c82d70062393830d8cb1ded713ca554a470bd2f"
+NO_FORK_SANDBOX_PROFILE = "(version 1)(allow default)(deny process-fork)"
+NO_FORK_SANDBOX_PROFILE_SHA256 = "dbd367a1e00dd2df2b7cd1e7fb82e167c9f2a7f376cfed2ab08ea2fff57e68f7"
+NO_FORK_TARGETS = {"Blender", "Inkscape", "Icon Composer"}
+FORK_CAPABLE_VALIDATION_COMMAND_IDS = [
+    "produce_cp02_alpha_parity",
+    "validate_toolchain_report",
+    "validate_cp02_full_report",
+]
+
+
+def fixed_process_policy(fixed_plan: dict) -> dict:
+    covered = [row["id"] for row in fixed_plan["commands"] if row["id"] not in FORK_CAPABLE_VALIDATION_COMMAND_IDS]
+    return {
+        "schema_version": 1,
+        "policy_id": "cal02-target-no-fork-envelope-v1",
+        "sandbox_executable": NO_FORK_SANDBOX_EXECUTABLE,
+        "sandbox_executable_sha256": NO_FORK_SANDBOX_EXECUTABLE_SHA256,
+        "sandbox_code_identifier": "com.apple.sandbox-exec",
+        "sandbox_platform_identifier": "26",
+        "sandbox_profile": NO_FORK_SANDBOX_PROFILE,
+        "sandbox_profile_sha256": NO_FORK_SANDBOX_PROFILE_SHA256,
+        "covered_targets": sorted(NO_FORK_TARGETS),
+        "covered_command_ids": covered,
+        "fork_capable_validation_command_ids": FORK_CAPABLE_VALIDATION_COMMAND_IDS,
+    }
+
+
+def expected_spawn_argv(command_spec: dict) -> list[str]:
+    if command_spec["id"] in FORK_CAPABLE_VALIDATION_COMMAND_IDS:
+        if command_spec["target"] != "Validation":
+            raise ValueError("fork-capable command is not a Validation row")
+        return command_spec["argv"]
+    if command_spec["target"] not in NO_FORK_TARGETS:
+        raise ValueError("target row is outside the exact no-fork process policy")
+    return [NO_FORK_SANDBOX_EXECUTABLE, "-p", NO_FORK_SANDBOX_PROFILE, "--", *command_spec["argv"]]
 
 
 def utc_now() -> str:
@@ -1165,6 +1204,17 @@ def validate_native_report(report_path: Path) -> dict[str, Any]:
             failures.append(f"{command_id} argv differs from tracked fixed DAG")
         if row.get("argv_sha256") != canonical_sha(command_spec["argv"]):
             failures.append(f"{command_id} argv hash mismatch")
+        try:
+            expected_spawn = expected_spawn_argv(command_spec)
+        except (KeyError, TypeError, ValueError) as exc:
+            failures.append(f"{command_id} process-policy mapping is invalid: {exc}")
+            expected_spawn = []
+        if row.get("spawn_argv") != expected_spawn:
+            failures.append(f"{command_id} spawn argv differs from the exact process-policy envelope")
+        if row.get("spawn_argv_sha256") != canonical_sha(expected_spawn):
+            failures.append(f"{command_id} spawn argv hash mismatch")
+        if row.get("process_policy_sha256") != canonical_sha(fixed_process_policy(fixed_plan)):
+            failures.append(f"{command_id} fixed process-policy hash mismatch")
         report_file = Path(row.get("report_path", ""))
         if str(report_file) != command_spec["report_path"]:
             failures.append(f"{command_id} report path differs from tracked fixed DAG")

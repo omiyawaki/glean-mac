@@ -1078,3 +1078,27 @@ Every future icon-design session must:
 - **Next action:** Complete and commit the target-free repair, push it, run a
   clean nonce-bound sealed preflight, then obtain two independent PASS verdicts
   on that exact commit before the parent authorizes `CAL02-A1`.
+
+### 2026-08-13 — Post-4f67ee7 target-free containment repair
+
+- **Phase:** Background authoring stack setup; immutable checkpoint preparation.
+- **Reviewed artifacts:** Rejected commit
+  `4f67ee7144aa5f3d2fdd730b2149df47544ee812`, its passed but non-authorizing
+  sealed target-free preflight, and two fresh independent read-only reviews.
+- **Decision:** Record `REVIEW_NEEDS_FIX` for `4f67ee7`, preserve it and its
+  evidence, and repair the three mechanical findings without consuming
+  `CAL02-A1` or its remediation budget.
+- **Repair:** Every Blender row now carries the exact background-safe flags.
+  Runtime protected-path checks include palettes and untracked drift. All 31
+  target rows use a fixed, hash-bound, Apple-signed no-process-fork envelope;
+  the three Validation rows remain fork-capable only under bounded tracked
+  cleanup. Reports and both Python validators independently bind logical argv,
+  actual spawn argv, and the exact process-policy hash.
+- **Evidence:** Compile-separated native tests measure kernel denial of an
+  immediate fork and bounded cleanup of an observed descendant after
+  `setsid`/reparenting. The exact two-process user-owned Icon Composer baseline
+  remains unchanged. No Blender, Inkscape, `ictool`, Icon Composer, or
+  production Stage-0 launcher execution occurred during repair.
+- **Next action:** Regenerate the acyclic tracked review artifacts, commit and
+  push the clean repair, run one new nonce-bound target-free seal, and obtain
+  two independent PASS verdicts on that exact immutable state.

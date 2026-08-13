@@ -67,6 +67,12 @@ from cp02_geometry import (
     FOREGROUND_BBOX_TOLERANCE,
     PAPER_SVG_D,
 )
+from stage0_plan import (
+    BLENDER_EXECUTABLE,
+    DEFAULT_PLAN,
+    PlanError,
+    validate_plan,
+)
 
 
 PAPER_D = PAPER_SVG_D
@@ -544,9 +550,71 @@ def row_set_fixtures() -> dict[str, Any]:
     }
 
 
+def blender_background_contract_fixtures() -> dict[str, Any]:
+    original = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+    blender_indexes = [
+        index
+        for index, row in enumerate(original["commands"])
+        if BLENDER_EXECUTABLE in row["argv"]
+    ]
+    mutation_results: dict[str, dict[str, bool]] = {
+        "missing_background": {},
+        "missing_disable_autoexec": {},
+        "wrong_python_exit_code": {},
+        "missing_reduced_priority": {},
+        "too_many_threads": {},
+    }
+    for index in blender_indexes:
+        command_id = original["commands"][index]["id"]
+        mutations = {
+            "missing_background": lambda argv: argv.remove("--background"),
+            "missing_disable_autoexec": lambda argv: argv.remove("--disable-autoexec"),
+            "wrong_python_exit_code": lambda argv: argv.__setitem__(argv.index("--python-exit-code") + 1, "0"),
+            "missing_reduced_priority": lambda argv: argv.__setitem__(0, BLENDER_EXECUTABLE),
+            "too_many_threads": lambda argv: argv.__setitem__(argv.index("--threads") + 1, "4"),
+        }
+        for name, mutate in mutations.items():
+            candidate = json.loads(json.dumps(original))
+            mutate(candidate["commands"][index]["argv"])
+            try:
+                validate_plan(candidate)
+                rejected = False
+            except PlanError:
+                rejected = True
+            mutation_results[name][command_id] = rejected
+
+    mapping_candidate = json.loads(json.dumps(original))
+    mapping_candidate["commands"][blender_indexes[0]]["target"] = "Validation"
+    try:
+        validate_plan(mapping_candidate)
+        mapping_rejected = False
+    except PlanError:
+        mapping_rejected = True
+
+    return {
+        "blender_background_contract_current_plan_passes": {
+            "failed_before_target": bool(blender_indexes) and validate_plan(original) is original,
+            "blender_command_ids": [original["commands"][index]["id"] for index in blender_indexes],
+        },
+        **{
+            f"blender_every_row_{name}_rejected": {
+                "failed_before_target": bool(rows) and all(rows.values()),
+                "per_command_rejected": rows,
+            }
+            for name, rows in mutation_results.items()
+        },
+        "blender_executable_target_mapping_rejected": {
+            "failed_before_target": mapping_rejected,
+        },
+    }
+
+
 REQUIRED_NATIVE_SELFTEST_CHECKS = {
     "positive_exact_production_plan_parses",
     "explicit_row_sets_prevent_self_reference",
+    "exact_protected_path_inventory_includes_palettes",
+    "protected_palette_omission_rejected",
+    "fixed_process_policy_binds_exact_target_rows",
     "production_parser_rejects_arbitrary_argv",
     "production_parser_rejects_fixture_argv",
     "target_activation_fixture_fails_closed",
@@ -556,13 +624,16 @@ REQUIRED_NATIVE_SELFTEST_CHECKS = {
     "sample_gap_fixture_fails_on_first_resumed_sample",
     "probe_stall_fixture_fails_closed",
     "timeout_fixture_reaps_group",
-    "normal_exit_descendant_leak_fails_and_reaps_group",
+    "immediate_double_fork_denied_by_production_envelope",
+    "detached_descendant_setsid_reparent_fails_and_reaps_identity",
     "unrelated_pid_negative_test_survives_target_reaping",
     "non_target_focus_transition_allowed",
     "unique_per_command_logs",
     "direct_probe_unavailable_in_production_binary",
     "arbitrary_argv_unavailable_in_production_plan",
     "production_fixture_code_absent_from_release_binary",
+    "python_compatible_canonical_json_paths",
+    "pre_existing_target_process_baseline_unchanged",
 }
 
 
@@ -583,10 +654,16 @@ def selftest_positive_fixture(report_path: Path) -> dict[str, Any]:
         if not isinstance(native_checks[name], dict) or native_checks[name].get("status") != "passed" or native_checks[name].get("measured") is not True
     )
     executed_argv = report.get("executed_selftest_argv")
+    shell_argv = [argv for argv in executed_argv or [] if isinstance(argv, list) and argv[0:2] == ["/bin/sh", "-c"]]
+    python_argv = [argv for argv in executed_argv or [] if isinstance(argv, list) and argv[0:2] == ["/usr/bin/python3", "-c"]]
     harmless_argv = (
         isinstance(executed_argv, list)
-        and len(executed_argv) >= 8
-        and all(isinstance(argv, list) and len(argv) >= 2 and argv[0:2] == ["/bin/sh", "-c"] for argv in executed_argv)
+        and len(executed_argv) == 9
+        and len({json.dumps(argv) for argv in executed_argv}) == 9
+        and len(shell_argv) == 7
+        and all(len(argv) == 3 for argv in shell_argv)
+        and len(python_argv) == 2
+        and all(len(argv) == 4 for argv in python_argv)
     )
     return {
         "failed_before_target": (
@@ -641,6 +718,7 @@ def main() -> int:
             "compile_separated_native_selftest_passes": selftest_positive_fixture(native_selftest_report),
         }
         checks.update(row_set_fixtures())
+        checks.update(blender_background_contract_fixtures())
         checks.update(git_ls_tree_parser_fixtures())
         checks.update(svg_negative_fixtures(scratch))
         checks.update(svg_compound_and_bounds_fixtures(scratch))

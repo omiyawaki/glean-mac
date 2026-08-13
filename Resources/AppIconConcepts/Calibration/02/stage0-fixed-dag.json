@@ -3,7 +3,16 @@
   "commands": [
     {
       "argv": [
+        "/usr/bin/nice",
+        "-n",
+        "10",
         "/Applications/Blender.app/Contents/MacOS/Blender",
+        "--background",
+        "--disable-autoexec",
+        "--python-exit-code",
+        "1",
+        "--threads",
+        "2",
         "--version"
       ],
       "depends_on": [],
@@ -1102,7 +1111,9 @@
     "build-app.sh"
   ],
   "reviewed_inputs": [
+    "Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
     "Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
+    "Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
     "Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers",
     "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py",
     "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py",

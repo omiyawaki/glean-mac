@@ -230,6 +230,9 @@ def main() -> int:
     require("validateFrozenProofBeforeIctool" in launcher and "frozen proof file inventory/hash/git-blob mismatch" in launcher, "native launcher lacks frozen ArchivalPacket pre-ictool gate", failures)
     require("validateStaticEvidenceManifest(plan:" in launcher and "frozen_dag_sha256" in launcher, "native launcher does not bind reviewed static evidence/DAG hash", failures)
     require("validateCleanReviewedInputs" in launcher, "native launcher does not require clean reviewed/protected inputs before target launch", failures)
+    require("Resources/AppIconConcepts/Palettes" in launcher and "validateProtectedPathContract" in launcher and "--untracked-files=all" in launcher, "native launcher does not derive an exact untracked-aware protected-path checkpoint including Palettes", failures)
+    require(all(token in launcher for token in ("/usr/bin/sandbox-exec", "(deny process-fork)", "noForkSandboxExecutableSHA256", "fixedProcessPolicySHA256", '"spawn_argv"', '"spawn_argv_sha256"')), "native launcher does not bind the exact target no-fork execution envelope/report evidence", failures)
+    require("validateNoForkSandboxExecutable" in launcher and "com.apple.sandbox-exec" in launcher and "Platform identifier" in launcher, "native launcher does not validate the security-critical sandbox-exec bytes/signature identity before target execution", failures)
     require("writeExclusiveJSON" in launcher and "createExclusiveEmptyFile" in launcher and "CAL02-A1.consumed.lock.json" in launcher and "roundLockRoot" in launcher, "native launcher lacks round-level O_EXCL attempt/report/consumption evidence", failures)
     require("posix_spawn(" in launcher and "POSIX_SPAWN_SETPGROUP" in launcher and "child process group was not atomically established" in launcher, "native launcher does not atomically establish child process groups", failures)
     require("sampleWindowViolation" in launcher and "target-owned onscreen finite positive-area alpha-greater-than-zero window appeared" in launcher, "native launcher lacks target-window fail-closed sampling", failures)
@@ -265,6 +268,7 @@ def main() -> int:
         require(token in sealed_preflight_body, f"sealed preflight validation missing {token}", failures)
     for token in ("IndependentProcessWatchdog", "validatedIdentityIsTarget", "sampleWindowViolation", "ProcessGroupCleanupLease", "frontmost identity did not remain stable", "one-second grace"):
         require(token in supervision_body, f"shared supervision state machine missing {token}", failures)
+    require(all(token in joined for token in ("refreshTrackedIdentities", "liveTrackedDescendantsChecked", "observed_detached", "immediate_double_fork_denied_by_production_envelope", "detached_descendant_setsid_reparent_fails_and_reaps_identity")), "native supervision lacks distinct immediate-denial and observed-detach cleanup guarantees", failures)
     for token in ("exactTargetExecutables", "targetExecutableFragments", "targetBundleIDs", "targetProcessNames", "target identity is uncertain"):
         require(token in window_body, f"target-window classification missing {token}", failures)
 
@@ -272,6 +276,7 @@ def main() -> int:
     verifier_subprocess_heads = subprocess_call_heads(verifier)
     require(all(head == "/usr/bin/git" for head in verifier_subprocess_heads), "verify_cp02_stage0.py contains a non-Git process launch path", failures)
     require("validate_native_report" in verifier and "EXPECTED_COMMAND_IDS" in verifier and "validate_audit_pair" in verifier, "verify_cp02_stage0.py lacks exact native report validator", failures)
+    require(all(token in verifier for token in ("expected_spawn_argv", "fixed_process_policy", "spawn_argv_sha256", "process_policy_sha256")), "full CP02 validator does not independently recompute the native process-policy envelope", failures)
     require('parser.add_argument("--output"' in verifier and "write_json_exclusive" in verifier, "full CP02 validator lacks explicit durable result artifact", failures)
     require("produce_cp02_alpha_parity" in verifier and "validate_toolchain_report" in verifier and "validate_cp02_full_report" in verifier, "verify_cp02_stage0.py does not include acceptance producer/validator rows in expected DAG", failures)
     require("TOOLCHAIN_VALIDATION_INPUT_IDS" in verifier and "CP02_ACCEPTANCE_INPUT_IDS" in verifier and "FINAL_MANIFEST_COMMAND_IDS" in verifier, "verify_cp02_stage0.py lacks explicit row-set split", failures)
@@ -370,6 +375,9 @@ def main() -> int:
     required_selftest_checks = (
         "positive_exact_production_plan_parses",
         "explicit_row_sets_prevent_self_reference",
+        "exact_protected_path_inventory_includes_palettes",
+        "protected_palette_omission_rejected",
+        "fixed_process_policy_binds_exact_target_rows",
         "production_parser_rejects_arbitrary_argv",
         "production_parser_rejects_fixture_argv",
         "target_activation_fixture_fails_closed",
@@ -379,7 +387,8 @@ def main() -> int:
         "sample_gap_fixture_fails_on_first_resumed_sample",
         "probe_stall_fixture_fails_closed",
         "timeout_fixture_reaps_group",
-        "normal_exit_descendant_leak_fails_and_reaps_group",
+        "immediate_double_fork_denied_by_production_envelope",
+        "detached_descendant_setsid_reparent_fails_and_reaps_identity",
         "unrelated_pid_negative_test_survives_target_reaping",
         "non_target_focus_transition_allowed",
         "unique_per_command_logs",
@@ -387,6 +396,7 @@ def main() -> int:
         "arbitrary_argv_unavailable_in_production_plan",
         "production_fixture_code_absent_from_release_binary",
         "python_compatible_canonical_json_paths",
+        "pre_existing_target_process_baseline_unchanged",
     )
     for name in required_selftest_checks:
         row = checks.get(name)
@@ -403,7 +413,8 @@ def main() -> int:
         "sample_gap_fixture_fails_on_first_resumed_sample",
         "probe_stall_fixture_fails_closed",
         "timeout_fixture_reaps_group",
-        "normal_exit_descendant_leak_fails_and_reaps_group",
+        "immediate_double_fork_denied_by_production_envelope",
+        "detached_descendant_setsid_reparent_fails_and_reaps_identity",
     )
     for name in failure_scenarios:
         row = checks.get(name, {})
@@ -422,9 +433,11 @@ def main() -> int:
         require(isinstance(row.get("observed_violations"), list) and row.get("observed_violations"), f"native launcher self-test lacks an observed sentinel violation: {name}", failures)
         require(isinstance(row.get("termination_chronology"), list) and row.get("termination_chronology"), f"native launcher self-test lacks termination chronology: {name}", failures)
         require(isinstance(row.get("elapsed_seconds"), (int, float)) and 0 < row.get("elapsed_seconds", 99) <= 6.0, f"native launcher self-test is not bounded: {name}", failures)
-    for name in ("timeout_fixture_reaps_group", "normal_exit_descendant_leak_fails_and_reaps_group"):
+    for name in ("timeout_fixture_reaps_group", "detached_descendant_setsid_reparent_fails_and_reaps_identity"):
         deaths = checks.get(name, {}).get("descendant_pid_death", [])
         require(isinstance(deaths, list) and deaths and all(row.get("dead") is True and row.get("identity_changed") is False for row in deaths), f"native launcher self-test lacks direct descendant death proof: {name}", failures)
+    require(checks.get("immediate_double_fork_denied_by_production_envelope", {}).get("no_fork_evidence_passed") is True, "native launcher self-test lacks immediate kernel fork-denial evidence", failures)
+    require(checks.get("detached_descendant_setsid_reparent_fails_and_reaps_identity", {}).get("detached_evidence_passed") is True, "native launcher self-test lacks detached setsid/reparent/reap evidence", failures)
     executed_argv = selftest.get("executed_selftest_argv", [])
     argv_text = json.dumps(executed_argv)
     require(selftest.get("status") == "passed" and selftest.get("failures") == [], "native self-test did not pass cleanly", failures)
@@ -433,7 +446,7 @@ def main() -> int:
     require(selftest.get("binary_sha256") == test_hash, "self-test binary hash drift", failures)
     require(production_hash is not None and test_hash is not None and production_hash != test_hash, "production and self-test binaries are missing or identical", failures)
     require(checks.get("frozen_dag_hash") == (fixed_dag_sha256(fixed_plan) if fixed_plan else None), "native self-test fixed DAG hash drift", failures)
-    require(isinstance(executed_argv, list) and len(executed_argv) == 8 and len({json.dumps(row) for row in executed_argv}) == 8, "native self-test scenarios do not have eight distinct executed argv rows", failures)
+    require(isinstance(executed_argv, list) and len(executed_argv) == 9 and len({json.dumps(row) for row in executed_argv}) == 9, "native self-test scenarios do not have nine distinct executed argv rows", failures)
     require("/Applications/Blender.app" not in argv_text and "/Applications/Inkscape.app" not in argv_text and "Icon Composer 2 Beta.app" not in argv_text, "native self-test argv contains production target executable path", failures)
 
     # Fresh process continuity, A1 namespace stability, command streams, and

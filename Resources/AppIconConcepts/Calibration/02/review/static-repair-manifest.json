@@ -9,21 +9,22 @@
   },
   "evidence_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "73431759f8f726793e95f150fdb7c1d3e4621fb35f9c04af4740af5eb464755f",
-    "native_launcher_compile_transcript": "721c793e792d3a863a9382acde685fe0bd4955446bfc21fcdaa089e3605d1c49",
-    "native_launcher_selftest_json": "22588fd31ddc708310bbe67e0d87fab4995eca019090fcaafc16fe9c5ab77cff",
-    "static_audit": "b0b8de90f5ad62ced8ddd0693cfef646285a79775efd461ad4d24a2a7a03aaaf",
-    "static_gate_negative_json": "41e2b8a63934d26303af3b3fb840c9c2af076a1fc27a7c62bbcb5897694823a4",
-    "status_md": "af711e092a3a8eb1ff4febbd17292fcaa209cd16af7c439fa88471111f9cc11c",
-    "workflow": "38a4a012218843eb6e5a90324f99c74ef721bab2de53206591c73a8d0ca5c794"
+    "native_content_manifest": "ad8661ca010732368a92d4307cc45f7759331ac5f6b4b0f158b24231a58049b2",
+    "native_launcher_compile_transcript": "11d65bfcd39a009eb5e2176d53b5957f4fa7bef2e8cb9c069db524cf2fe07dd2",
+    "native_launcher_selftest_json": "0f812bc55e7e804a97bfe69ad25f7c1fa34bf03c6f6fec882b0162b317ef1953",
+    "static_audit": "7c4324ac65e69e6254ad417f4a93ae089d6968fd8ffb832102659187527fa839",
+    "static_gate_negative_json": "fa328688e7e3eb793db3bdfe0ac07d3b11a1a1dec170fdd32a6fa491d85f102e",
+    "status_md": "78aa856a7ae90e22e86324246128ff82b7dadcc3af3085880f50465bd7a9a1d3",
+    "workflow": "1c337d3f3830d938da18c30dedd27ed27bed944d67afe24cfcca8176e06cea4b"
   },
-  "fixed_plan_file_sha256": "00bd6bc760bd4fdbb7099457d1b4f06d2f3356a783d9d6dd27e0c949f95a176e",
-  "fixed_plan_sha256": "0928029726b9fa382bcdcc2f73b9b10448cf248d1ed90bc6ac57874d19981f1a",
+  "fixed_plan_file_sha256": "d753f5e1179d1d614007d11f4c26464010e5a7ac9c4d2f62d2312392f6c6b6e5",
+  "fixed_plan_sha256": "dcc7fb570afd5d406a58fd3cb7bd4f3ca454968c336f338b25eeb4e234a79af6",
   "focused_remediation_budget": "unconsumed",
-  "frozen_dag_sha256": "f982fe0af49cd5390763cf3c8eb8d455da98382f845f5b0edafbce9cce9159bc",
+  "frozen_dag_sha256": "6ebdec3cf535eef4ba99f73e27ccd1b7df3c31849700eda74c6458fb7f622e58",
   "immutable_binding": "The external post-commit review request and signed one-use authorization capsule bind the final pushed commit/tree, sealed preflight, and both independent verdicts. Tracked manifests intentionally do not claim their own future Git commit.",
-  "production_launcher_binary_sha256": "d0c06d603c2f2822448d13f8ac3e8a8cd7b5ca521c5b19efd5c0244afbf3e863",
-  "production_launcher_source_sha256": "539c2065508d00ac7b7b55abd4e53b151892c0f2b11914caa78307913b149729",
+  "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
+  "production_launcher_binary_sha256": "e36ca6cf662a8dbcfc9a2fefa5b569b6c0de555f7a7849ab12ffe033b3ab44a3",
+  "production_launcher_source_sha256": "c14ba8b1abfc253d4d45c83938732042657049b1407b60337fcb61261aafbd1d",
   "rejected_static_checkpoints_preserved": [
     "493c3f0",
     "d32fc00",
@@ -33,11 +34,12 @@
     "e0a430d3e66b54a97bf3da3e6c054b31e0ab67bd",
     "6cdd4bef566b6ac2d6d4f6c72d49a99a9cf137c7",
     "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
-    "2d09dd4bdd2f9e99715368c2f6189466b8118f0d"
+    "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
+    "4f67ee7144aa5f3d2fdd730b2149df47544ee812"
   ],
-  "reviewed_checkpoint_repaired": "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
+  "reviewed_checkpoint_repaired": "4f67ee7144aa5f3d2fdd730b2149df47544ee812",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "target_launches_during_repair": 0,
-  "test_launcher_binary_sha256": "dda3ca9f0b57448dbe031d8320ae06f210f76ed5c9bbb0d8037294e0894049ae"
+  "test_launcher_binary_sha256": "e980d1a02532f5ed7df8182c4a47780faeeef73a143483e3d735ad6482f6c5cc"
 }

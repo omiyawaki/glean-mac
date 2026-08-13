@@ -12,6 +12,8 @@ from unittest import mock
 import check_static_gate
 import run_target_free_preflight as preflight
 from stage0_plan import (
+    BLENDER_BACKGROUND_ARGV_PREFIX,
+    BLENDER_EXECUTABLE,
     DEFAULT_PLAN,
     PREFLIGHT_COMMANDS_CANONICAL_SHA256,
     PlanError,
@@ -42,6 +44,47 @@ class FixedPlanTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             validate_plan(plan)
 
+    def test_every_blender_row_uses_background_safe_contract(self) -> None:
+        plan = load_plan()
+        blender_rows = [row for row in plan["commands"] if BLENDER_EXECUTABLE in row["argv"]]
+        self.assertGreater(len(blender_rows), 1)
+        self.assertTrue(all(row["target"] == "Blender" for row in blender_rows))
+        self.assertTrue(
+            all(
+                row["argv"][: len(BLENDER_BACKGROUND_ARGV_PREFIX)] == BLENDER_BACKGROUND_ARGV_PREFIX
+                for row in blender_rows
+            )
+        )
+
+    def test_every_blender_row_background_contract_mutation_is_rejected(self) -> None:
+        original = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        blender_indexes = [
+            index
+            for index, row in enumerate(original["commands"])
+            if BLENDER_EXECUTABLE in row["argv"]
+        ]
+        self.assertGreater(len(blender_indexes), 1)
+        for index in blender_indexes:
+            mutations = {
+                "missing_background": lambda argv: argv.remove("--background"),
+                "missing_disable_autoexec": lambda argv: argv.remove("--disable-autoexec"),
+                "wrong_python_exit_code": lambda argv: argv.__setitem__(argv.index("--python-exit-code") + 1, "0"),
+                "missing_reduced_priority": lambda argv: argv.__setitem__(0, BLENDER_EXECUTABLE),
+                "too_many_threads": lambda argv: argv.__setitem__(argv.index("--threads") + 1, "4"),
+            }
+            for name, mutate in mutations.items():
+                with self.subTest(command=original["commands"][index]["id"], mutation=name):
+                    plan = json.loads(json.dumps(original))
+                    mutate(plan["commands"][index]["argv"])
+                    with self.assertRaises(PlanError):
+                        validate_plan(plan)
+
+    def test_blender_executable_target_mapping_tamper_is_rejected(self) -> None:
+        plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        plan["commands"][0]["target"] = "Validation"
+        with self.assertRaises(PlanError):
+            validate_plan(plan)
+
     def test_output_escape_rejected(self) -> None:
         plan = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
         plan["commands"][4]["expected_outputs"] = ["/tmp/escape"]
@@ -52,6 +95,20 @@ class FixedPlanTests(unittest.TestCase):
         plan = load_plan()
         executables = [row["argv"][0] for row in plan["preflight"]["commands"]]
         self.assertNotIn("${BUILD_ROOT}/bin/cal02_stage0_launcher", executables)
+
+    def test_runtime_static_authorities_are_exact_reviewed_inputs(self) -> None:
+        original = json.loads(DEFAULT_PLAN.read_text(encoding="utf-8"))
+        authorities = (
+            "Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json",
+            "Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
+        )
+        self.assertTrue(all(path in original["reviewed_inputs"] for path in authorities))
+        for path in authorities:
+            with self.subTest(path=path):
+                plan = json.loads(json.dumps(original))
+                plan["reviewed_inputs"].remove(path)
+                with self.assertRaises(PlanError):
+                    validate_plan(plan)
 
     def test_preflight_rows_match_reviewed_canonical_hash(self) -> None:
         self.assertEqual(preflight_commands_sha256(load_plan()), PREFLIGHT_COMMANDS_CANONICAL_SHA256)

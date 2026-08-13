@@ -19,15 +19,16 @@ Updated: 2026-08-13
 
 - Phase: `background_authoring_stack_setup`
 - Gate state: `in_progress`
-- Terminal status: `TARGET_FREE_REPAIR_IN_PROGRESS`
-- Next allowed action: `complete_clean_immutable_target_free_checkpoint`
-- Active work interval: repairing the rejected `2d09dd4` checkpoint in the
+- Terminal status: `TARGET_FREE_REPAIR_VERIFIED_LOCALLY`
+- Next allowed action: `freeze_push_and_seal_exact_target_free_checkpoint`
+- Active work interval: repairing the independently rejected `4f67ee7` checkpoint in the
   isolated recovery worktree. The active changes are not target-execution
   authority until committed, pushed, sealed by a clean nonce-bound preflight,
   and independently reviewed twice.
-- Active substep: converge the pure geometry/parity acceptance, native sentinel,
-  fixed DAG, immutable evidence, and signed review-authorization gates. Do not
-  launch Blender, Inkscape, `ictool`, or Icon Composer.
+- Active substep: freeze the combined target-free repair. Every Blender DAG row
+  now uses the background-safe flag contract, protected-path revalidation
+  includes palettes, and all 31 target rows use a hash/signature-bound native
+  no-fork envelope. Do not launch Blender, Inkscape, `ictool`, or Icon Composer.
 - Attempt: none active; first post-audit target execution remains `CAL02-A1`.
 
 ## Evidence
@@ -493,6 +494,27 @@ Updated: 2026-08-13
   in `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
   and
   `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
+- The clean checkpoint `4f67ee7144aa5f3d2fdd730b2149df47544ee812`
+  and its nonce-bound sealed preflight were rejected by two fresh independent
+  reviewers. The contract reviewer found the Blender version row lacked the
+  required background-safe flags. The native reviewer found palette protection
+  missing from runtime revalidation and a pre-observation double-fork/setsid
+  escape not closed by polling alone. Preserve `4f67ee7` and the sealed bundle
+  as rejected evidence; neither consumes `CAL02-A1` or its remediation budget.
+- The successor repair remains strictly target-free. The fixed DAG enforces
+  reduced-priority Blender `--background --disable-autoexec --python-exit-code
+  1 --threads 2` on every Blender row. Runtime protection derives an exact
+  untracked-aware inventory including `Resources/AppIconConcepts/Palettes`.
+  Thirty-one external target rows execute inside the fixed Apple-signed
+  `/usr/bin/sandbox-exec` profile `(deny process-fork)`; three pure Validation
+  rows retain bounded tracked-descendant cleanup.
+- Target-free native evidence now measures immediate fork denial plus an
+  observed descendant that calls `setsid`, reparents to PID 1, and is then
+  identified and reaped. The 24 measured checks plus frozen-DAG hash, nine
+  distinct harmless scenarios, 50 negative fixtures, Python syntax/unit tests,
+  `git diff --check`, and the 230-test Swift suite pass. The two pre-existing
+  user-owned Icon Composer identities stayed unchanged, no target was launched,
+  and protected shipping/app/palette/frozen-proof paths have no diff.
 
 ## Storage Disposition
 

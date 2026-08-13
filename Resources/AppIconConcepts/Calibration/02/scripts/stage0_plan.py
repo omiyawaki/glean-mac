@@ -20,6 +20,19 @@ DEFAULT_PLAN = ROOT / "Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag
 PLACEHOLDER_RE = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
 ALLOWED_PLACEHOLDERS = {"ATTEMPT_DIR", "BUNDLE_DIR", "BUILD_ROOT", "REPO_ROOT"}
 TARGETS = {"Blender", "Icon Composer", "Inkscape", "Validation"}
+BLENDER_EXECUTABLE = "/Applications/Blender.app/Contents/MacOS/Blender"
+BLENDER_BACKGROUND_ARGV_PREFIX = [
+    "/usr/bin/nice",
+    "-n",
+    "10",
+    BLENDER_EXECUTABLE,
+    "--background",
+    "--disable-autoexec",
+    "--python-exit-code",
+    "1",
+    "--threads",
+    "2",
+]
 COMMAND_KEYS = {
     "argv",
     "depends_on",
@@ -151,6 +164,16 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
         for output_index, output in enumerate(row["expected_outputs"]):
             _validate_placeholders(output, allowed={"ATTEMPT_DIR"}, label=f"command {row['id']} expected_outputs[{output_index}]")
             _require(output.startswith("${ATTEMPT_DIR}/"), f"command {row['id']} expected output escapes attempt root")
+        contains_blender = BLENDER_EXECUTABLE in row["argv"]
+        _require(
+            contains_blender == (row["target"] == "Blender"),
+            f"command {row['id']} Blender executable/target mapping mismatch",
+        )
+        if contains_blender:
+            _require(
+                row["argv"][: len(BLENDER_BACKGROUND_ARGV_PREFIX)] == BLENDER_BACKGROUND_ARGV_PREFIX,
+                f"command {row['id']} violates the Blender background-safe execution contract",
+            )
         command_ids.append(row["id"])
     _require(len(command_ids) == len(set(command_ids)), "fixed DAG command ids are not unique")
 
@@ -171,6 +194,8 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
         for index, value in enumerate(values):
             _safe_relative_path(value, f"{key}[{index}]")
     _require("Resources/AppIconConcepts/Calibration/02/stage0-fixed-dag.json" in plan["reviewed_inputs"], "plan must review itself")
+    _require("Resources/AppIconConcepts/Calibration/02/control-path/STATIC_PRE_ATTEMPT_AUDIT.json" in plan["reviewed_inputs"], "plan must review the tracked static audit authority")
+    _require("Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json" in plan["reviewed_inputs"], "plan must review the native content-manifest authority")
     _require("Resources/AppIconConcepts/Calibration/02/review/stage0-review-allowed-signers" in plan["reviewed_inputs"], "plan must review the external authorization signer policy")
     _require(set(plan["swift_sources"]) <= set(plan["reviewed_inputs"]), "Swift sources must be reviewed inputs")
 

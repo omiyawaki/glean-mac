@@ -49,6 +49,9 @@ SCRIPTS_ROOT = ROOT / "Resources/AppIconConcepts/Calibration/02/scripts"
 SELFTEST_CHECK_NAMES = {
     "positive_exact_production_plan_parses",
     "explicit_row_sets_prevent_self_reference",
+    "exact_protected_path_inventory_includes_palettes",
+    "protected_palette_omission_rejected",
+    "fixed_process_policy_binds_exact_target_rows",
     "production_parser_rejects_arbitrary_argv",
     "production_parser_rejects_fixture_argv",
     "target_activation_fixture_fails_closed",
@@ -58,7 +61,8 @@ SELFTEST_CHECK_NAMES = {
     "sample_gap_fixture_fails_on_first_resumed_sample",
     "probe_stall_fixture_fails_closed",
     "timeout_fixture_reaps_group",
-    "normal_exit_descendant_leak_fails_and_reaps_group",
+    "immediate_double_fork_denied_by_production_envelope",
+    "detached_descendant_setsid_reparent_fails_and_reaps_identity",
     "unrelated_pid_negative_test_survives_target_reaping",
     "non_target_focus_transition_allowed",
     "unique_per_command_logs",
@@ -76,13 +80,21 @@ SELFTEST_FAILURE_SCENARIOS = {
     "sample_gap_fixture_fails_on_first_resumed_sample",
     "probe_stall_fixture_fails_closed",
     "timeout_fixture_reaps_group",
-    "normal_exit_descendant_leak_fails_and_reaps_group",
+    "immediate_double_fork_denied_by_production_envelope",
+    "detached_descendant_setsid_reparent_fails_and_reaps_identity",
 }
 NEGATIVE_CHECK_NAMES = {
     "compile_separated_native_selftest_passes",
     "toolchain_row_set_exact_count",
     "cp02_acceptance_row_set_excludes_self_validator",
     "final_manifest_row_set_includes_self_validator",
+    "blender_background_contract_current_plan_passes",
+    "blender_every_row_missing_background_rejected",
+    "blender_every_row_missing_disable_autoexec_rejected",
+    "blender_every_row_wrong_python_exit_code_rejected",
+    "blender_every_row_missing_reduced_priority_rejected",
+    "blender_every_row_too_many_threads_rejected",
+    "blender_executable_target_mapping_rejected",
     "git_lsz_valid_record_accepted",
     "git_lsz_tab_path_record_accepted",
     "git_lsz_missing_record_rejected",
@@ -117,14 +129,6 @@ NEGATIVE_CHECK_NAMES = {
     "parity_rgb_without_alpha_rejected",
     "parity_sparse_correct_bbox_corners_rejected",
     "parity_synthetic_contract_envelope_passes",
-    "parity_boundary_extractors_use_foreground_edges",
-    "parity_rgb_without_alpha_rejected",
-    "parity_count_range_boundaries_are_inclusive",
-    "parity_bbox_tolerance_boundary_is_inclusive",
-    "parity_sparse_correct_bbox_corners_rejected",
-    "parity_synthetic_contract_envelope_passes",
-    "parity_exactly_one_component_gate_rejects_second_component",
-    "parity_forged_passed_report_wrong_masks_rejected",
     "canonical_one_handle_delta_recomputed",
     "canonical_extra_field_delta_rejected",
     "canonical_collection_shape_delta_rejected",
@@ -203,13 +207,20 @@ def validate_preflight_artifact_semantics(
             elapsed = row.get("elapsed_seconds")
             require(finite_number(elapsed) and 0 < elapsed <= 6.0, f"native self-test elapsed time is invalid/unbounded: {name}", failures)
     executed = selftest.get("executed_selftest_argv")
-    require(isinstance(executed, list) and len(executed) == 8, "native self-test scenario coverage mismatch", failures)
+    require(isinstance(executed, list) and len(executed) == 9, "native self-test scenario coverage mismatch", failures)
     if isinstance(executed, list):
         encoded = [canonical_json_bytes(row) for row in executed]
-        require(len(set(encoded)) == 8, "native self-test argv scenarios are not distinct", failures)
-        require(all(isinstance(row, list) and len(row) == 3 and row[:2] == ["/bin/sh", "-c"] for row in executed), "native self-test argv uses unexpected indirection", failures)
+        require(len(set(encoded)) == 9, "native self-test argv scenarios are not distinct", failures)
+        shell_rows = [row for row in executed if isinstance(row, list) and row[:2] == ["/bin/sh", "-c"]]
+        python_rows = [row for row in executed if isinstance(row, list) and row[:2] == ["/usr/bin/python3", "-c"]]
+        require(len(shell_rows) == 7 and all(len(row) == 3 for row in shell_rows), "native shell self-test argv inventory mismatch", failures)
+        require(len(python_rows) == 2 and all(len(row) == 4 for row in python_rows), "native process-safety self-test argv inventory mismatch", failures)
         argv_text = json.dumps(executed)
         require(not any(token in argv_text for token in ("Blender.app", "Inkscape.app", "Icon Composer", "/ictool")), "native self-test argv contains a target executable", failures)
+        no_fork = checks.get("immediate_double_fork_denied_by_production_envelope", {}) if isinstance(checks, dict) else {}
+        detached = checks.get("detached_descendant_setsid_reparent_fails_and_reaps_identity", {}) if isinstance(checks, dict) else {}
+        require(no_fork.get("no_fork_evidence_passed") is True, "native no-fork fixture lacks measured kernel denial evidence", failures)
+        require(detached.get("detached_evidence_passed") is True, "native detached-descendant fixture lacks setsid/reparent/reap evidence", failures)
 
     static_audit = payloads.get("static-audit.json", {})
     require(static_audit.get("schema_version") == 1, "static audit schema mismatch", failures)

@@ -210,6 +210,12 @@ struct StableProcessIdentity: Codable, Hashable {
     let executablePath: String
 }
 
+struct ProcessTopology: Codable, Equatable {
+    let parentPID: Int32
+    let processGroupID: Int32
+    let sessionID: Int32
+}
+
 /// PID plus kernel start time is the ownership identity. The executable path
 /// is evidence and may legitimately change when the same owned process calls
 /// exec(2); it must not be mistaken for PID reuse or exempted from cleanup.
@@ -250,7 +256,42 @@ func stableProcessIdentityIfAlive(_ pid: pid_t) throws -> StableProcessIdentity?
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "kill(pid, 0) identity probe failed for pid \(pid)"])
         }
     }
-    return try stableProcessIdentityChecked(pid)
+    do {
+        return try stableProcessIdentityChecked(pid)
+    } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ESRCH) {
+        // The process exited between kill(0) and proc_pidinfo. That is absence,
+        // not an ownership-resolution failure.
+        return nil
+    }
+}
+
+func processTopologyChecked(_ pid: pid_t) throws -> ProcessTopology {
+    guard pid > 0 else {
+        throw NSError(domain: "cal02.process", code: 1, userInfo: [NSLocalizedDescriptionKey: "invalid process id \(pid) for topology resolution"])
+    }
+    var info = proc_bsdinfo()
+    let expected = Int32(MemoryLayout<proc_bsdinfo>.size)
+    let observed = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, expected)
+    guard observed == expected else {
+        let code = observed < 0 ? errno : ESRCH
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: "proc_pidinfo topology resolution failed for pid \(pid): observed \(observed), expected \(expected)"])
+    }
+    let kernelPGID = getpgid(pid)
+    guard kernelPGID >= 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getpgid topology resolution failed for pid \(pid)"])
+    }
+    let kernelSessionID = getsid(pid)
+    guard kernelSessionID >= 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "getsid topology resolution failed for pid \(pid)"])
+    }
+    guard kernelPGID == pid_t(info.pbi_pgid) else {
+        throw NSError(domain: "cal02.process", code: 2, userInfo: [NSLocalizedDescriptionKey: "kernel process-group identity changed during topology resolution for pid \(pid)"])
+    }
+    return ProcessTopology(
+        parentPID: Int32(info.pbi_ppid),
+        processGroupID: Int32(kernelPGID),
+        sessionID: Int32(kernelSessionID)
+    )
 }
 
 /// Enumerate the kernel PID table without accepting a truncated buffer.
@@ -413,16 +454,19 @@ final class ProcessGroupCleanupLease {
     let childPID: pid_t
     let pgid: pid_t
     private var identities: [pid_t: StableProcessIdentity] = [:]
+    private var topologyByPID: [pid_t: ProcessTopology] = [:]
+    private var detachedPIDs: Set<pid_t> = []
     private var finished = false
     private let lock = NSLock()
 
     init(childPID: pid_t, pgid: pid_t) throws {
         self.childPID = childPID
         self.pgid = pgid
-        identities[childPID] = try stableProcessIdentityChecked(childPID)
+        try record(stableProcessIdentityChecked(childPID))
     }
 
     func record(_ identity: StableProcessIdentity) throws {
+        let topology = try processTopologyChecked(identity.pid)
         lock.lock()
         defer { lock.unlock() }
         if let previous = identities[identity.pid], !sameProcessInstance(previous, identity) {
@@ -430,6 +474,10 @@ final class ProcessGroupCleanupLease {
         }
         // Preserve the latest executable path after an owned exec transition.
         identities[identity.pid] = identity
+        topologyByPID[identity.pid] = topology
+        if identity.pid != childPID, topology.processGroupID != pgid {
+            detachedPIDs.insert(identity.pid)
+        }
     }
 
     func record(_ values: [StableProcessIdentity]) throws {
@@ -440,6 +488,48 @@ final class ProcessGroupCleanupLease {
         lock.lock()
         defer { lock.unlock() }
         return identities.values.sorted { $0.pid < $1.pid }
+    }
+
+    /// Re-resolve every identity already proven to belong to this command.
+    /// This closes the common setsid/reparent escape: once a descendant has
+    /// been observed, watchdog and sampler refreshes retain it even after it
+    /// leaves both the original process group and the direct-child ancestry.
+    func refreshTrackedIdentities() throws {
+        let snapshot = snapshotIdentities()
+        for expected in snapshot {
+            guard let current = try stableProcessIdentityIfAlive(expected.pid) else { continue }
+            guard sameProcessInstance(current, expected) else {
+                throw NSError(domain: "cal02.process", code: 2, userInfo: [NSLocalizedDescriptionKey: "pid \(expected.pid) changed identity during detached-descendant refresh"])
+            }
+            try record(current)
+        }
+    }
+
+    func detachedIdentityPIDs() -> Set<pid_t> {
+        lock.lock()
+        defer { lock.unlock() }
+        return detachedPIDs
+    }
+
+    func liveTrackedDescendantsChecked() throws -> [[String: Any]] {
+        let snapshot = snapshotIdentities().filter { $0.pid != childPID }
+        var rows: [[String: Any]] = []
+        for expected in snapshot {
+            guard let current = try stableProcessIdentityIfAlive(expected.pid) else { continue }
+            guard sameProcessInstance(current, expected) else {
+                throw NSError(domain: "cal02.process", code: 2, userInfo: [NSLocalizedDescriptionKey: "pid \(expected.pid) changed identity during live-descendant proof"])
+            }
+            let topology = try processTopologyChecked(expected.pid)
+            rows.append([
+                "pid": Int(expected.pid),
+                "path": current.executablePath,
+                "parent_pid": Int(topology.parentPID),
+                "process_group_id": Int(topology.processGroupID),
+                "session_id": Int(topology.sessionID),
+                "detached_from_owned_group": topology.processGroupID != pgid,
+            ])
+        }
+        return rows.sorted { ($0["pid"] as? Int ?? 0) < ($1["pid"] as? Int ?? 0) }
     }
 
     func finish() -> CleanupResult {

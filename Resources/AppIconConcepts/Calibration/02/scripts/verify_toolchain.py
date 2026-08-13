@@ -63,7 +63,8 @@ NATIVE_REPORT_FIELDS = {
     "fixed_plan_sha256", "production_launcher_source_sha256",
     "production_launcher_binary_sha256", "static_audit_sha256",
     "frozen_proof_manifest_sha256", "command_id", "command_index", "target",
-    "argv", "argv_sha256", "stdout_path", "stdout_sha256", "stderr_path",
+    "argv", "argv_sha256", "spawn_argv", "spawn_argv_sha256",
+    "process_policy_sha256", "stdout_path", "stdout_sha256", "stderr_path",
     "stderr_sha256", "output_artifact_hashes", "report_path",
     "report_path_under_attempt_dir", "started_at", "completed_at",
     "first_baseline_identity", "baseline_identity", "non_target_baseline_transition",
@@ -76,6 +77,44 @@ NATIVE_REPORT_FIELDS = {
     "final_group_absent", "max_termination_latency_seconds",
     "post_exit_grace_seconds_measured", "outcome", "report_sha256",
 }
+
+NO_FORK_SANDBOX_EXECUTABLE = "/usr/bin/sandbox-exec"
+NO_FORK_SANDBOX_EXECUTABLE_SHA256 = "e3d7a792c58a5d3783d2f7274c82d70062393830d8cb1ded713ca554a470bd2f"
+NO_FORK_SANDBOX_PROFILE = "(version 1)(allow default)(deny process-fork)"
+NO_FORK_SANDBOX_PROFILE_SHA256 = "dbd367a1e00dd2df2b7cd1e7fb82e167c9f2a7f376cfed2ab08ea2fff57e68f7"
+NO_FORK_TARGETS = {"Blender", "Inkscape", "Icon Composer"}
+FORK_CAPABLE_VALIDATION_COMMAND_IDS = [
+    "produce_cp02_alpha_parity",
+    "validate_toolchain_report",
+    "validate_cp02_full_report",
+]
+
+
+def fixed_process_policy(plan: dict) -> dict:
+    return {
+        "schema_version": 1,
+        "policy_id": "cal02-target-no-fork-envelope-v1",
+        "sandbox_executable": NO_FORK_SANDBOX_EXECUTABLE,
+        "sandbox_executable_sha256": NO_FORK_SANDBOX_EXECUTABLE_SHA256,
+        "sandbox_code_identifier": "com.apple.sandbox-exec",
+        "sandbox_platform_identifier": "26",
+        "sandbox_profile": NO_FORK_SANDBOX_PROFILE,
+        "sandbox_profile_sha256": NO_FORK_SANDBOX_PROFILE_SHA256,
+        "covered_targets": sorted(NO_FORK_TARGETS),
+        "covered_command_ids": [row["id"] for row in plan["commands"] if row["id"] not in FORK_CAPABLE_VALIDATION_COMMAND_IDS],
+        "fork_capable_validation_command_ids": FORK_CAPABLE_VALIDATION_COMMAND_IDS,
+    }
+
+
+def expected_spawn_argv(spec: dict, attempt_dir: Path) -> list[str]:
+    logical = [_expanded(value, attempt_dir) for value in spec["argv"]]
+    if spec["id"] in FORK_CAPABLE_VALIDATION_COMMAND_IDS:
+        if spec["target"] != "Validation":
+            raise ValueError("fork-capable command is not a Validation row")
+        return logical
+    if spec["target"] not in NO_FORK_TARGETS:
+        raise ValueError("target row is outside the exact no-fork process policy")
+    return [NO_FORK_SANDBOX_EXECUTABLE, "-p", NO_FORK_SANDBOX_PROFILE, "--", *logical]
 
 
 def utc_now() -> str:
@@ -327,6 +366,17 @@ def validate_target_results_inventory(target_results: dict, path: Path) -> list[
             failures.append(f"{command_id} report did not pass cleanly")
         if row.get("target") != spec["target"] or row.get("argv") != expected_argv:
             failures.append(f"{command_id} target/argv differs from fixed DAG")
+        try:
+            expected_spawn = expected_spawn_argv(spec, attempt_dir)
+        except (KeyError, TypeError, ValueError) as exc:
+            failures.append(f"{command_id} process-policy mapping is invalid: {exc}")
+            expected_spawn = []
+        if row.get("spawn_argv") != expected_spawn:
+            failures.append(f"{command_id} spawn argv differs from the exact process-policy envelope")
+        if row.get("spawn_argv_sha256") != canonical_sha(expected_spawn):
+            failures.append(f"{command_id} spawn argv hash mismatch")
+        if row.get("process_policy_sha256") != canonical_sha(fixed_process_policy(plan)):
+            failures.append(f"{command_id} fixed process-policy hash mismatch")
         if row.get("dag_hash") != target_results.get("dag_hash") or row.get("fixed_plan_sha256") != target_results.get("fixed_plan_sha256"):
             failures.append(f"{command_id} plan/DAG hash mismatch")
         if row.get("attempt_id") != "CAL02-A1" or row.get("attempt_dir") != str(attempt_dir):

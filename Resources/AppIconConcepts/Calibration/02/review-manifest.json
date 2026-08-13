@@ -1,16 +1,16 @@
 {
   "artifact_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "73431759f8f726793e95f150fdb7c1d3e4621fb35f9c04af4740af5eb464755f",
-    "static_audit": "b0b8de90f5ad62ced8ddd0693cfef646285a79775efd461ad4d24a2a7a03aaaf",
-    "static_repair_manifest": "807cd77bce13683fee79699b2cfc55db54a65237aa9992ec843d6067d2ade7ab"
+    "native_content_manifest": "ad8661ca010732368a92d4307cc45f7759331ac5f6b4b0f158b24231a58049b2",
+    "static_audit": "7c4324ac65e69e6254ad417f4a93ae089d6968fd8ffb832102659187527fa839",
+    "static_repair_manifest": "f824576648f0b580ff3df46b96dcb57acc5da737510598a4915c24241603b507"
   },
   "attempt_id": "CAL02-A1",
   "authority_granted": false,
   "cal02_a1_status": "unconsumed",
-  "fixed_plan_file_sha256": "00bd6bc760bd4fdbb7099457d1b4f06d2f3356a783d9d6dd27e0c949f95a176e",
-  "fixed_plan_sha256": "0928029726b9fa382bcdcc2f73b9b10448cf248d1ed90bc6ac57874d19981f1a",
-  "frozen_dag_sha256": "f982fe0af49cd5390763cf3c8eb8d455da98382f845f5b0edafbce9cce9159bc",
+  "fixed_plan_file_sha256": "d753f5e1179d1d614007d11f4c26464010e5a7ac9c4d2f62d2312392f6c6b6e5",
+  "fixed_plan_sha256": "dcc7fb570afd5d406a58fd3cb7bd4f3ca454968c336f338b25eeb4e234a79af6",
+  "frozen_dag_sha256": "6ebdec3cf535eef4ba99f73e27ccd1b7df3c31849700eda74c6458fb7f622e58",
   "hash_algorithm": "sha256",
   "immutable_binding": "A clean pushed commit, sealed nonce-bound preflight, and two external independent verdicts must be bound after commit. This tracked manifest grants no target authority.",
   "protected_paths": [
@@ -23,7 +23,9 @@
     "Sources",
     "build-app.sh"
   ],
-  "reviewed_checkpoint_repaired": "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
+  "process_policy_sha256": "22e50f53f1501c6c9129cb66206b8fe6ef62a564e88ab29227f5c6822e29799c",
+  "production_launcher_binary_sha256": "e36ca6cf662a8dbcfc9a2fefa5b569b6c0de555f7a7849ab12ffe033b3ab44a3",
+  "reviewed_checkpoint_repaired": "4f67ee7144aa5f3d2fdd730b2149df47544ee812",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "tracked_artifacts": [
@@ -36,10 +38,10 @@
   ],
   "verification": {
     "development_smoke": [
-      "Python syntax and 21 target-free preflight fixtures passed",
+      "Python syntax and 25 target-free preflight fixtures passed",
       "production and compile-separated self-test Swift binaries compiled byte-deterministically",
-      "native sentinel self-test passed with zero target invocations",
-      "43 static negative fixtures passed with zero production-launcher invocations",
+      "native sentinel self-test passed 24 measured checks plus the frozen-DAG hash across nine distinct scenarios with zero target invocations",
+      "50 static negative fixtures passed with zero production-launcher invocations",
       "static source audit passed with zero failures",
       "git diff --check passed"
     ],
