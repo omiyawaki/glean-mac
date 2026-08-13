@@ -239,6 +239,63 @@ class ExecutableMappingObserverTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "still-live pid"):
                 preflight.process_bsd_info(42, context="unit", allow_gone=True)
 
+    def test_zero_bsd_read_retries_then_resolves_same_live_pid(self) -> None:
+        recovered = self.bsd_info()
+        calls = 0
+
+        def transient_then_full(_pid, _flavor, _arg, buffer, size):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                ctypes.set_errno(errno.ESRCH)
+                return 0
+            ctypes.memmove(buffer, ctypes.byref(recovered), size)
+            return size
+
+        live = {"pid": 42, "status": 2, "start_seconds": 10, "start_microseconds": 20}
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=transient_then_full), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(preflight, "kinfo_process_identity", return_value=live), mock.patch.object(
+            preflight.time, "sleep"
+        ):
+            observed = preflight.process_bsd_info(42, context="unit", allow_gone=True)
+        self.assertIsNotNone(observed)
+        self.assertEqual(observed.pbi_pid, 42)
+        self.assertEqual(calls, 2)
+
+    def test_zero_bsd_read_retries_live_to_confirmed_zombie(self) -> None:
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(errno.ESRCH)
+            return 0
+
+        live = {"pid": 42, "status": 2, "start_seconds": 10, "start_microseconds": 20}
+        zombie = {**live, "status": preflight.SZOMB}
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(
+            preflight,
+            "kinfo_process_identity",
+            side_effect=[live, zombie, zombie],
+        ), mock.patch.object(preflight.time, "sleep"):
+            self.assertIsNone(preflight.process_bsd_info(42, context="unit", allow_gone=True))
+
+    def test_zero_bsd_read_rejects_live_to_reused_zombie_identity(self) -> None:
+        def missing(_pid, _flavor, _arg, _buffer, _size):
+            ctypes.set_errno(errno.ESRCH)
+            return 0
+
+        live = {"pid": 42, "status": 2, "start_seconds": 10, "start_microseconds": 20}
+        reused_zombie = {**live, "status": preflight.SZOMB, "start_seconds": 11}
+        with mock.patch.object(preflight.LIBPROC, "proc_pidinfo", side_effect=missing), mock.patch.object(
+            preflight, "_pid_exists", return_value=True
+        ), mock.patch.object(
+            preflight,
+            "kinfo_process_identity",
+            side_effect=[live, reused_zombie],
+        ), mock.patch.object(preflight.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "changed kernel start identity"):
+                preflight.process_bsd_info(42, context="unit", allow_gone=True)
+
     def test_zero_bsd_read_is_gone_only_when_existence_probe_agrees(self) -> None:
         def missing(_pid, _flavor, _arg, _buffer, _size):
             ctypes.set_errno(3)

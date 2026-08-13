@@ -598,6 +598,21 @@ Updated: 2026-08-13
   one independent read-only re-audit pass. The exact user-owned Icon Composer
   baseline remains PIDs 20185 and 73740; protected paths remain unchanged;
   `CAL02-A1` and its remediation budget remain unconsumed.
+- Immutable checkpoint `38496d5b3b25cbd93086e2d2f087643c6f1c201d`
+  was pushed cleanly. Fresh target-free seal
+  `preflight-d1b466b12a734e3b9e56c7716101969c` then failed closed after six
+  of nine commands when one short-lived checkpoint child was sampled between
+  libproc BSD-row removal and its kernel zombie/reap transition. The observer
+  stopped at the first error; all six recorded commands passed, the maximum
+  sample gap was 0.098085 seconds, and no production launcher or target ran.
+- Preserve that failed seal and never reuse its nonce. The successor performs
+  four bounded lifecycle probes after a zero BSD read, binding every kernel or
+  recovered BSD row to the first exact PID/start identity. It accepts only a
+  recovered full BSD row for normal classification, two identical same-start
+  zombie rows, or a fresh kernel-confirmed reap; persistent live ambiguity and
+  PID reuse remain fail-closed. Fifty target-free fixtures, including
+  live-to-zombie, live-to-recovered-BSD, and live-to-reused-zombie cases, plus
+  a 1,000-child continuous churn probe now pass.
 
 ## Storage Disposition
 
@@ -605,20 +620,20 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the target-free zombie-lifecycle repair is still being frozen
+- Archive blocker: the bounded exit-transition repair is still being frozen
   into an immutable checkpoint. Preserve all active evidence until that checkpoint has
   a sealed preflight, two independent PASS verdicts, and an explicit parent
   authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the zombie-lifecycle repair
+- Target-tool execution is intentionally blocked while the exit-transition repair
   is uncommitted. The first post-review target execution remains
   `CAL02-A1`; its focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Commit and push the target-free zombie-lifecycle repair, run a fresh clean
+Commit and push the target-free exit-transition repair, run a fresh clean
 nonce-bound sealed preflight from that exact immutable checkout, then obtain
 two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
 Icon Composer until the parent verifies those exact bindings and explicitly

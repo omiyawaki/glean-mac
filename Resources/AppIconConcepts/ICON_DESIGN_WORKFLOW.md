@@ -1245,3 +1245,31 @@ Every future icon-design session must:
   new immutable checkpoint, create one fresh nonce-bound target-free seal, and
   obtain two fresh independent PASS verdicts before any `CAL02-A1`
   authorization.
+
+### 2026-08-14 — Bounded live-to-zombie transition repair
+
+- **Phase:** Background authoring stack setup; target-free preflight observer
+  repair.
+- **Reviewed artifacts:** Clean pushed commit
+  `38496d5b3b25cbd93086e2d2f087643c6f1c201d` and failed target-free seal
+  `preflight-d1b466b12a734e3b9e56c7716101969c`.
+- **Decision:** Preserve the failed seal and add one bounded lifecycle state
+  machine without weakening the arbitrary-live-PID fail-closed rule.
+- **Rationale:** A short-lived checkpoint child can lose its libproc BSD row
+  one sample before its exact kernel row becomes `SZOMB` or disappears. A
+  single kernel read therefore remains conservatively unresolved even though
+  the child is transitioning to a provable exit.
+- **Repair:** After a zero BSD read, retry at most four times. Bind the first
+  exact kernel PID/start identity across all later kernel and recovered BSD
+  rows. A recovered full BSD row returns to ordinary target classification;
+  two identical same-start zombie rows or a fresh proven reap count as absent.
+  Any persistent live ambiguity, malformed/partial row, or PID/start reuse
+  still fails closed.
+- **Evidence:** Fifty target-free fixtures cover same-live recovery,
+  live-to-zombie, live-to-reused-zombie rejection, persistent-live failure,
+  reaping, and malformed identities. A continuous 1,000-child Git churn probe
+  retained the exact two-process Icon Composer baseline with no observer
+  failure. No production launcher or target tool ran.
+- **Next action:** Regenerate current tracked evidence, commit and push, then
+  produce a fresh nonce-bound target-free seal and obtain two fresh independent
+  PASS verdicts before any `CAL02-A1` authorization.

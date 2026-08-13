@@ -67,6 +67,8 @@ KINFO_PROC_START_MICROSECONDS_OFFSET = 8
 KINFO_PROC_STATUS_OFFSET = 36
 KINFO_PROC_PID_OFFSET = 40
 SZOMB = 5
+PROCESS_LIFECYCLE_CONFIRMATION_ATTEMPTS = 4
+PROCESS_LIFECYCLE_CONFIRMATION_INTERVAL_SECONDS = 0.001
 
 
 class DarwinTimeval(ctypes.Structure):
@@ -703,9 +705,10 @@ def process_is_confirmed_zombie(
     pid: int,
     *,
     expected_start: tuple[int, int] | None = None,
+    first_identity: dict[str, int] | None = None,
 ) -> bool:
     """Require stable kernel rows before treating an unreaped child absent."""
-    first = kinfo_process_identity(pid)
+    first = first_identity if first_identity is not None else kinfo_process_identity(pid)
     if first is None:
         # kinfo_process_identity returns None only after a fresh existence
         # probe proves ESRCH.  This covers the bounded zombie-to-reaped race.
@@ -727,28 +730,72 @@ def process_is_confirmed_zombie(
 
 
 def process_bsd_info(pid: int, *, context: str, allow_gone: bool = False) -> ProcBSDInfo | None:
-    info = ProcBSDInfo()
-    expected = ctypes.sizeof(info)
-    ctypes.set_errno(0)
-    observed = LIBPROC.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), expected)
-    if observed == expected:
-        if info.pbi_pid != pid:
-            raise RuntimeError(f"proc_pidinfo {context} returned pid {info.pbi_pid} for requested pid {pid}")
-        return info
-    code = ctypes.get_errno()
-    # `proc_pidinfo` can return zero with stale or ambiguous errno state.  A
-    # missing BSD row is absence only when a separate kernel existence probe
-    # also proves ESRCH; otherwise the still-live identity remains fail-closed.
-    if not _pid_exists(pid):
-        if allow_gone:
-            return None
-        raise ProcessGone(f"pid {pid} vanished during {context}")
-    if process_is_confirmed_zombie(pid):
-        if allow_gone:
-            return None
-        raise ProcessGone(f"pid {pid} became a kernel-confirmed zombie during {context}")
+    expected = ctypes.sizeof(ProcBSDInfo())
+    last_observed = -1
+    last_code = 0
+    bound_kernel_start: tuple[int, int] | None = None
+    for attempt in range(PROCESS_LIFECYCLE_CONFIRMATION_ATTEMPTS):
+        info = ProcBSDInfo()
+        ctypes.set_errno(0)
+        observed = LIBPROC.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), expected)
+        if observed == expected:
+            if info.pbi_pid != pid:
+                raise RuntimeError(f"proc_pidinfo {context} returned pid {info.pbi_pid} for requested pid {pid}")
+            observed_start = (int(info.pbi_start_tvsec), int(info.pbi_start_tvusec))
+            if bound_kernel_start is not None and observed_start != bound_kernel_start:
+                raise RuntimeError(
+                    f"pid {pid} changed start identity during bounded {context}: "
+                    f"{bound_kernel_start} -> {observed_start}"
+                )
+            return info
+        code = ctypes.get_errno()
+        last_observed = observed
+        last_code = code
+        if observed != 0:
+            raise RuntimeError(
+                f"proc_pidinfo {context} returned a partial record for pid {pid}: "
+                f"observed={observed} expected={expected} errno={code}"
+            )
+        # An all-PID snapshot can race a short-lived child through live,
+        # zombie, and reaped states.  Retry a bounded number of times so a
+        # still-live replacement can be inspected normally and an exited child
+        # can become positively provable as a stable zombie or ESRCH.  A PID
+        # that remains live but unresolved through the bound still fails
+        # closed; no negative target classification is inferred from errno.
+        if not _pid_exists(pid):
+            if allow_gone:
+                return None
+            raise ProcessGone(f"pid {pid} vanished during {context}")
+        first_kernel_identity = kinfo_process_identity(pid)
+        if first_kernel_identity is None:
+            if allow_gone:
+                return None
+            raise ProcessGone(f"pid {pid} vanished during {context}")
+        observed_kernel_start = (
+            first_kernel_identity["start_seconds"],
+            first_kernel_identity["start_microseconds"],
+        )
+        if bound_kernel_start is None:
+            bound_kernel_start = observed_kernel_start
+        elif observed_kernel_start != bound_kernel_start:
+            raise RuntimeError(
+                f"pid {pid} changed kernel start identity during bounded {context}: "
+                f"{bound_kernel_start} -> {observed_kernel_start}"
+            )
+        if process_is_confirmed_zombie(
+            pid,
+            expected_start=bound_kernel_start,
+            first_identity=first_kernel_identity,
+        ):
+            if allow_gone:
+                return None
+            raise ProcessGone(f"pid {pid} became a kernel-confirmed zombie during {context}")
+        if attempt + 1 < PROCESS_LIFECYCLE_CONFIRMATION_ATTEMPTS:
+            time.sleep(PROCESS_LIFECYCLE_CONFIRMATION_INTERVAL_SECONDS)
     raise RuntimeError(
-        f"proc_pidinfo {context} failed for still-live pid {pid}: observed={observed} expected={expected} errno={code}"
+        f"proc_pidinfo {context} failed for still-live pid {pid} after "
+        f"{PROCESS_LIFECYCLE_CONFIRMATION_ATTEMPTS} bounded attempts: "
+        f"observed={last_observed} expected={expected} errno={last_code}"
     )
 
 

@@ -9,13 +9,13 @@
   },
   "evidence_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "3f411ca8f2f2c118276bce7f78d50669521889b732ffde0a4daab35cdd374a12",
-    "native_launcher_compile_transcript": "1886aa9d882a81ade25bb64312f96cf28856df7c39b1a7652d7f7daec4e9d54f",
-    "native_launcher_selftest_json": "b5d40fb95259085e9fd4db773bb8c64b291b0841fe14ec9be8cf57bc6444401b",
-    "static_audit": "a85472c935498b64d845a94f41b5d88e56cda530cc3c14c68c74a722fa946f25",
-    "static_gate_negative_json": "6acc89ff2e6e0e8ddff0c9165b3457acf579d71cd62f5f5db28c0071c1cee691",
-    "status_md": "39bc0716137c99a9a9ef690e85e4b02b897f3679511d123e029f13bdd157c75e",
-    "workflow": "12fd69267c8a532ccfcef07644311313efe3b2e1a8e7e937887c0f02900696bf"
+    "native_content_manifest": "6f9c31c9c1843f93361f237645ea9c7546c4023dbbe8c218d92e07212699772f",
+    "native_launcher_compile_transcript": "5e0c7828aa5868e59f177ea6560c356f728429a8f254aa80afe42509f06e57ed",
+    "native_launcher_selftest_json": "f2767a3b3cd15877be67c4b22700a0604d43bd29106abe4dce52cb33a1fed4da",
+    "static_audit": "7f06b6195ef0234402cca1c50e829c233e730093f7dc248e6276b0b7dcbdecb5",
+    "static_gate_negative_json": "9ec9930e06e6f8ca54c875a1625a8e2a12701be0484013a0d006b9900668c0dc",
+    "status_md": "76fad21bb09fc97bc7b6e73bff8bf25403965a8eec27626bb05029776b8f17a2",
+    "workflow": "ebec65a6f0df5b9908423e1de7fff94b0dce00807d2e5aad66bd163dffaaa42c"
   },
   "fixed_plan_file_sha256": "e8fc4d6a13290fc5e54a98be90d7a1f36d1e850431b8cbc4ba29e5d29b2705c5",
   "fixed_plan_sha256": "4aded3cca7c6074583bb427a9e9bbdabd893e95a6d32dfbc9d26f9598dd9f8a2",
@@ -27,6 +27,7 @@
   "production_launcher_source_sha256": "e30dbae0c333240dae19963870fa4ff63b1fa455ddae1eef7940ff204670fcdc",
   "rejected_static_checkpoints_preserved": [
     "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
+    "38496d5b3b25cbd93086e2d2f087643c6f1c201d",
     "455b436b7f119c1a6cbf1ec49d06e6e434525d65",
     "493c3f0",
     "495c8af4534ce28199366ca50068a697db821105",
@@ -42,7 +43,7 @@
     "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
     "f9008ab"
   ],
-  "reviewed_checkpoint_repaired": "82d7631acba14e7fdda0ce5ab5588426a68cac58",
+  "reviewed_checkpoint_repaired": "38496d5b3b25cbd93086e2d2f087643c6f1c201d",
   "schema_version": 1,
   "status": "AUDIT_READY",
   "target_launches_during_repair": 0,

@@ -258,6 +258,9 @@ def main() -> int:
                 "KINFO_PROCESS_PREFIX_LAYOUT",
                 "SZOMB",
                 "process_is_confirmed_zombie",
+                "PROCESS_LIFECYCLE_CONFIRMATION_ATTEMPTS",
+                "bound_kernel_start",
+                "changed kernel start identity during bounded",
                 "KERN_PROC_PID returned no row for still-live pid",
                 "immutable checkpoint label already recorded",
             )
@@ -267,6 +270,9 @@ def main() -> int:
     )
     for fixture in (
         "test_zero_bsd_read_with_live_pid_fails_closed",
+        "test_zero_bsd_read_retries_then_resolves_same_live_pid",
+        "test_zero_bsd_read_retries_live_to_confirmed_zombie",
+        "test_zero_bsd_read_rejects_live_to_reused_zombie_identity",
         "test_zero_bsd_read_with_confirmed_zombie_is_gone",
         "test_zombie_confirmation_requires_two_identical_kernel_rows_or_proven_reap",
         "test_absence_or_reuse_confirmation_is_bound_to_initial_start",

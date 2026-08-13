@@ -10,7 +10,7 @@
   "immutable_binding_note": "This tracked manifest binds reviewed source and deterministic preflight binaries. The final pushed commit/tree, nonce bundle, two PASS verdicts, and one-use execution authority are bound only by the external signed review-authorization capsule after commit, avoiding a self-referential Git hash.",
   "operative_script_sha256": {
     "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py": "be5743c799597a7f34f77a701ba2d925f9ae88f7cd76a6f049f901d7a7cf09f8",
-    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "7f881852be619f5b883b687a20afd73579b9c0b66b9b0551828a7df0578a2758",
+    "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "14e86a270d04dfe33cebd9e1b7e0e376fe39b084b4033c3b8d5b87d17ea9e465",
     "Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py": "7c0a58d1271d39f4836a474fc866e7fb39e7275858d34331a96bd82e5373aabc",
     "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py": "a96637d5d2669c491b92d78889eb3dd6e9be0cd4ce9b71413d490b59f7d78619",
     "Resources/AppIconConcepts/Calibration/02/scripts/compile_stage0_launcher_preflight.sh": "041300b86b4966ee18bcd95c4f8f35ae855e75c294071847cd50ac9ced1b38a5",
@@ -25,12 +25,12 @@
     "Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh": "6206ce90ad78ff4b91a63d6b3d946c29a0ab939ee7e17785e52686c02ea2ee4f",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh": "11cf7188d6bb81df0b15ef0f837521bb2e5e70b74f84b29e0d1970864b76ac2b",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh": "92045fb149a499dc87cdfe3e17e29ee30f21ff240c1fb9faa2ab847fd3b5cbaa",
-    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "e7b210521916720c60613dd39cc18d939b9913c9a2ed387f48df2ea2040970f1",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "9831572bcfd34bc84b783380eac31424e68d6167c8590e8d0787338afece1dd0",
     "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "55894007d29e7088532759b98e4e5599a6f1a7e9a8560825972a51ace48478c6",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "e30dbae0c333240dae19963870fa4ff63b1fa455ddae1eef7940ff204670fcdc",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py": "2f0df4ef266cfec1185f33afbfa2bc517f1862eae20b3d17ea5257dfddea8c9c",
     "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py": "e05f9a49e5191ffa97e48722f1df976aef4fbff09aec4e0cfd4036bff7641e89",
-    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "cbd98907d6120588e815cdb9e20de00444f1d4b982f8d72f9f3a33a6b1070d38",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "7e2e2981407bc9585d888caa02d5e8626111298375dcf4b549eb958da3bc4ef1",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_parity.py": "c797d5a73167c723f02e9f46722014e7cd1fd16c205867675422a5430439d4a1",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py": "9a2d19297ff090dd5bcffe87af833d5cd6258623204db91f3a2e8c19c0ddef8a",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py": "e8684321a0e73f191d215f83b50583c47ef2305178d8221b073bf013b7a46067"
@@ -39,6 +39,7 @@
   "production_launcher_source_sha256": "e30dbae0c333240dae19963870fa4ff63b1fa455ddae1eef7940ff204670fcdc",
   "rejected_static_checkpoints_preserved": [
     "2d09dd4bdd2f9e99715368c2f6189466b8118f0d",
+    "38496d5b3b25cbd93086e2d2f087643c6f1c201d",
     "455b436b7f119c1a6cbf1ec49d06e6e434525d65",
     "493c3f0",
     "495c8af4534ce28199366ca50068a697db821105",
@@ -54,17 +55,17 @@
     "ecd1e8a98ff55255988e6ec93d205ba56a998d79",
     "f9008ab"
   ],
-  "reviewed_checkpoint_repaired": "82d7631acba14e7fdda0ce5ab5588426a68cac58",
+  "reviewed_checkpoint_repaired": "38496d5b3b25cbd93086e2d2f087643c6f1c201d",
   "schema_version": 1,
   "stage0_target_entrypoint": "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift",
-  "static_audit_sha256": "a85472c935498b64d845a94f41b5d88e56cda530cc3c14c68c74a722fa946f25",
+  "static_audit_sha256": "7f06b6195ef0234402cca1c50e829c233e730093f7dc248e6276b0b7dcbdecb5",
   "status": "AUDIT_READY",
-  "status_md_sha256": "39bc0716137c99a9a9ef690e85e4b02b897f3679511d123e029f13bdd157c75e",
+  "status_md_sha256": "76fad21bb09fc97bc7b6e73bff8bf25403965a8eec27626bb05029776b8f17a2",
   "swift_source_sha256": {
     "Resources/AppIconConcepts/Calibration/02/scripts/native/ProcessSafety.swift": "aa97d8fc14205a2629f5986189a569459685015eb60007a1b22ed4d07e78ec0e",
     "Resources/AppIconConcepts/Calibration/02/scripts/native/SecureEvidence.swift": "945277846f1101ca20a4db8ce2b4474b95c3290cba114c59303a8539040c94fd",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "e30dbae0c333240dae19963870fa4ff63b1fa455ddae1eef7940ff204670fcdc"
   },
   "test_launcher_binary_sha256": "c554e2e2ce16aaf6befda7cff2f4ba3df66909bda5972991d9f11b843a7a2cbf",
-  "workflow_sha256": "12fd69267c8a532ccfcef07644311313efe3b2e1a8e7e937887c0f02900696bf"
+  "workflow_sha256": "ebec65a6f0df5b9908423e1de7fff94b0dce00807d2e5aad66bd163dffaaa42c"
 }
