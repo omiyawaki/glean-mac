@@ -536,6 +536,18 @@ Updated: 2026-08-13
   self-test, static audit, sealed-bundle checker, and negative-report parser now
   require the observed Swift full-plan SHA to equal the independently computed
   Python SHA. No target or production launcher is used to verify this repair.
+- Immutable checkpoint `e80cac10b6c95fb8ac8e96a3c9ac549772bd8064`
+  fixed that canonical hash and was pushed cleanly. Its first target-free seal,
+  `preflight-8a59397a09244811bfb6cb3d2cd83b17`, then failed before the first
+  preflight command because the empty-attempt check counted the preserved
+  `CAL02-A1.pre-attempt-failure.32257.json` receipt as an active attempt lock.
+  The exact target baseline stayed unchanged and no target or production
+  launcher ran.
+- Preserve that failed seal as harness evidence. The successor now defines the
+  `CAL02-A1` namespace as actual `CAL02-A1*` attempt directories plus the exact
+  round-consumption lock `CAL02-A1.consumed.lock.json`; historical pre-attempt
+  failure receipts remain durable evidence but do not make the attempt look
+  consumed. Pure fixtures prove both the exclusion and the real-lock gate.
 
 ## Storage Disposition
 
@@ -543,20 +555,20 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the full-plan canonicalization repair is still being frozen
+- Archive blocker: the target-free A1-namespace repair is still being frozen
   into an immutable checkpoint. Preserve all active evidence until that checkpoint has
   a sealed preflight, two independent PASS verdicts, and an explicit parent
   authorization decision.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the canonicalization
-  repair is uncommitted. The first post-review target execution remains
+- Target-tool execution is intentionally blocked while the A1-namespace repair
+  is uncommitted. The first post-review target execution remains
   `CAL02-A1`; its focused-remediation budget remains unconsumed.
 
 ## Next Action
 
-Commit and push the target-free canonicalization repair, run a fresh clean
+Commit and push the target-free A1-namespace repair, run a fresh clean
 nonce-bound sealed preflight from that exact immutable checkout, then obtain
 two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
 Icon Composer until the parent verifies those exact bindings and explicitly

@@ -2,7 +2,7 @@
   "content_manifest_observed_before_audit_write": {
     "note": "The final native content manifest is regenerated after this audit so it can bind this audit's SHA-256 without a circular fixed point.",
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
-    "sha256": "65aee24f59122bdda013207ea1ea95f7c840b7d1a9187db98e534deaef7bc186"
+    "sha256": "b56fed930c875a866f3143a3c903f13336d36385e79b62ba1f6b2ba12d2d616f"
   },
   "execution_evidence": {
     "note": "This source audit does not trust or summarize mutable shared-.build negative-test or process-inventory reports.",
@@ -21,7 +21,7 @@
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
     "sha256": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d"
   },
-  "generated_at": "2026-08-13T12:00:59Z",
+  "generated_at": "2026-08-13T12:09:28Z",
   "native_launcher": {
     "compile_transcript": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/logs/stage0-launcher-compile.txt",
     "compile_transcript_sha256": "4c9b356dc51057b7a3b8bae0c35423130c942af2c0ab41925c4849ec841b5df7",
@@ -34,7 +34,7 @@
   },
   "native_launcher_selftest": {
     "frozen_dag_sha256": "6ebdec3cf535eef4ba99f73e27ccd1b7df3c31849700eda74c6458fb7f622e58",
-    "path": ".build/app-icon-calibration/02/logs/native-launcher-selftest-canonical-bind.json",
+    "path": ".build/app-icon-calibration/02/logs/native-launcher-selftest.json",
     "sha256": "bc891fadf8570c9e394084fa739cc7f66612e32c6741030f3003bdd7b8d41737",
     "status": "passed"
   },
@@ -55,12 +55,12 @@
     "Resources/AppIconConcepts/Calibration/02/scripts/run_blender_background.sh": "6206ce90ad78ff4b91a63d6b3d946c29a0ab939ee7e17785e52686c02ea2ee4f",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_ictool_headless.sh": "11cf7188d6bb81df0b15ef0f837521bb2e5e70b74f84b29e0d1970864b76ac2b",
     "Resources/AppIconConcepts/Calibration/02/scripts/run_inkscape_cli.sh": "92045fb149a499dc87cdfe3e17e29ee30f21ff240c1fb9faa2ab847fd3b5cbaa",
-    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "69828bfb43e3de59afc28142589df7780e2c3c22630f3fd2a587c49c35a85418",
+    "Resources/AppIconConcepts/Calibration/02/scripts/run_target_free_preflight.py": "274f35b30d4598ad124ebfdd87e512170dbaed9b5203da6908779ea24e6dbc86",
     "Resources/AppIconConcepts/Calibration/02/scripts/serialize_cp02_svg.py": "55894007d29e7088532759b98e4e5599a6f1a7e9a8560825972a51ace48478c6",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_launcher.swift": "ef7fe811b84fe38686b4d4db08713d02a61fe99dd80123194a43d6b9c8f4e7d8",
     "Resources/AppIconConcepts/Calibration/02/scripts/stage0_plan.py": "9704cd86e77ecf0ece80a9652765419c1bce085d032010f7ef6791d4fabe08db",
     "Resources/AppIconConcepts/Calibration/02/scripts/test_static_gate_negative.py": "98c991f01bace8580dd5b06c27f52216f6b804d945a6b5784c6735b30013add5",
-    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "7538b37fc2aed552a86607996e60aad8ccdbaf0ff9f0a95f8bd4d69613a8f2a7",
+    "Resources/AppIconConcepts/Calibration/02/scripts/test_target_free_preflight.py": "56944481b482c1e29def2558cd9fab2aed8803ad45d40b127a8fdedc9ac8278d",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_parity.py": "c797d5a73167c723f02e9f46722014e7cd1fd16c205867675422a5430439d4a1",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_cp02_stage0.py": "9a2d19297ff090dd5bcffe87af833d5cd6258623204db91f3a2e8c19c0ddef8a",
     "Resources/AppIconConcepts/Calibration/02/scripts/verify_toolchain.py": "e8684321a0e73f191d215f83b50583c47ef2305178d8221b073bf013b7a46067"
@@ -68,6 +68,6 @@
   "schema_version": 1,
   "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
   "status": "passed",
-  "status_md_sha256": "58634cc705c5b5976b58e63e79c03470534fb2ad5e178f8bee38d5f1c41468e3",
-  "workflow_sha256": "799e079c8d66703813d33452b623960bcf5ec98cd4d2312143c2f339ae7ad3bc"
+  "status_md_sha256": "dbdcd98dc276fa8058fb69f03c57d96d220ffc786a435cc7a8834d6a4a91e362",
+  "workflow_sha256": "6416c9055be4914696b19311ff1570784c464cca640515cb695232e912fc9e3c"
 }

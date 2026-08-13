@@ -225,6 +225,32 @@ class NamespaceAndObserverTests(unittest.TestCase):
                 after = preflight.snapshot_a1_namespace()
             self.assertNotEqual(before, after)
 
+    def test_a1_namespace_ignores_preserved_pre_attempt_failure_receipts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            attempts = root / "attempts"
+            locks = root / "locks"
+            attempts.mkdir()
+            locks.mkdir()
+            (locks / "CAL02-A1.pre-attempt-failure.123.json").write_text("{}\n", encoding="utf-8")
+            with mock.patch.object(preflight, "ROOT", root), mock.patch.object(preflight, "ATTEMPT_ROOT", attempts), mock.patch.object(preflight, "LOCK_ROOT", locks):
+                snapshot = preflight.snapshot_a1_namespace()
+            self.assertEqual(snapshot["entries"], [])
+
+    def test_a1_namespace_records_consumption_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            attempts = root / "attempts"
+            locks = root / "locks"
+            attempts.mkdir()
+            locks.mkdir()
+            with mock.patch.object(preflight, "ROOT", root), mock.patch.object(preflight, "ATTEMPT_ROOT", attempts), mock.patch.object(preflight, "LOCK_ROOT", locks):
+                before = preflight.snapshot_a1_namespace()
+                (locks / "CAL02-A1.consumed.lock.json").write_text("{}\n", encoding="utf-8")
+                after = preflight.snapshot_a1_namespace()
+            self.assertEqual(before["entries"], [])
+            self.assertEqual(len(after["entries"]), 1)
+
     def test_observer_detects_changed_target_baseline(self) -> None:
         plan = load_plan()
         baseline = [{"pid": 1, "executable": "/baseline"}]

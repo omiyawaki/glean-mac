@@ -375,11 +375,15 @@ def checkpoint_record(label: str, plan: dict[str, Any], plan_path: Path) -> dict
 
 def snapshot_a1_namespace() -> dict[str, Any]:
     entries: list[dict[str, Any]] = []
-    for root, pattern in ((ATTEMPT_ROOT, "CAL02-A1*"), (LOCK_ROOT, "CAL02-A1*")):
+    namespace_paths = (
+        (ATTEMPT_ROOT, sorted(ATTEMPT_ROOT.glob("CAL02-A1*")) if ATTEMPT_ROOT.exists() else []),
+        (LOCK_ROOT, [LOCK_ROOT / "CAL02-A1.consumed.lock.json"]),
+    )
+    for root, paths in namespace_paths:
         if root.exists() and root.is_symlink():
             raise RuntimeError(f"A1 namespace root is a symlink: {root}")
-        if root.exists():
-            for path in sorted(root.glob(pattern)):
+        for path in paths:
+            if path.exists() or path.is_symlink():
                 stat = path.lstat()
                 entries.append(
                     {

@@ -1132,3 +1132,27 @@ Every future icon-design session must:
 - **Next action:** Regenerate acyclic tracked evidence, commit and push, create
   a fresh target-free seal, and obtain two fresh independent PASS verdicts
   before issuing a new signed one-use authorization for `CAL02-A1`.
+
+### 2026-08-13 — Post-e80cac1 preflight namespace repair
+
+- **Phase:** Background authoring stack setup; target-free seal repair.
+- **Reviewed artifacts:** Immutable commit
+  `e80cac10b6c95fb8ac8e96a3c9ac549772bd8064` and failed target-free seal
+  `preflight-8a59397a09244811bfb6cb3d2cd83b17`.
+- **Decision:** Preserve the failed seal, narrow the A1 namespace definition,
+  and rerun the target-free review flow without consuming `CAL02-A1` or its
+  focused-remediation budget.
+- **Rationale:** The seal correctly remained target-free but treated the
+  preserved `CAL02-A1.pre-attempt-failure.32257.json` receipt as an active
+  attempt/consumption lock. Historical pre-attempt receipts are required
+  evidence and must coexist with an unconsumed round.
+- **Repair:** Count actual `CAL02-A1*` attempt directories and only the exact
+  `CAL02-A1.consumed.lock.json` round lock. Add pure fixtures proving a
+  preserved pre-attempt receipt is ignored while a real consumption lock or
+  attempt directory fails the empty-namespace gate.
+- **Safety:** The failed seal executed zero preflight commands, observed the
+  unchanged exact two-process target baseline, and did not invoke the
+  production launcher or any target tool.
+- **Next action:** Regenerate the acyclic tracked evidence, commit and push,
+  then create a fresh clean seal and obtain two new independent PASS verdicts
+  before issuing execution authority.
