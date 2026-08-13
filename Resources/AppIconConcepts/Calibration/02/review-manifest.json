@@ -1,9 +1,9 @@
 {
   "artifact_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "01bd9af08fcce58a6a693332c474b6d344c0dff603d6a2ad78d2ba9217d6c440",
-    "static_audit": "e7b69ec94c6e8d4b0444c61f2c427387fd57b5cd06ee418b4367f4c759f85efd",
-    "static_repair_manifest": "f31d74eb95941915236da56d58f085b956d9300f33a856eb781c27f4e324f2cd"
+    "native_content_manifest": "73431759f8f726793e95f150fdb7c1d3e4621fb35f9c04af4740af5eb464755f",
+    "static_audit": "b0b8de90f5ad62ced8ddd0693cfef646285a79775efd461ad4d24a2a7a03aaaf",
+    "static_repair_manifest": "807cd77bce13683fee79699b2cfc55db54a65237aa9992ec843d6067d2ade7ab"
   },
   "attempt_id": "CAL02-A1",
   "authority_granted": false,

@@ -457,6 +457,15 @@ Updated: 2026-08-13
   `Resources/AppIconConcepts/Calibration/02/review/static-repair-manifest.json`
   and
   `Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json`.
+- Clean pushed checkpoint `a1d6a92` produced a fully passing nine-command
+  target-free bundle under nonce `440362900b5a404e8792558890a19011`, with
+  662 samples, maximum observed sample gap 0.199081 seconds, an unchanged
+  two-process Icon Composer baseline, and an unchanged empty `CAL02-A1`
+  namespace. The independent checker correctly rejected that bundle because
+  its exact expected native-check inventory omitted the measured
+  `pre_existing_target_process_baseline_unchanged` row. This is a static
+  evidence-schema correction only; the bundle grants no authority and does
+  not consume `CAL02-A1` or its remediation budget.
 - Parent consumed handoff
   `th1:9d8f38636b232ceb065f19a0a54d612fcc7964a8999a86376ed4325271400dd0`
   with action `review`, then both independent read-only reviewers rejected

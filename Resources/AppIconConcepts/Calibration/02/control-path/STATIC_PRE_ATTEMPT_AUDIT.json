@@ -2,7 +2,7 @@
   "content_manifest_observed_before_audit_write": {
     "note": "The final native content manifest is regenerated after this audit so it can bind this audit's SHA-256 without a circular fixed point.",
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/native-stage0-content-manifest.json",
-    "sha256": "9ad571ec18bd38228b1d600b20c96980903668f5a12bfdda0676a7b13ca8c26a"
+    "sha256": "01bd9af08fcce58a6a693332c474b6d344c0dff603d6a2ad78d2ba9217d6c440"
   },
   "execution_evidence": {
     "note": "This source audit does not trust or summarize mutable shared-.build negative-test or process-inventory reports.",
@@ -21,7 +21,7 @@
     "path": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/Resources/AppIconConcepts/Calibration/02/review/frozen-proof-manifest.json",
     "sha256": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d"
   },
-  "generated_at": "2026-08-13T10:21:26Z",
+  "generated_at": "2026-08-13T10:29:46Z",
   "native_launcher": {
     "compile_transcript": "/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery/.build/app-icon-calibration/02/logs/stage0-launcher-compile.txt",
     "compile_transcript_sha256": "721c793e792d3a863a9382acde685fe0bd4955446bfc21fcdaa089e3605d1c49",
@@ -42,7 +42,7 @@
     "Resources/AppIconConcepts/Calibration/02/scripts/audit_cp02_blend.py": "be5743c799597a7f34f77a701ba2d925f9ae88f7cd76a6f049f901d7a7cf09f8",
     "Resources/AppIconConcepts/Calibration/02/scripts/audit_static_cp02.py": "0a9b290c23864948ca323837bcc71fb7a09afaa33ec4ba8047294a805829ca35",
     "Resources/AppIconConcepts/Calibration/02/scripts/calculate_cp02_parity.py": "7c0a58d1271d39f4836a474fc866e7fb39e7275858d34331a96bd82e5373aabc",
-    "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py": "f820b121b695bda449c4f2849529585632ae28ed68b7a3232bff35ced3d776db",
+    "Resources/AppIconConcepts/Calibration/02/scripts/check_static_gate.py": "48696970721c98c56b434f814566cf26ee2bfae2a319b983fa8ffaa163d7c6c2",
     "Resources/AppIconConcepts/Calibration/02/scripts/compile_stage0_launcher_preflight.sh": "54b5702bced74ce6a12606b8f489de4e5b8b4bb6976a47ae8f6c7bfce1fb1668",
     "Resources/AppIconConcepts/Calibration/02/scripts/cp02_contract.py": "749fe99b2e81333474a8e8b0921e46c66425da7d1a6fa28332fe2037831154ef",
     "Resources/AppIconConcepts/Calibration/02/scripts/cp02_geometry.py": "39145a5fa349844e1c2dfd7e146846b918116355f462969872bb1ed0d42f6c97",
@@ -68,6 +68,6 @@
   "schema_version": 1,
   "scope": "target-free static CP02 audit for native Stage 0 launcher architecture",
   "status": "passed",
-  "status_md_sha256": "041ffdaa464ac765c25191d048f6cced212c6369d6a02c8a13c9ce2e9f10f8a1",
+  "status_md_sha256": "af711e092a3a8eb1ff4febbd17292fcaa209cd16af7c439fa88471111f9cc11c",
   "workflow_sha256": "38a4a012218843eb6e5a90324f99c74ef721bab2de53206591c73a8d0ca5c794"
 }

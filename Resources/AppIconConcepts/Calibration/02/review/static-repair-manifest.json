@@ -9,12 +9,12 @@
   },
   "evidence_sha256": {
     "frozen_proof_manifest": "795eee543898b62a22214f7e20cddf723ff5aa89cabe06acec5b589108d22d4d",
-    "native_content_manifest": "01bd9af08fcce58a6a693332c474b6d344c0dff603d6a2ad78d2ba9217d6c440",
+    "native_content_manifest": "73431759f8f726793e95f150fdb7c1d3e4621fb35f9c04af4740af5eb464755f",
     "native_launcher_compile_transcript": "721c793e792d3a863a9382acde685fe0bd4955446bfc21fcdaa089e3605d1c49",
     "native_launcher_selftest_json": "22588fd31ddc708310bbe67e0d87fab4995eca019090fcaafc16fe9c5ab77cff",
-    "static_audit": "e7b69ec94c6e8d4b0444c61f2c427387fd57b5cd06ee418b4367f4c759f85efd",
+    "static_audit": "b0b8de90f5ad62ced8ddd0693cfef646285a79775efd461ad4d24a2a7a03aaaf",
     "static_gate_negative_json": "41e2b8a63934d26303af3b3fb840c9c2af076a1fc27a7c62bbcb5897694823a4",
-    "status_md": "041ffdaa464ac765c25191d048f6cced212c6369d6a02c8a13c9ce2e9f10f8a1",
+    "status_md": "af711e092a3a8eb1ff4febbd17292fcaa209cd16af7c439fa88471111f9cc11c",
     "workflow": "38a4a012218843eb6e5a90324f99c74ef721bab2de53206591c73a8d0ca5c794"
   },
   "fixed_plan_file_sha256": "00bd6bc760bd4fdbb7099457d1b4f06d2f3356a783d9d6dd27e0c949f95a176e",

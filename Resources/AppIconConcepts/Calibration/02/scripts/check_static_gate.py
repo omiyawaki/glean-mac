@@ -66,6 +66,7 @@ SELFTEST_CHECK_NAMES = {
     "arbitrary_argv_unavailable_in_production_plan",
     "production_fixture_code_absent_from_release_binary",
     "python_compatible_canonical_json_paths",
+    "pre_existing_target_process_baseline_unchanged",
 }
 SELFTEST_FAILURE_SCENARIOS = {
     "target_activation_fixture_fails_closed",
