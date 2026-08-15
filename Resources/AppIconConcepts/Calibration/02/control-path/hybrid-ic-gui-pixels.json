@@ -1,0 +1,136 @@
+{
+  "appearances": {
+    "clear_tinted_in_gui": false,
+    "gui_controls": [
+      "Default",
+      "Dark",
+      "Mono"
+    ],
+    "ictool_only_renditions": [
+      "ClearLight",
+      "ClearDark",
+      "TintedLight",
+      "TintedDark"
+    ],
+    "restored_after_capture": "Default",
+    "selected_after_restore": {
+      "appearance": "Default",
+      "fill": "System Light",
+      "platform": "iOS, macOS"
+    }
+  },
+  "capture_scope": "window",
+  "created_at": "2026-08-15T06:04:05Z",
+  "document": {
+    "modified_on_disk": false,
+    "path": "Resources/AppIconConcepts/ArchivalPacket.icon",
+    "title": "ArchivalPacket.icon",
+    "window_bounds_logical": {
+      "height": 400.0,
+      "width": 998.0,
+      "x": 730.0,
+      "y": 650.0
+    },
+    "window_id": 152091
+  },
+  "files": {
+    "Dark.png": {
+      "bit_depth": 8,
+      "bytes": 597587,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:26Z",
+      "sha256": "80ced3b4c8023fa195d077212c1fdacc1d8b05ebf097e0c8a94754d727a1c8d7",
+      "width": 1567
+    },
+    "Default-restored.png": {
+      "bit_depth": 8,
+      "bytes": 636840,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:34Z",
+      "sha256": "ff42190856df1a49420e5abf9bfaa7e6b1ee38c2f69cbfcc64712fb77b8777c8",
+      "width": 1567
+    },
+    "Default.png": {
+      "bit_depth": 8,
+      "bytes": 636840,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:21Z",
+      "sha256": "ff42190856df1a49420e5abf9bfaa7e6b1ee38c2f69cbfcc64712fb77b8777c8",
+      "width": 1567
+    },
+    "Mono.png": {
+      "bit_depth": 8,
+      "bytes": 455649,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:30Z",
+      "sha256": "7483a1d2a207719b9f510472c0dae93608d162106bc751ff821a479ffbb25310",
+      "width": 1567
+    },
+    "document-settings.png": {
+      "bit_depth": 8,
+      "bytes": 671154,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:53Z",
+      "sha256": "bb3c47f01ef06b014aad5696a96f083c505e976df810a5d59fceb5fe42ccf306",
+      "width": 1567
+    },
+    "probe-default.png": {
+      "bit_depth": 8,
+      "bytes": 636815,
+      "color_type": 6,
+      "height": 628,
+      "mtime_utc": "2026-08-15T05:58:01Z",
+      "sha256": "10cf32aa46d4fe7bf7f476dbdde828e3f7609ce4e825865b2dec06e57da52b7a",
+      "width": 1567
+    }
+  },
+  "focus": {
+    "app_left_running_hidden": true,
+    "document_window_on_screen_after_hide": false,
+    "hide_via_invoke_menu": "Icon Composer > Hide Icon Composer",
+    "pid_after_hide": 29333,
+    "system_events_visible": false,
+    "terminal_remained_frontmost": true
+  },
+  "frontmost_throughout": "Terminal",
+  "kind": "cal02-hybrid-ic-gui-pixels-v1",
+  "launch": {
+    "executable": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer",
+    "executable_sha256": "85c96c60d62e1bceb4134bb07072d6302dd60e0e81a44e320e90e7ddf56ebc91",
+    "name": "Icon Composer 2 Beta",
+    "pid": 29333
+  },
+  "notes": {
+    "cua_driver_overlay": {
+      "bounds": {
+        "height": 1084.0,
+        "width": 1728.0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "on_screen": true,
+      "pid": 53628,
+      "self_target_refused": true,
+      "window_id": 150919
+    },
+    "screen_recording_tcc": false,
+    "window_screenshots_succeeded_anyway": true
+  },
+  "schema_version": 1,
+  "session": "cal02-ic-pixels",
+  "visual": {
+    "Dark.png": "Archival packet still teal wrap, cream pages, gold binding; canvas badge Dark; inspector Color=Dark, Fill=System Light.",
+    "Default.png": "Archival packet teal wrap, cream pages, gold binding; canvas badge Default; inspector Color=Default, Fill=System Light.",
+    "Default-restored.png": "Byte-identical to Default.png after restoring Default.",
+    "Mono.png": "Grayscale packet; canvas badge Mono; inspector Color=Mono and note that the background layer cannot be edited in Mono mode.",
+    "document-settings.png": "Supplementary inspector capture; not an appearance control.",
+    "probe-default.png": "First Default probe before the recorded Default.png; hashes differ.",
+    "preview_strip": "Five preview chips include a dark thumbnail and a mono thumbnail; no Clear or Tinted GUI tabs."
+  },
+  "working_copies": ".build/app-icon-calibration/02/hybrid-control-path/gui-appearances"
+}

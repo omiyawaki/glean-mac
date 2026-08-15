@@ -18,18 +18,19 @@ Updated: 2026-08-15
 ## Current State
 
 - Phase: `hybrid_headless_control_path`
-- Gate state: `in_progress`
-- Terminal status: `HYBRID_IC_GUI_AX_CHECKPOINT_PASSED`
-- Next allowed action: `optional_pixel_appearances_after_screen_recording`
-- Active work interval: completed a cua-driver Icon Composer GUI checkpoint
-  of frozen `ArchivalPacket.icon` without replacing any shipping icon.
-- Active substep: launched pinned beta 4 by name, accepted the in-app
-  license sheet to reach the editor, opened `ArchivalPacket.icon` read-only,
-  read the layer outline and appearance controls, switched Dark then back
-  to Default, then hid the app. Terminal stayed frontmost. Screen Recording
-  is still denied, so no appearance pixels were captured.
+- Gate state: `hybrid_complete`
+- Terminal status: `HYBRID_IC_GUI_PIXELS_PASSED`
+- Next allowed action: `none_required`
+- Active work interval: completed the optional Icon Composer appearance
+  pixel checkpoint of frozen `ArchivalPacket.icon` without replacing any
+  shipping icon.
+- Active substep: captured Default, Dark, and Mono window screenshots
+  through cua-driver session `cal02-ic-pixels`, restored Default, and hid
+  Icon Composer again. Clear and Tinted are not GUI controls; they exist
+  only as `ictool` renditions. Terminal stayed frontmost. Screen Recording
+  TCC is still false, but window-scoped screenshots succeeded.
 - Attempt: none active; `CAL02-A1` remains unconsumed. Icon Composer pid
-  29333 was left running hidden after Hide.
+  29333 is still running hidden after Hide.
 
 ## Evidence
 
@@ -684,6 +685,24 @@ Updated: 2026-08-15
   removed the on-screen window; the process remains hidden. Frozen icon
   git status stayed clean. Receipt:
   `control-path/hybrid-ic-gui-checkpoint.json`.
+- 2026-08-15 cua-driver Icon Composer appearance pixels
+  (`session=cal02-ic-pixels`, `capture_scope=window`): unhid the same
+  pinned pid 29333 document window 152091 (`ArchivalPacket.icon`,
+  998x400 at 730,650) without making Icon Composer frontmost. Window
+  screenshots of Default, Dark, and Mono were written under
+  `.build/app-icon-calibration/02/hybrid-control-path/gui-appearances/`.
+  Hashes: Default/Default-restored
+  `ff42190856df1a49420e5abf9bfaa7e6b1ee38c2f69cbfcc64712fb77b8777c8`,
+  Dark
+  `80ced3b4c8023fa195d077212c1fdacc1d8b05ebf097e0c8a94754d727a1c8d7`,
+  Mono
+  `7483a1d2a207719b9f510472c0dae93608d162106bc751ff821a479ffbb25310`.
+  Default restored Selected with Fill System Light; GUI appearance
+  controls are only Default/Dark/Mono. The document was not modified.
+  Hide via `Icon Composer > Hide Icon Composer` left pid 29333 running
+  with `visible=false` and no on-screen windows. Terminal stayed
+  frontmost. Receipt:
+  `control-path/hybrid-ic-gui-pixels.json`.
 
 ## Storage Disposition
 
@@ -691,14 +710,20 @@ Updated: 2026-08-15
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: active calibration evidence must remain preserved while
-  the hybrid control-path and any later Icon Composer GUI checkpoint are
-  unfinished.
+- Archive blocker: hybrid control-path, parity/`ictool`, AX, and
+  appearance-pixel evidence is complete and must stay preserved. Do not
+  clean `.build` receipts or the hidden Icon Composer process without a
+  user gate.
 
 ## Blockers
 
-- cua-driver Screen Recording TCC is not granted, so appearance/pixel
-  verification of Icon Composer is unavailable. AX-only inspection works.
+- cua-driver Screen Recording TCC is still false. Window-scoped
+  screenshots of Icon Composer succeeded anyway; official Screen
+  Recording remains ungranted if later desktop-scope work needs it.
+- A leftover Cua Driver fullscreen overlay (pid 53628, window 150919,
+  1728x1084) is still listed on-screen. The driver refuses operations
+  that target its own authorization process, so this lane cannot dismiss
+  it. The user can hide or quit that overlay if it covers OSRS.
 - `launch_app({bundle_id:"com.apple.IconComposer"})` is unsafe for this
   lane because LaunchServices can start Xcode's Icon Composer instead of
   pinned beta 4. Launch by the exact name `Icon Composer 2 Beta`.
@@ -709,8 +734,7 @@ Updated: 2026-08-15
 
 ## Next Action
 
-Optional: grant Cua Driver Screen Recording if appearance screenshots
-are wanted, then re-inspect Default/Dark/Clear/Tinted pixels. Or quit
-the hidden Icon Composer pid 29333 from the Dock. The hybrid mechanical
-path and the AX GUI checkpoint are otherwise complete. `CAL02-A1` is
-still not required.
+None required for the hybrid lane. Optional user cleanup: quit hidden
+Icon Composer pid 29333 from the Dock, and dismiss the Cua Driver
+fullscreen overlay if it is covering the desktop. `CAL02-A1` is still
+not required.
