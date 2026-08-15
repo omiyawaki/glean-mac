@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-13
+Updated: 2026-08-14
 
 ## Lane
 
@@ -17,19 +17,23 @@ Updated: 2026-08-13
 
 ## Current State
 
-- Phase: `background_authoring_stack_setup`
+- Phase: `framework_reassessment_after_cua_driver`
 - Gate state: `in_progress`
-- Terminal status: `TARGET_FREE_REPAIR_VERIFIED_LOCALLY`
-- Next allowed action: `freeze_push_and_seal_exact_target_free_checkpoint`
-- Active work interval: repairing the independently rejected `4f67ee7` checkpoint in the
-  isolated recovery worktree. The active changes are not target-execution
-  authority until committed, pushed, sealed by a clean nonce-bound preflight,
-  and independently reviewed twice.
-- Active substep: freeze the combined target-free repair. Every Blender DAG row
-  now uses the background-safe flag contract, protected-path revalidation
-  includes palettes, and all 31 target rows use a hash/signature-bound native
-  no-fork envelope. Do not launch Blender, Inkscape, `ictool`, or Icon Composer.
-- Attempt: none active; first post-audit target execution remains `CAL02-A1`.
+- Terminal status: `HYBRID_DIRECTION_PROBED`
+- Next allowed action: `run_headless_control_path_then_optional_cua_icon_composer_checkpoint`
+- Active work interval: user asked to continue calibration, accepted a closed
+  Icon Composer baseline, and asked whether cua-driver MCP can replace the
+  custom no-focus harness. Live probe complete. Recommended direction is a
+  hybrid: keep Blender `--background`, Inkscape CLI, and pinned `ictool` as
+  the mechanical authority; use cua-driver only for a later Icon Composer GUI
+  checkpoint; do not rebuild the nonce/seal/two-reviewer/signed-auth chain as
+  the main path.
+- Active substep: write the first real background control-path artifacts
+  (native CP02 `.blend` + deterministic SVG) without the old production
+  launcher. Do not treat the Xcode-bundled Icon Composer as the calibration
+  target.
+- Attempt: none active; `CAL02-A1` as defined by the native Stage 0 launcher
+  remains unconsumed and is no longer the required next execution vehicle.
 
 ## Evidence
 
@@ -613,6 +617,32 @@ Updated: 2026-08-13
   PID reuse remain fail-closed. Fifty target-free fixtures, including
   live-to-zombie, live-to-recovered-BSD, and live-to-reused-zombie cases, plus
   a 1,000-child continuous churn probe now pass.
+- 2026-08-14 pickup: worktree
+  `/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery` was
+  recreated at immutable commit `d45eaf13` / tree `64fc859a`. The exact
+  beta-4 DMG was hardlinked from the main checkout and SHA-verified
+  `46d1ad52054d75269d42615975e0ff1581a6c45c8fb1d38f9aec8f8160679e06`. The
+  prior `CAL02-A1.pre-attempt-failure.99245.json` receipt was not found.
+  User-owned Icon Composer PIDs 20185 and 73740 were already gone. The
+  target-owned-process observer still fail-closes on Tailscale helper PID
+  827 (`io.tailscale.ipn.macsys.tssentineld`). User then authorized
+  continuation without the old gates and a closed Icon Composer baseline.
+- 2026-08-14 cua-driver probe (`session=cal02-framework-probe`,
+  `capture_scope=window`, Accessibility granted, Screen Recording denied):
+  Terminal pid 8480 stayed frontmost throughout. `launch_app` by
+  `bundle_id=com.apple.IconComposer` started the wrong binary
+  (`Xcode-27-beta.app/.../Icon Composer.app`). `launch_app` by name
+  `Icon Composer 2 Beta` started the pinned
+  `~/Applications/Icon Composer 2 Beta.app`. Both launches created a
+  visible on-screen license sheet (572x436) without making Icon Composer
+  frontmost. The AX tree is usable (Agree/Disagree and license text).
+  Background `cmd+q` did not quit the license sheet; an AX press on
+  Disagree returned `AXError -25204` but the process then exited. cua-driver
+  documents no background path for Blender's OpenGL/GHOST viewport.
+  Headless `ictool --version` (2.0 / 121), `blender --background --version`
+  (5.2.0 LTS), and `inkscape --version` (1.4.4) succeeded with Terminal
+  still frontmost. Probe receipt:
+  `.build/app-icon-calibration/02/recovery/2026-08-14-cua-driver-framework-probe.json`.
 
 ## Storage Disposition
 
@@ -620,21 +650,26 @@ Updated: 2026-08-13
 - Cleanup owner: `parent-orchestrator-after-user-gate`
 - Storage disposition: `preserve-active-calibration-evidence`
 - Cleanup state: `cleanup_not_allowed_yet`
-- Archive blocker: the bounded exit-transition repair is still being frozen
-  into an immutable checkpoint. Preserve all active evidence until that checkpoint has
-  a sealed preflight, two independent PASS verdicts, and an explicit parent
-  authorization decision.
+- Archive blocker: active calibration evidence must remain preserved while
+  the hybrid control-path and any later Icon Composer GUI checkpoint are
+  unfinished.
 
 ## Blockers
 
-- Target-tool execution is intentionally blocked while the exit-transition repair
-  is uncommitted. The first post-review target execution remains
-  `CAL02-A1`; its focused-remediation budget remains unconsumed.
+- cua-driver Screen Recording TCC is not granted, so appearance/pixel
+  verification of Icon Composer is unavailable. AX-only inspection works.
+- `launch_app({bundle_id:"com.apple.IconComposer"})` is unsafe for this
+  lane because LaunchServices can start Xcode's Icon Composer instead of
+  pinned beta 4. Launch by the exact name `Icon Composer 2 Beta`.
+- Icon Composer still presents a first-window license sheet. Do not click
+  Agree unless the user wants that GUI session; `ictool` does not need it.
+- The old target-owned-process observer still fail-closes on Tailscale
+  `tssentineld`. Do not use that observer as a gate for the hybrid path.
 
 ## Next Action
 
-Commit and push the target-free exit-transition repair, run a fresh clean
-nonce-bound sealed preflight from that exact immutable checkout, then obtain
-two independent PASS verdicts. Do not launch Blender, Inkscape, `ictool`, or
-Icon Composer until the parent verifies those exact bindings and explicitly
-authorizes `CAL02-A1`.
+Create the first background CP02 control-path artifacts with Blender
+`--background` and the existing Python contract/serializer. Keep Inkscape
+and `ictool` on their CLI/headless entrypoints. Use cua-driver later only
+for an Icon Composer GUI checkpoint, launched by name, after Screen
+Recording is granted if pixels are required.
