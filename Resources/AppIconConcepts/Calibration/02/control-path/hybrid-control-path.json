@@ -1,0 +1,30 @@
+{
+  "blend_state": "before-one-handle-edit",
+  "determinism": {
+    "review_svg_sha256": "1ea4f0c46acc7899ccac584575ad44ed86cc605aa999a9591f7259a9e522e03f",
+    "two_serialize_passes_identical": true,
+    "unrelated_3d_edit_does_not_change_svg": true
+  },
+  "files": {
+    "control-path/cp02-control.blend": {
+      "bytes": 92193,
+      "sha256": "7bc0ee6db3f0749b88dbe212087de9e9e5c05a15841c9844ad90d8ddae19b43f"
+    },
+    "vector/Cover.svg": {
+      "bytes": 515,
+      "sha256": "c9b450a71a347354281cfc8fa127ae05a401aaf7bfcb390a85fafc04274d0adc"
+    },
+    "vector/Paper.svg": {
+      "bytes": 424,
+      "sha256": "d03d39dd88102b38346a6ff9cfd19961f2b7dbcd3fc0f3b724e5316e1fe9a4f2"
+    },
+    "vector/cp02-review.svg": {
+      "bytes": 801,
+      "sha256": "1ea4f0c46acc7899ccac584575ad44ed86cc605aa999a9591f7259a9e522e03f"
+    }
+  },
+  "kind": "cal02-hybrid-control-path-v1",
+  "schema_version": 1,
+  "svg_state": "after-one-handle-edit",
+  "vector_authority": "blender_native_2d_curves"
+}

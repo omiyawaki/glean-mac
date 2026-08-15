@@ -168,6 +168,41 @@ def _srgb_hex_rgba(srgb_hex: str) -> tuple[float, float, float, float]:
     )
 
 
+ALLOWED_SOLID_SHADER_NODES = {"ShaderNodeBsdfPrincipled", "ShaderNodeOutputMaterial"}
+
+
+def _validate_solid_srgb_shader_graph(
+    mat: Any,
+    name: str,
+    expected_rgba: tuple[float, float, float, float],
+    failures: list[str],
+) -> None:
+    """Blender 5.2 always owns a node tree; forbid anything but a solid Principled fill."""
+    tree = getattr(mat, "node_tree", None)
+    if tree is None:
+        failures.append(f"{name} material is missing a shader node tree")
+        return
+    if getattr(tree, "animation_data", None) is not None:
+        failures.append(f"{name} shader node tree animation/drivers are forbidden")
+    observed = {node.bl_idname for node in tree.nodes}
+    if observed != ALLOWED_SOLID_SHADER_NODES:
+        failures.append(
+            f"{name} material must be a solid Principled+Output graph; observed {sorted(observed)}"
+        )
+        return
+    principled = next(node for node in tree.nodes if node.bl_idname == "ShaderNodeBsdfPrincipled")
+    try:
+        base = tuple(float(value) for value in principled.inputs["Base Color"].default_value)
+    except (KeyError, TypeError, ValueError) as error:
+        failures.append(f"{name} Principled Base Color is unreadable: {error}")
+        return
+    if any(abs(base[index] - expected_rgba[index]) > 0.005 for index in range(4)):
+        failures.append(
+            f"{name} Principled Base Color does not match declared sRGB metadata: "
+            f"actual={base} expected={expected_rgba}"
+        )
+
+
 def _check_collection_visibility(collection: bpy.types.Collection, failures: list[str], owner: str) -> None:
     if collection.hide_viewport or collection.hide_render:
         failures.append(f"{owner} collection hide_viewport/hide_render is forbidden")
@@ -300,8 +335,6 @@ def _validate_materials(failures: list[str]) -> None:
         _check_allowed_custom_props(mat, MATERIAL_PROPS, failures, name)
         if mat.animation_data is not None:
             failures.append(f"{name} material animation data/drivers are forbidden")
-        if mat.use_nodes:
-            failures.append(f"{name} material nodes/gradients are forbidden")
         if _prop(mat, "cal02_material_role", failures, name) != "solid_srgb_fill":
             failures.append(f"{name} material role mismatch")
         if _prop(mat, "cal02_semantic_id", failures, name) != spec["semantic_id"]:
@@ -316,6 +349,7 @@ def _validate_materials(failures: list[str]) -> None:
         actual_rgba = tuple(float(value) for value in mat.diffuse_color)
         if any(abs(actual_rgba[index] - expected_rgba[index]) > 0.005 for index in range(4)):
             failures.append(f"{name} Material.diffuse_color does not match declared sRGB metadata: actual={actual_rgba} expected={expected_rgba}")
+        _validate_solid_srgb_shader_graph(mat, name, expected_rgba, failures)
 
 
 def _validate_datablocks(failures: list[str]) -> None:

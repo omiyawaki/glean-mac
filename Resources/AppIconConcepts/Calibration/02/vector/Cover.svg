@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="LAYER_COVER" data-cal02-group="Cover" data-cal02-order="2">
+    <path id="PATH_COVER_COMPOUND" data-cal02-order="2" d="M 130 812 C 202 904 492 936 684 844 C 830 782 946 536 904 356 C 748 200 546 86 340 144 C 172 312 86 738 130 812 Z M 462 566 C 516 614 594 594 646 530 C 704 456 632 392 556 388 C 482 376 410 528 462 566 Z" fill="#2e3847" fill-rule="evenodd"/>
+  </g>
+</svg>

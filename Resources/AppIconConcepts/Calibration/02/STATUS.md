@@ -1,6 +1,6 @@
 # Calibration 02 Status
 
-Updated: 2026-08-14
+Updated: 2026-08-15
 
 ## Lane
 
@@ -17,23 +17,18 @@ Updated: 2026-08-14
 
 ## Current State
 
-- Phase: `framework_reassessment_after_cua_driver`
+- Phase: `hybrid_headless_control_path`
 - Gate state: `in_progress`
-- Terminal status: `HYBRID_DIRECTION_PROBED`
-- Next allowed action: `run_headless_control_path_then_optional_cua_icon_composer_checkpoint`
-- Active work interval: user asked to continue calibration, accepted a closed
-  Icon Composer baseline, and asked whether cua-driver MCP can replace the
-  custom no-focus harness. Live probe complete. Recommended direction is a
-  hybrid: keep Blender `--background`, Inkscape CLI, and pinned `ictool` as
-  the mechanical authority; use cua-driver only for a later Icon Composer GUI
-  checkpoint; do not rebuild the nonce/seal/two-reviewer/signed-auth chain as
-  the main path.
-- Active substep: write the first real background control-path artifacts
-  (native CP02 `.blend` + deterministic SVG) without the old production
-  launcher. Do not treat the Xcode-bundled Icon Composer as the calibration
-  target.
-- Attempt: none active; `CAL02-A1` as defined by the native Stage 0 launcher
-  remains unconsumed and is no longer the required next execution vehicle.
+- Terminal status: `HYBRID_CONTROL_PATH_CREATED`
+- Next allowed action: `optional_inkscape_export_parity_or_ictool_renditions`
+- Active work interval: produced the first hybrid background control path
+  without the native Stage 0 launcher, cua-driver, or Icon Composer.
+- Active substep: Blender 5.2 materials always own a Principled node tree;
+  the contract now requires a solid Principled+Output graph bound to the
+  declared sRGB fill instead of the obsolete `use_nodes=False` check.
+  Create, reopen, one-handle edit, unrelated-3D isolation, and two
+  serialize passes all passed. Terminal stayed frontmost.
+- Attempt: none active; `CAL02-A1` remains unconsumed.
 
 ## Evidence
 
@@ -643,6 +638,23 @@ Updated: 2026-08-14
   (5.2.0 LTS), and `inkscape --version` (1.4.4) succeeded with Terminal
   still frontmost. Probe receipt:
   `.build/app-icon-calibration/02/recovery/2026-08-14-cua-driver-framework-probe.json`.
+- 2026-08-15 hybrid control path: Blender `--background` created
+  `Resources/AppIconConcepts/Calibration/02/control-path/cp02-control.blend`
+  (before-edit, SHA-256
+  `7bc0ee6db3f0749b88dbe212087de9e9e5c05a15841c9844ad90d8ddae19b43f`).
+  Audits passed for before, reopen-before, after-one-handle (exact declared
+  handle delta), reopen-after, and after-unrelated-3D. Deterministic SVGs:
+  `vector/cp02-review.svg`
+  `1ea4f0c46acc7899ccac584575ad44ed86cc605aa999a9591f7259a9e522e03f`,
+  `vector/Paper.svg`
+  `d03d39dd88102b38346a6ff9cfd19961f2b7dbcd3fc0f3b724e5316e1fe9a4f2`,
+  `vector/Cover.svg`
+  `c9b450a71a347354281cfc8fa127ae05a401aaf7bfcb390a85fafc04274d0adc`.
+  A second serialize from the unrelated-3D blend produced identical SVG
+  hashes. Inkscape CLI queried the review SVG without leaving a process or
+  changing frontmost. Working copies remain under
+  `.build/app-icon-calibration/02/hybrid-control-path/`. No Icon Composer
+  or `ictool` process ran.
 
 ## Storage Disposition
 
@@ -668,8 +680,6 @@ Updated: 2026-08-14
 
 ## Next Action
 
-Create the first background CP02 control-path artifacts with Blender
-`--background` and the existing Python contract/serializer. Keep Inkscape
-and `ictool` on their CLI/headless entrypoints. Use cua-driver later only
-for an Icon Composer GUI checkpoint, launched by name, after Screen
-Recording is granted if pixels are required.
+Optional next mechanical checks: Inkscape CLI exports at 1024/128/32/16
+and Blender-mask/Inkscape alpha parity, then headless `ictool` renditions
+of the frozen `ArchivalPacket.icon`. Icon Composer GUI remains deferred.

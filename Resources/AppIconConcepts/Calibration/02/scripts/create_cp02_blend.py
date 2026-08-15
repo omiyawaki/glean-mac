@@ -80,10 +80,23 @@ def reset_scene() -> None:
             bpy.data.scenes.remove(scene_block)
 
 
+ALLOWED_MATERIAL_NODES = {"ShaderNodeBsdfPrincipled", "ShaderNodeOutputMaterial"}
+
+
 def material(name: str, semantic_id: str, order: int, srgb_hex: str, rgba: tuple[float, float, float, float]) -> bpy.types.Material:
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = rgba
-    mat.use_nodes = False
+    # Blender 5.2 ignores Material.use_nodes=False and always owns a node tree.
+    # Keep the default Principled+Output graph and bind Base Color to the same
+    # declared sRGB fill. Gradients, textures, and extra shader nodes stay out.
+    tree = mat.node_tree
+    if tree is None:
+        raise RuntimeError(f"{name} was created without a shader node tree")
+    observed = {node.bl_idname for node in tree.nodes}
+    if observed != ALLOWED_MATERIAL_NODES:
+        raise RuntimeError(f"{name} default shader graph is not a solid Principled fill: {sorted(observed)}")
+    principled = next(node for node in tree.nodes if node.bl_idname == "ShaderNodeBsdfPrincipled")
+    principled.inputs["Base Color"].default_value = rgba
     mat["cal02_material_role"] = "solid_srgb_fill"
     mat["cal02_semantic_id"] = semantic_id
     mat["cal02_order"] = order
