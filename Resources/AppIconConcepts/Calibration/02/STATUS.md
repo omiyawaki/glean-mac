@@ -20,10 +20,12 @@ Updated: 2026-08-15
 - Phase: `hybrid_headless_control_path`
 - Gate state: `hybrid_complete`
 - Terminal status: `HYBRID_IC_GUI_PIXELS_PASSED`
-- Next allowed action: `none_required`
+- Next allowed action: `begin_hybrid_reference_reconstruction`
+- Design-session brief: `DESIGN_HANDOFF.md`
 - Active work interval: completed the optional Icon Composer appearance
   pixel checkpoint of frozen `ArchivalPacket.icon` without replacing any
-  shipping icon.
+  shipping icon. Operational findings are now in `DESIGN_HANDOFF.md` so a
+  later design session does not have to reconstruct them from this ledger.
 - Active substep: captured Default, Dark, and Mono window screenshots
   through cua-driver session `cal02-ic-pixels`, restored Default, and hid
   Icon Composer again. Clear and Tinted are not GUI controls; they exist
@@ -734,7 +736,7 @@ Updated: 2026-08-15
 
 ## Next Action
 
-None required for the hybrid lane. Optional user cleanup: quit hidden
-Icon Composer pid 29333 from the Dock, and dismiss the Cua Driver
-fullscreen overlay if it is covering the desktop. `CAL02-A1` is still
-not required.
+Start the disposable Smithsonian-or-Smead reconstruction from
+`DESIGN_HANDOFF.md` in this worktree. Optional cleanup: quit hidden Icon
+Composer pid 29333 from the Dock, and dismiss the Cua Driver fullscreen
+overlay if it is covering the desktop. `CAL02-A1` is still not required.

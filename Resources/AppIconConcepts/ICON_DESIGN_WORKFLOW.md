@@ -1,9 +1,10 @@
 ---
 workflow_version: 1
 status: active
-current_phase: background_authoring_stack_setup
+current_phase: hybrid_authoring_stack_ready
 gate_state: in_progress
-next_allowed_action: complete_target_free_static_repair
+next_allowed_action: begin_hybrid_reference_reconstruction
+hybrid_stack_handoff: Calibration/02/DESIGN_HANDOFF.md
 exploration_round: 1
 calibration_round: 2
 unsuccessful_rounds: 1
@@ -32,7 +33,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-13
+last_updated: 2026-08-15
 ---
 
 # Persistent Glean app-icon design workflow
@@ -72,11 +73,12 @@ renders the frozen proof. The Xcode-bundled `ictool` remains available at
 version 1.6 for compatibility; Round 1 evidence rendering uses the verified
 standalone version 2 tool.
 
-Round 2 home-host calibration records a host-scoped Icon Composer 2 Beta path
-at `/Users/miyawaki/Applications/Icon Composer 2 Beta.app`. This does not
-invalidate the prior canonical path record, and it does not authorize accepting
-any future first-launch agreement prompt on `home`; if the GUI requests an
-agreement, stop for `NEEDS_USER`.
+Round 2 home-host calibration uses
+`/Users/miyawaki/Applications/Icon Composer 2 Beta.app`. That does not
+invalidate the prior `/Applications` path record. The first-window license
+sheet for this exact beta-4 binary was accepted on 2026-08-15 during the
+hybrid GUI checkpoint. Launch later GUI sessions by the app name
+`Icon Composer 2 Beta`, never by `com.apple.IconComposer`.
 
 ## Locked intent
 
@@ -132,6 +134,10 @@ object's visual premise.
 - [`PROCESS_REASSESSMENT.md`](PROCESS_REASSESSMENT.md) — the forensic Round 1
   postmortem, tooling audit, researched spatial-authoring rationale, proposed
   Round 2 method, and falsifiable calibration gate.
+- [`Calibration/02/DESIGN_HANDOFF.md`](Calibration/02/DESIGN_HANDOFF.md) —
+  current operational truth for the proven hybrid authoring stack. A new
+  design session should read this before touching Blender, Inkscape, `ictool`,
+  or Icon Composer.
 - [`brief.md`](brief.md) — product promise, recognition priorities, and rejected
   early concept families.
 - [`native-icon-study.md`](native-icon-study.md) — current Apple evidence and
@@ -223,18 +229,21 @@ quantity-first/code-authored method may not be repeated.
 Gate: reject studies that depend on microdetail or trigger a critical misread.
 The user selects exactly six studies for vector refinement.
 
-### Process reassessment — awaiting method decision
+### Process reassessment — method approved; hybrid stack ready
 
 The completed research is recorded in
 [`PROCESS_REASSESSMENT.md`](PROCESS_REASSESSMENT.md). Design production remains
-paused. The proposed method first verifies a spatial authoring stack through
-one non-Glean reference reconstruction, then uses a coherent 3D model only to
-derive flat, optically corrected source layers. Blender material renders do not
-become the icon, and Icon Composer remains downstream of form and palette.
+paused. The user approved the calibration method on 2026-08-11. The hybrid
+authoring stack is now proven; see
+[`Calibration/02/DESIGN_HANDOFF.md`](Calibration/02/DESIGN_HANDOFF.md).
 
-Gate: the user approves or rejects the reference-reconstruction calibration
-method. Approval authorizes toolchain setup and one disposable calibration
-object only; it does not authorize a Round 2 Glean candidate.
+The remaining authorized calibration is one disposable non-Glean reference
+reconstruction. Blender material renders do not become the icon. Icon Composer
+remains downstream of form and palette. This still does not authorize a Round 2
+Glean candidate.
+
+Gate: reconstruct the disposable calibration object with the hybrid stack, then
+stop for the user-owned review of that reconstruction.
 
 ### 3. Form refinement — cancelled Round 1 path
 
@@ -344,8 +353,10 @@ without explicit authorization.
 
 Every future icon-design session must:
 
-1. Read the repository instructions, `APPLE_APP_MAP.md`, this document, and the
-   latest decision-log entry.
+1. Read the repository instructions, `APPLE_APP_MAP.md`, this document, the
+   latest decision-log entry, and
+   [`Calibration/02/DESIGN_HANDOFF.md`](Calibration/02/DESIGN_HANDOFF.md)
+   when resuming Round 2 calibration or later design work.
 2. Inspect Git status and confirm that the active artifacts named here exist.
 3. State the current phase, gate, approved decisions, prohibitions, and next
    allowed action before producing new design work.
@@ -1273,3 +1284,36 @@ Every future icon-design session must:
 - **Next action:** Regenerate current tracked evidence, commit and push, then
   produce a fresh nonce-bound target-free seal and obtain two fresh independent
   PASS verdicts before any `CAL02-A1` authorization.
+
+### 2026-08-15 — Hybrid authoring stack proven; design handoff recorded
+
+- **Phase:** Hybrid authoring stack ready. Design production remains paused.
+- **Reviewed artifacts:** `Calibration/02/DESIGN_HANDOFF.md`;
+  `control-path/hybrid-control-path.json`;
+  `control-path/hybrid-parity-ictool.json`;
+  `control-path/hybrid-ic-gui-checkpoint.json`;
+  `control-path/hybrid-ic-gui-pixels.json`; frozen `ArchivalPacket.icon`.
+- **Decision:** Treat the hybrid headless stack as the working authoring path
+  for the remaining disposable calibration reconstruction. Do not resume the
+  native Stage 0 seal/two-reviewer/signed-auth launcher as the main path.
+  `CAL02-A1` stays unconsumed. No Glean form, palette, material treatment, or
+  shipping-icon replacement is authorized. Codex parent
+  `019fe4e6-80ea-7d50-9371-97436a4b5492` remains historical provenance; this
+  Grok continuation has no child-thread monitor, so the design session must
+  read the handoff file rather than a Codex sidebar child.
+- **Rationale:** The original Codex child was tooling setup for later design
+  work. Grok cannot return a terminal payload to that orchestrator. The
+  portable record is therefore the workflow state plus
+  `Calibration/02/DESIGN_HANDOFF.md`.
+- **Rejected traits:** Launching Icon Composer by
+  `bundle_id=com.apple.IconComposer`; treating `use_nodes=False` as a Blender
+  5.2 solid-fill contract; using Clear/Tinted as GUI appearance tabs; treating
+  Archival Packet as an approved visual direction; using the Tailscale-sensitive
+  target-owned-process observer as a hybrid gate.
+- **Retained traits:** Native Blender 2D curves as vector authority, Inkscape
+  CLI parity, pinned beta-4 `ictool` for Clear/Tinted, user-owned aesthetic
+  gates, and an unchanged shipping icon.
+- **Next action:** In the worktree
+  `/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery`, begin
+  the disposable Smithsonian-or-Smead reference reconstruction with the hybrid
+  stack. Stop for a user aesthetic decision before any Glean candidate.

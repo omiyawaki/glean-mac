@@ -8,21 +8,21 @@ visible desktop is owned by OSRS work.
 ## Authority
 
 - Recovery owner: parent/orchestrator thread `019fe4e6-80ea-7d50-9371-97436a4b5492`
+  (historical Codex provenance; Grok has no child-thread monitor)
 - Lane: `glean-icon-calibration-background-recovery`
-- Parent/monitor thread: `019fe4e6-80ea-7d50-9371-97436a4b5492`
-- Repair mode: parent-owned integration with synchronous target-free sidecars
-- Superseded foreground child thread: `019fef62-c249-7820-a477-4488817f02b0`
 - Branch: `codex/icon-calibration-background-recovery`
 - Worktree: `/Users/miyawaki/tools/glean-mac-worktrees/cal02-background-recovery`
-- Current gate: `background_authoring_stack_setup`
-- Next allowed action: finish a clean, immutable, sealed target-free checkpoint;
-  then obtain two independent read-only PASS verdicts
+- Current gate: `hybrid_authoring_stack_ready`
+- Next allowed action: `begin_hybrid_reference_reconstruction`
 - Vector authority: `blender_native_2d_curves`
+- Design-session brief: `DESIGN_HANDOFF.md`
 
-Earlier durable children and checkpoints remain historical evidence. They are
-not the current execution authority and must not be resumed merely because a
-sidebar session remains visible. The parent owns the active repair directly to
-avoid further ambiguous session names and runtime-registration drift.
+The hybrid headless stack is the current execution authority. Earlier Stage 0
+seals, native-launcher reviews, and Codex sidebar children are historical
+evidence and must not be resumed as the main path.
+
+A later design session should start here, then read
+`../../ICON_DESIGN_WORKFLOW.md` before any Glean artwork.
 
 This calibration does not authorize a Glean icon candidate, palette work,
 material treatment, shipping icon replacement, app source changes, packaging
@@ -36,14 +36,16 @@ changes, or changes to `/Users/miyawaki/tools/apple-app-tools`.
 - Blender must run only with `--background`, `--disable-autoexec`,
   `--python-exit-code 1`, reduced priority, and no more than two render threads.
 - Inkscape is CLI-only.
-- Icon Composer GUI is forbidden until the parent explicitly schedules the final
-  checkpoint. The bundled `ictool` may run headlessly.
+- Icon Composer GUI is optional and cua-driver-only. The first GUI checkpoint
+  of frozen `ArchivalPacket.icon` is already recorded. The bundled `ictool`
+  remains the headless appearance renderer, including Clear and Tinted.
 - Pre-existing user-owned Icon Composer processes are a frozen baseline. The
   target-free gate neither launches nor terminates them and fails if their exact
   process identities change.
 - No paid tools, accounts, browser canvases, Penpot, Paper.js, SVGEdit,
-  Graphite, Krita, Figma, Blender add-ons, MCP tools, autotrace, raw-SVG
-  authoritative geometry, aesthetic parameter sweeps, or candidate matrices.
+  Graphite, Krita, Figma, Blender add-ons, autotrace, raw-SVG authoritative
+  geometry, aesthetic parameter sweeps, or candidate matrices. cua-driver is
+  allowed only for Icon Composer GUI, as recorded in `DESIGN_HANDOFF.md`.
 - Restricted reference pixels remain only under `.build/app-icon-calibration/02/`.
 
 ## Apple Guidance And Policy Gap

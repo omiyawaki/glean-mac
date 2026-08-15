@@ -1,7 +1,11 @@
 # App-icon process reassessment after Round 1
 
-Status: **design production paused; revised method awaiting user approval**
-Date: 2026-08-11
+Status: **design production paused; calibration method approved; hybrid stack ready**
+Date: 2026-08-11; stack handoff 2026-08-15
+
+The user approved this method on 2026-08-11. The hybrid authoring stack is
+now recorded in [`Calibration/02/DESIGN_HANDOFF.md`](Calibration/02/DESIGN_HANDOFF.md).
+This document remains the rationale, not the operational brief.
 
 This is the research record for the rejection of the Round 1 achromatic form
 set. It diagnoses the failed authoring method and defines the proof required
