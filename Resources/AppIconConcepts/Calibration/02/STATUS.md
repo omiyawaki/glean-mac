@@ -19,16 +19,17 @@ Updated: 2026-08-15
 
 - Phase: `hybrid_headless_control_path`
 - Gate state: `in_progress`
-- Terminal status: `HYBRID_PARITY_AND_ICTOOL_PASSED`
-- Next allowed action: `optional_cua_icon_composer_gui_checkpoint`
-- Active work interval: completed Inkscape size exports, 4x alpha-mask
-  parity, independent parity recomputation, and pinned-`ictool` generation-27
-  renditions of the frozen `ArchivalPacket.icon`.
-- Active substep: mechanical hybrid checks through `ictool` are done. Icon
-  Composer GUI remains deferred. `ArchivalPacket.icon` was not modified.
-  Terminal stayed frontmost; no leftover Blender, Inkscape, `ictool`, or
-  Icon Composer process.
-- Attempt: none active; `CAL02-A1` remains unconsumed.
+- Terminal status: `HYBRID_IC_GUI_AX_CHECKPOINT_PASSED`
+- Next allowed action: `optional_pixel_appearances_after_screen_recording`
+- Active work interval: completed a cua-driver Icon Composer GUI checkpoint
+  of frozen `ArchivalPacket.icon` without replacing any shipping icon.
+- Active substep: launched pinned beta 4 by name, accepted the in-app
+  license sheet to reach the editor, opened `ArchivalPacket.icon` read-only,
+  read the layer outline and appearance controls, switched Dark then back
+  to Default, then hid the app. Terminal stayed frontmost. Screen Recording
+  is still denied, so no appearance pixels were captured.
+- Attempt: none active; `CAL02-A1` remains unconsumed. Icon Composer pid
+  29333 was left running hidden after Hide.
 
 ## Evidence
 
@@ -667,6 +668,22 @@ Updated: 2026-08-15
   `control-path/hybrid-parity-ictool.json`. PNG working copies remain
   untracked under `.build/app-icon-calibration/02/hybrid-control-path/`.
   Frontmost stayed Terminal; no leftover target process.
+- 2026-08-15 cua-driver Icon Composer GUI checkpoint
+  (`session=cal02-ic-gui-checkpoint`, `capture_scope=window`): launched
+  `Icon Composer 2 Beta` by name as pid 29333
+  (`~/Applications/Icon Composer 2 Beta.app`, executable SHA-256
+  `85c96c60d62e1bceb4134bb07072d6302dd60e0e81a44e320e90e7ddf56ebc91`).
+  Clicked Agree on the license sheet, then opened
+  `Resources/AppIconConcepts/ArchivalPacket.icon` via `launch_app` urls.
+  AX outline listed Front Binding, Front Wrap, Dense Paper Mass, Top Leaf,
+  Compressed Page Edges, Paper Block, Archival Folio, Lower Front Cover,
+  Rear Folio Cover, Rear Binding, and Rear Wrap. Preview controls exposed
+  iOS/macOS, Default/Dark/Mono, and Design Generation 26/27. Background
+  AX press selected Dark, then Default was restored. Background `cmd+w`
+  did not close the document. Hide via `Icon Composer > Hide Icon Composer`
+  removed the on-screen window; the process remains hidden. Frozen icon
+  git status stayed clean. Receipt:
+  `control-path/hybrid-ic-gui-checkpoint.json`.
 
 ## Storage Disposition
 
@@ -692,8 +709,8 @@ Updated: 2026-08-15
 
 ## Next Action
 
-Optional Icon Composer GUI checkpoint via cua-driver, launched only by
-name `Icon Composer 2 Beta`, after Screen Recording is granted if
-appearance pixels are required. Do not click Agree unless the user wants
-that GUI session. Mechanical hybrid checks through headless `ictool`
-are complete.
+Optional: grant Cua Driver Screen Recording if appearance screenshots
+are wanted, then re-inspect Default/Dark/Clear/Tinted pixels. Or quit
+the hidden Icon Composer pid 29333 from the Dock. The hybrid mechanical
+path and the AX GUI checkpoint are otherwise complete. `CAL02-A1` is
+still not required.

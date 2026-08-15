@@ -1,0 +1,63 @@
+{
+  "ax_layers": [
+    "Front Binding",
+    "Front Wrap",
+    "Dense Paper Mass",
+    "Top Leaf",
+    "Compressed Page Edges",
+    "Paper Block",
+    "Archival Folio",
+    "Lower Front Cover",
+    "Rear Folio Cover",
+    "Rear Binding",
+    "Rear Wrap"
+  ],
+  "ax_preview_controls": {
+    "appearance_default_then_dark_then_default": true,
+    "dark_click_selected": true,
+    "default_restored": true,
+    "fill": "System Light",
+    "generation_controls_present": [
+      "Design Generation 26",
+      "Design Generation 27"
+    ],
+    "platform_selected": "iOS, macOS",
+    "preview_size": "1024pt 1x"
+  },
+  "capture_scope": "window",
+  "created_at": "2026-08-15T05:52:52Z",
+  "document": {
+    "modified_on_disk": false,
+    "opened_via": "launch_app urls",
+    "path": "Resources/AppIconConcepts/ArchivalPacket.icon",
+    "title": "ArchivalPacket.icon",
+    "window_id": 152091
+  },
+  "focus": {
+    "app_left_running_hidden": true,
+    "background_cmd_w": "delivery_failed",
+    "document_window_was_on_screen": true,
+    "foreground_cmd_w": "did_not_close_document",
+    "hide_via_invoke_menu": "Icon Composer > Hide Icon Composer",
+    "pid_after_hide": 29333,
+    "terminal_remained_frontmost": true
+  },
+  "frontmost_throughout": "Terminal",
+  "kind": "cal02-hybrid-ic-gui-checkpoint-v1",
+  "launch": {
+    "bundle_id_not_used": true,
+    "correct_pinned_binary": true,
+    "executable": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/MacOS/Icon Composer",
+    "method": "launch_app",
+    "name": "Icon Composer 2 Beta",
+    "pid": 29333
+  },
+  "license_sheet": {
+    "clicked": "Agree",
+    "present_on_launch": true,
+    "reason": "User said continue after being told the GUI checkpoint requires the license sheet; this exact installed beta-4 app was already in prior user use."
+  },
+  "schema_version": 1,
+  "screen_recording": false,
+  "session": "cal02-ic-gui-checkpoint"
+}
