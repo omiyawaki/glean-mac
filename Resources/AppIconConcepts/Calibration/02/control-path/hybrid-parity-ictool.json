@@ -1,0 +1,137 @@
+{
+  "files": {
+    "ictool-renders/ArchivalPacket-ClearDark.png": {
+      "bit_depth": 16,
+      "bytes": 758716,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "8a51553ac181588e00cd275e649f64fd43a4b742d6a0e84dc92af3b7b80d61c0",
+      "width": 1024
+    },
+    "ictool-renders/ArchivalPacket-ClearLight.png": {
+      "bit_depth": 16,
+      "bytes": 702710,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "d4bbd855a5dff387c7c600f4b68b34f76b5ccb8551a3b4d5edbbc9046684d5f8",
+      "width": 1024
+    },
+    "ictool-renders/ArchivalPacket-Dark.png": {
+      "bit_depth": 16,
+      "bytes": 3015248,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "ad646771d445612d6f84b550a368740d4e2dfcdd93002e24740ca142aa655c9f",
+      "width": 1024
+    },
+    "ictool-renders/ArchivalPacket-Default.png": {
+      "bit_depth": 16,
+      "bytes": 2375568,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "1c110b4ef18d56df773cb554b8f7d5110f0eda42b9113d5bafda3f15e29b8410",
+      "width": 1024
+    },
+    "ictool-renders/ArchivalPacket-TintedDark.png": {
+      "bit_depth": 8,
+      "bytes": 961473,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "566220cb44bfa591c94855406b36c42c996ff5d29226fcc7df6f0791ddebe540",
+      "width": 1024
+    },
+    "ictool-renders/ArchivalPacket-TintedLight.png": {
+      "bit_depth": 16,
+      "bytes": 1036397,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "cd83ce3f0fe89fc8d71c389d973dc70276681c68db8b283422dd8cc3d2e521bf",
+      "width": 1024
+    },
+    "inkscape-exports/cp02-review-1024.png": {
+      "bit_depth": 8,
+      "bytes": 35238,
+      "color_type": 6,
+      "height": 1024,
+      "sha256": "30e49b7bcde3075742846126a0f6c304d6a4ddac88eec76773afc84c72b849c0",
+      "width": 1024
+    },
+    "inkscape-exports/cp02-review-128.png": {
+      "bit_depth": 8,
+      "bytes": 3744,
+      "color_type": 6,
+      "height": 128,
+      "sha256": "8e4b31acf7427d4d676550e4699f5647fba21b704b265a23fc6244715b16ee6a",
+      "width": 128
+    },
+    "inkscape-exports/cp02-review-16.png": {
+      "bit_depth": 8,
+      "bytes": 546,
+      "color_type": 6,
+      "height": 16,
+      "sha256": "bf4e04d071b8f5749d7eca9c762b84cfc3d789f28813a39c4478d10d74318bd4",
+      "width": 16
+    },
+    "inkscape-exports/cp02-review-32.png": {
+      "bit_depth": 8,
+      "bytes": 970,
+      "color_type": 6,
+      "height": 32,
+      "sha256": "2f04f3568eec321fb94eb2afba1fb00e55624629d33c19d82662dc8e9d8ae22a",
+      "width": 32
+    },
+    "inkscape-exports/cp02-review-4096.png": {
+      "bit_depth": 8,
+      "bytes": 192960,
+      "color_type": 6,
+      "height": 4096,
+      "sha256": "c872cbfda0db8fa8bdb6f1c320d3aca874a2b79ff88fef6ff91de448a3efbebc",
+      "width": 4096
+    },
+    "mask/blender-mask-4096.png": {
+      "bit_depth": 8,
+      "bytes": 3862078,
+      "color_type": 6,
+      "height": 4096,
+      "sha256": "c3d83e39e2dd166076ab19f1f7a909c310ed3c0bf423fdce03c0a207f06785d5",
+      "width": 4096
+    }
+  },
+  "ictool": {
+    "design_generation": 27,
+    "path": "/Users/miyawaki/Applications/Icon Composer 2 Beta.app/Contents/Executables/ictool",
+    "platform": "macOS",
+    "sha256": "4b50b1ad7e24d8547c2d3cafda88b2c5c1a77dae0d24451849f4dd69f86fe7af",
+    "source": "Resources/AppIconConcepts/ArchivalPacket.icon",
+    "source_unmodified": true
+  },
+  "kind": "cal02-hybrid-parity-ictool-v1",
+  "parity": {
+    "blender_foreground_bbox": [
+      119,
+      129,
+      913,
+      899
+    ],
+    "blender_foreground_component_count": 1,
+    "blender_foreground_pixels": 486545,
+    "blender_mask_sha256": "c3d83e39e2dd166076ab19f1f7a909c310ed3c0bf423fdce03c0a207f06785d5",
+    "independent_failures": [],
+    "independent_status": "passed",
+    "inkscape_foreground_bbox": [
+      119,
+      129,
+      913,
+      899
+    ],
+    "inkscape_foreground_component_count": 1,
+    "inkscape_foreground_pixels": 486677,
+    "inkscape_mask_sha256": "c872cbfda0db8fa8bdb6f1c320d3aca874a2b79ff88fef6ff91de448a3efbebc",
+    "iou": 0.9997287728822196,
+    "output_pixel_boundary_discrepancy": 1,
+    "required_iou": 0.999,
+    "required_output_pixel_boundary_discrepancy_max": 1,
+    "status": "passed"
+  },
+  "schema_version": 1
+}

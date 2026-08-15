@@ -19,15 +19,15 @@ Updated: 2026-08-15
 
 - Phase: `hybrid_headless_control_path`
 - Gate state: `in_progress`
-- Terminal status: `HYBRID_CONTROL_PATH_CREATED`
-- Next allowed action: `optional_inkscape_export_parity_or_ictool_renditions`
-- Active work interval: produced the first hybrid background control path
-  without the native Stage 0 launcher, cua-driver, or Icon Composer.
-- Active substep: Blender 5.2 materials always own a Principled node tree;
-  the contract now requires a solid Principled+Output graph bound to the
-  declared sRGB fill instead of the obsolete `use_nodes=False` check.
-  Create, reopen, one-handle edit, unrelated-3D isolation, and two
-  serialize passes all passed. Terminal stayed frontmost.
+- Terminal status: `HYBRID_PARITY_AND_ICTOOL_PASSED`
+- Next allowed action: `optional_cua_icon_composer_gui_checkpoint`
+- Active work interval: completed Inkscape size exports, 4x alpha-mask
+  parity, independent parity recomputation, and pinned-`ictool` generation-27
+  renditions of the frozen `ArchivalPacket.icon`.
+- Active substep: mechanical hybrid checks through `ictool` are done. Icon
+  Composer GUI remains deferred. `ArchivalPacket.icon` was not modified.
+  Terminal stayed frontmost; no leftover Blender, Inkscape, `ictool`, or
+  Icon Composer process.
 - Attempt: none active; `CAL02-A1` remains unconsumed.
 
 ## Evidence
@@ -655,6 +655,18 @@ Updated: 2026-08-15
   changing frontmost. Working copies remain under
   `.build/app-icon-calibration/02/hybrid-control-path/`. No Icon Composer
   or `ictool` process ran.
+- 2026-08-15 hybrid parity and `ictool`: Blender `--background` rendered a
+  4096 RGBA vector-only mask; Inkscape CLI exported the review SVG at
+  1024/128/32/16/4096. Producer parity passed with IoU
+  `0.9997287728822196` and output-pixel boundary discrepancy `1`. An
+  independent verifier recomputed the same metrics with zero failures.
+  Pinned `ictool` (`4b50b1ad7e24d8547c2d3cafda88b2c5c1a77dae0d24451849f4dd69f86fe7af`)
+  exported Default, Dark, ClearLight, ClearDark, TintedLight, and
+  TintedDark generation-27 macOS 1024 px renditions of frozen
+  `ArchivalPacket.icon`. Hashes live in
+  `control-path/hybrid-parity-ictool.json`. PNG working copies remain
+  untracked under `.build/app-icon-calibration/02/hybrid-control-path/`.
+  Frontmost stayed Terminal; no leftover target process.
 
 ## Storage Disposition
 
@@ -680,6 +692,8 @@ Updated: 2026-08-15
 
 ## Next Action
 
-Optional next mechanical checks: Inkscape CLI exports at 1024/128/32/16
-and Blender-mask/Inkscape alpha parity, then headless `ictool` renditions
-of the frozen `ArchivalPacket.icon`. Icon Composer GUI remains deferred.
+Optional Icon Composer GUI checkpoint via cua-driver, launched only by
+name `Icon Composer 2 Beta`, after Screen Recording is granted if
+appearance pixels are required. Do not click Agree unless the user wants
+that GUI session. Mechanical hybrid checks through headless `ictool`
+are complete.
