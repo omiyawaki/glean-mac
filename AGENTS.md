@@ -64,4 +64,6 @@ Registry shape (`.prose-files.json`) and proofread hash requirements:
 - proofreader checklist: `writing-style/proofread-rubric.md`
 
 Hooks require registry audience + current proofread for changed external files.
-They do **not** require an autonomous ideation file path.
+They also persist `voice.human_edited` when Osamu edits a sendable file or a
+later turn applies his feedback. Later sessions read that flag; they do not
+need this chat. Hooks do **not** require an autonomous ideation file path.
