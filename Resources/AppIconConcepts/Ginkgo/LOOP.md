@@ -1,5 +1,7 @@
 # Ginkgo drawing loop
 
+Reuse guide (not this diary): [PLAYBOOK.md](PLAYBOOK.md).
+
 Locked reconstruction target: `reference/locked-23.jpg`
 (SHA-256 in `reference/locked.json`).
 

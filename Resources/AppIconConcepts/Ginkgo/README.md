@@ -1,8 +1,9 @@
 # Ginkgo leaf icon
 
-Locked reconstruction target: `reference/locked-23.jpg`.
+Shipped: one gold silhouette, Icon Composer glass, no veins.
 
-Drawing is the Inkscape overlay loop in `LOOP.md`. The Python polar
-generator is leftover scaffolding and is not the drawing method.
+**Next time:** [PLAYBOOK.md](PLAYBOOK.md) — what worked, what to skip.
 
-Liquid Glass in Icon Composer supplies depth. Source paths stay flat.
+Locked reconstruction target: `reference/locked-23.jpg` (hash in
+`reference/locked.json`). Session diary: `LOOP.md`. Overlay helper:
+`loop_preview.py`. The Python polar generator is leftover scaffolding.

@@ -58,8 +58,10 @@ IDs in the same change; generic consent such as "proceed," "continue," workflow
 approval, silence, or permission to work autonomously does not count as an
 aesthetic decision.
 
-The shipping source at [`../AppIcon.icon`](../AppIcon.icon) remains unchanged
-until the state records explicit final approval.
+The shipping icon is the gold ginkgo silhouette in
+[`../AppIcon.icon`](../AppIcon.icon) (one filled path, glass on). How that
+was reached, and what not to repeat: [`Ginkgo/PLAYBOOK.md`](Ginkgo/PLAYBOOK.md).
+Further icon changes need a new user gate recorded here.
 
 This workflow authorizes no runtime API, application logic, or UI-behavior
 changes. Those require a separate user request and implementation scope.
@@ -701,3 +703,17 @@ Every future icon-design session must:
 - **Action:** Install via `./build-app.sh` into `~/Applications/Glean.app`.
   Land `job/ginkgo-icon` onto `main`.
 - **Next action:** none.
+
+### 2026-08-24 — Documented the successful icon path
+
+- **Decision:** Record a reuse playbook so the next icon does not
+  reconstruct Dock-invisible texture. See `Ginkgo/PLAYBOOK.md`.
+  General rules also live in agent-recipes
+  `apple-app-icon-design.md` (construction vs texture).
+- **Next action:** none.
+
+## Closed playbook
+
+`Ginkgo/PLAYBOOK.md` is what to follow for the next Glean (or similar)
+icon. `Ginkgo/LOOP.md` is the session diary, including the vein-tracing
+dead end.
