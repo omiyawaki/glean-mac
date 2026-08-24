@@ -624,3 +624,24 @@ Every future icon-design session must:
   shallow gold relief, and the left ear is still under-veined.
 - **Next action:** User accepts or rejects the vein layer. If rejected,
   the next loop edits one finding. Stem stays empty until veins pass.
+
+### 2026-08-24 — Even vein fan rejected; per-groove traces with joins
+
+- **Phase:** Inkscape overlay loop; awaiting user vein gate.
+- **Reviewed artifacts:** Loop-2 48-ray fan; user critique; loop-3
+  `drawing/workspace.svg` `#layer-veins` (110 cubics);
+  `.build/icon-design/ginkgo/loop-preview.png`.
+- **Decision:** User rejected the even fan as a lazy programmatic
+  recreation. “Every single vein has to be ID’d and traced. Leave no
+  veins behind.” Some veins join others and do not run outer-edge to
+  stem. This is not an aesthetic pass of the new traces.
+- **Loop 3 edit:** Each distal groove on locked-23 is an ID. Follow
+  inward along the trough; a tributary stops after staying coincident
+  with a parent. 93 join; 17 continue stemward. Flat stroke only.
+  Blade silhouette remains the accepted loop-1 path. Shipping icon
+  unchanged.
+- **Findings kept (two):** (1) some cubics wobble or hook at joins,
+  especially on the left; (2) stroke is still graphic versus 23’s
+  relief, and six shortest distal IDs were dropped.
+- **Next action:** User accepts or rejects this vein tracing. Stem
+  stays empty until that gate.

@@ -74,6 +74,32 @@ Findings (at most two):
 
 Stem stays empty until the user accepts the vein layer.
 
+## Loop 2 gate (2026-08-24)
+
+User rejected the even 48-ray fan: not a faithful trace, looks
+programmatic. Every groove on 23 must be ID’d. Some veins join
+others and do not run outer-edge-to-stem.
+
+## Loop 3 — per-groove cubics with joins (2026-08-24)
+
+Defect: even spaced rays instead of 23’s veins.
+
+Edit: 110 cubics on `layer-veins`. Each path is one distal groove
+followed inward; a tributary stops where it stays coincident with a
+parent. 93 join a parent; 17 continue stemward. Stroke `#8B5A24` /
+2.0 px.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+
+Findings (at most two):
+
+1. Some cubics still wobble or hook at joins instead of sitting in
+   23’s troughs (worse on the left).
+2. Stroke is still a graphic line versus 23’s shallow relief; six
+   shortest distal IDs were dropped.
+
+Stem stays empty until the vein layer is accepted.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.
