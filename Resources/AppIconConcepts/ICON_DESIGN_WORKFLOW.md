@@ -680,3 +680,14 @@ Every future icon-design session must:
   sliver right of 23.
 - **Next action:** User accepts or rejects the Icon Composer preview.
   Deploy to Glean.app only after that.
+
+### 2026-08-24 — Smooth left petiole join
+
+- **Phase:** Icon Composer candidate on the job branch.
+- **Reviewed artifacts:** User: left leaf/stem joint juts with a sharp
+  corner.
+- **Edit:** One path: blade outline with the U removed; stem cubics
+  continue the inner C-curves. Regenerated `00-leaf.svg` and
+  `generate-icons.sh`. Glean.app not replaced.
+- **Next action:** User accepts the glass silhouette for Glean.app, or
+  names another defect.

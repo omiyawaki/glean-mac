@@ -144,6 +144,18 @@ Findings (at most two):
 Do not install into `~/Applications/Glean.app` until the user accepts
 the Icon Composer preview.
 
+## Loop 6 — smooth left petiole join (2026-08-24)
+
+Defect: left stem/blade join jutted as a sharp corner.
+
+Edit: one continuous silhouette path; stem is a continuation of the
+inner C-curves, not a second fill colliding with the blade.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+Composer: `.build/icon-review/glean-icon-review.png`.
+
+Findings: none new at 32 px. 1024 join is a Y.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.
