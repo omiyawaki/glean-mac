@@ -2,8 +2,8 @@
 workflow_version: 1
 status: active
 current_phase: ginkgo_inkscape_overlay_loop
-gate_state: in_progress
-next_allowed_action: first_loop_blade_outline_only
+gate_state: awaiting_user_decision
+next_allowed_action: user_blade_silhouette_gate
 exploration_round: 2
 unsuccessful_rounds: 1
 design_production_status: active
@@ -30,7 +30,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-24
+last_updated: 2026-08-23
 locked_reconstruction_target: AppIconConcepts/Ginkgo/reference/locked-23.jpg
 ---
 
@@ -586,3 +586,21 @@ Every future icon-design session must:
   `loop_preview.py` for 1024/32 overlay.
 - **Next action:** First loop is blade outline only. Veins and stem wait
   until the silhouette matches 23 at 32 px.
+
+### 2026-08-23 — Loop 1 blade cubics over locked-23
+
+- **Phase:** Inkscape overlay loop; awaiting user silhouette gate.
+- **Reviewed artifacts:** `drawing/workspace.svg` `#blade-outline`;
+  `.build/icon-design/ginkgo/loop-preview.png` at 1024 and 32 px.
+- **Decision:** No aesthetic decision. The missing-blade defect is closed
+  with a flat gold fan (`#C8994E`). Metallic relief stays out of the SVG.
+  Shipping `AppIcon.icon` and `~/Applications/Glean.app` are unchanged.
+- **Rationale:** On-curve points were measured from locked-23 and written
+  as cubics; this is not a bitmap autotrace dump. Overlay covers the fan.
+  Stem is intentionally omitted this loop.
+- **Findings kept (two):** (1) upper-right bite is deeper than 23 and
+  shows at 32 px; (2) petiole is a blunt U, not a Y-join, and the right
+  inner C-curve is a sliver high.
+- **Next action:** User accepts or rejects the blade silhouette at 32 px.
+  If rejected, the next loop edits one of the two findings. Veins and
+  stem stay empty until that gate.

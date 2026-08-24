@@ -34,6 +34,24 @@ First loop is **blade outline only**. Veins after the silhouette matches.
 Stem last. Then export layers into `Resources/AppIcon.icon` and
 `./scripts/generate-icons.sh`.
 
+## Loop 1 — blade outline (2026-08-23)
+
+Defect: no blade path.
+
+Edit: flat gold `#C8994E` cubics on `layer-blade` (`#blade-outline`).
+Fill only; no metallic relief. Stem and veins still empty.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+
+Findings (at most two):
+
+1. Upper-right bite is still a deeper notch than 23; at 32 px it reads
+   as a step 23 does not have.
+2. Petiole is a blunt U sitting on the stem crown. The two inner
+   C-curves should meet as a Y, with the right inner a sliver lower.
+
+Do not coarsen or add veins until the user accepts the 32 px silhouette.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.
