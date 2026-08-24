@@ -2,8 +2,8 @@
 workflow_version: 1
 status: active
 current_phase: ginkgo_silhouette_icon_composer
-gate_state: awaiting_user_decision
-next_allowed_action: user_icon_composer_gate
+gate_state: closed
+next_allowed_action: none
 blade_silhouette_gate: approved
 silhouette_only_gate: approved
 vein_tracing: dropped
@@ -23,7 +23,7 @@ prohibited_this_round:
   - ai_selection_of_its_own_candidates
   - stock_raster_as_source
 decision_owner_for_aesthetic_gates: user
-shipping_icon_status: candidate_in_job_branch
+shipping_icon_status: installed_glean_app
 icon_composer_2_agreement: accepted
 icon_composer_2_installation: installed_verified
 icon_composer_2_version: "2.0 (121)"
@@ -691,3 +691,13 @@ Every future icon-design session must:
   `generate-icons.sh`. Glean.app not replaced.
 - **Next action:** User accepts the glass silhouette for Glean.app, or
   names another defect.
+
+### 2026-08-24 — Icon Composer silhouette accepted for Glean.app
+
+- **Gate:** Icon Composer gold ginkgo silhouette — **approved**.
+- **Reviewed artifacts:** `.build/icon-review/rendition-Default.png`,
+  `glean-icon-review.png`; user accepted the smoothed left join for
+  install.
+- **Action:** Install via `./build-app.sh` into `~/Applications/Glean.app`.
+  Land `job/ginkgo-icon` onto `main`.
+- **Next action:** none.

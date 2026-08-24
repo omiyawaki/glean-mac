@@ -156,6 +156,10 @@ Composer: `.build/icon-review/glean-icon-review.png`.
 
 Findings: none new at 32 px. 1024 join is a Y.
 
+## Loop 6 gate (2026-08-24)
+
+User accepted the glass silhouette for install into Glean.app.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.
