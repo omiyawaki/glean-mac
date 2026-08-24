@@ -119,6 +119,31 @@ Findings (at most two):
 
 Stem stays empty until the vein layer is accepted.
 
+## Loop 4 gate (2026-08-24)
+
+User dropped vein tracing. At icon size the interior is texture that
+does not need to be drawn. Keep a vector silhouette (blade + stem)
+for tint, clear, and glass.
+
+## Loop 5 — stem cubics, veins removed (2026-08-24)
+
+Defect: no stem; veins still in the drawing.
+
+Edit: gold `#C8994E` stem cubics on `layer-stem`; `layer-veins` emptied.
+Single Icon Composer layer `00-leaf.svg` with `glass: true`.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+Composer review: `.build/icon-review/glean-icon-review.png`.
+
+Findings (at most two):
+
+1. Left petiole join is still a small step, not a smooth Y into the
+   inner C-curve.
+2. Stem sits a sliver right of locked-23’s shaft.
+
+Do not install into `~/Applications/Glean.app` until the user accepts
+the Icon Composer preview.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.

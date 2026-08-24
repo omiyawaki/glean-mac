@@ -1,10 +1,12 @@
 ---
 workflow_version: 1
 status: active
-current_phase: ginkgo_inkscape_overlay_loop
+current_phase: ginkgo_silhouette_icon_composer
 gate_state: awaiting_user_decision
-next_allowed_action: user_vein_gate
+next_allowed_action: user_icon_composer_gate
 blade_silhouette_gate: approved
+silhouette_only_gate: approved
+vein_tracing: dropped
 exploration_round: 2
 unsuccessful_rounds: 1
 design_production_status: active
@@ -662,3 +664,19 @@ Every future icon-design session must:
   the inner right C-curve.
 - **Next action:** User accepts or rejects this vein layer. Stem stays
   empty until that gate.
+
+### 2026-08-24 — Silhouette-only; veins dropped
+
+- **Phase:** Icon Composer candidate on the job branch.
+- **Gate:** Silhouette-only (no veins) — **approved**.
+- **Reviewed artifacts:** 32 px board (flat silhouette vs veined
+  vector vs locked-23); user: veins do not matter at icon size;
+  keep vector so tint/clear/glass work.
+- **Edit:** Stem cubics on `layer-stem`; veins emptied. One gold
+  layer `Resources/AppIcon.icon/Assets/00-leaf.svg`, `glass: true`,
+  system-light fill. `generate-icons.sh` wrote icns/car/review on
+  `job/ginkgo-icon`. `~/Applications/Glean.app` not replaced.
+- **Findings:** (1) left petiole join is a small step; (2) stem is a
+  sliver right of 23.
+- **Next action:** User accepts or rejects the Icon Composer preview.
+  Deploy to Glean.app only after that.
