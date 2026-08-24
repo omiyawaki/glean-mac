@@ -7,14 +7,15 @@ import math
 from pathlib import Path
 
 CANVAS = 1024
-CX, CY = 528, 448
-STEM_ANGLE = math.radians(122)
-BLADE_MID = STEM_ANGLE + math.pi
-R_OUTER = 372
-R_INNER = 18
-HALF_SPAN = math.radians(88)
-N_LOBES = 7
-SAFE = 88
+# Built in local coords (junction at origin, blade up, stem down), then
+# rotated and translated so the whole leaf is optically centered.
+TILT = math.radians(10)  # slight down-left stem, like the pencil drawing
+R_OUTER = 355
+HALF_SPAN = math.radians(92)
+N_LOBES = 9
+SAFE = 92
+STEM_LEN = 250
+VEIN_COUNT = 17
 
 PALETTES = {
     "default": {
@@ -35,107 +36,112 @@ PALETTES = {
 }
 
 
-def xy(radius: float, theta_from_mid: float) -> tuple[float, float]:
-    angle = BLADE_MID + theta_from_mid
-    return CX + radius * math.cos(angle), CY + radius * math.sin(angle)
+def rot(x: float, y: float) -> tuple[float, float]:
+    """Local (x right, y down, origin at junction) -> tilted local."""
+    c, s = math.cos(TILT), math.sin(TILT)
+    return x * c - y * s, x * s + y * c
+
+
+def polar(radius: float, theta_from_up: float) -> tuple[float, float]:
+    """theta=0 is up (-Y). Positive theta is clockwise (toward +X, given y-down)."""
+    angle = -math.pi / 2 + theta_from_up
+    return radius * math.cos(angle), radius * math.sin(angle)
 
 
 def r_edge(theta: float) -> float:
     u = theta / HALF_SPAN
-    scallop = 0.072 * math.cos(N_LOBES * math.pi * (u + 1) / 2.0)
-    notch = -0.055 * math.exp(-(u / 0.18) ** 2)
-    asym = 0.018 * u
-    return R_OUTER * (1.0 + scallop + notch + asym)
+    scallop = 0.070 * math.cos(N_LOBES * math.pi * (u + 1) / 2.0)
+    notch = -0.022 * math.exp(-(u / 0.14) ** 2)
+    return R_OUTER * (1.0 + scallop + notch)
 
 
-def fmt(points: list[tuple[float, float]]) -> str:
-    return " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
-
-
-def _margin(theta: float) -> list[tuple[float, float]]:
-    """Convex side from outer edge in to the petiole."""
-    pts: list[tuple[float, float]] = []
-    r_out = r_edge(theta)
-    for i in range(1, 16):
-        s = i / 15
-        r = r_out * (1 - s) ** 1.04 + 4 * s
-        bulge = math.sin(math.pi * s) * math.radians(6) * (1 if theta > 0 else -1)
-        pts.append(xy(r, theta - bulge))
-    return pts
-
-
-def blade_path() -> str:
-    steps = 200
+def blade_local() -> list[tuple[float, float]]:
+    steps = 220
     outer = [
-        xy(
+        polar(
             r_edge(-HALF_SPAN + (2 * HALF_SPAN) * i / steps),
             -HALF_SPAN + (2 * HALF_SPAN) * i / steps,
         )
         for i in range(steps + 1)
     ]
-    right = _margin(HALF_SPAN)
-    left = list(reversed(_margin(-HALF_SPAN)))
-    pts = outer + right + left
-    d = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
-    for x, y in pts[1:]:
-        d.append(f"L {x:.2f} {y:.2f}")
-    d.append("Z")
-    return " ".join(d)
+
+    def shoulder(theta_sign: float) -> list[tuple[float, float]]:
+        """Concave waist from outer fan corner in to the petiole."""
+        start = polar(r_edge(theta_sign * HALF_SPAN), theta_sign * HALF_SPAN)
+        # Pull the side down and in so the stem end is a C-curve, not a straight V.
+        waist = polar(R_OUTER * 0.32, theta_sign * math.radians(112))
+        petiole = (0.0, 4.0)
+        pts: list[tuple[float, float]] = []
+        for i in range(1, 18):
+            t = i / 17
+            omt = 1 - t
+            x = omt * omt * start[0] + 2 * omt * t * waist[0] + t * t * petiole[0]
+            y = omt * omt * start[1] + 2 * omt * t * waist[1] + t * t * petiole[1]
+            pts.append((x, y))
+        return pts
+
+    right = shoulder(1.0)
+    left = list(reversed(shoulder(-1.0)))
+    return outer + right + left
 
 
-def stem_path() -> str:
-    length = 338
-    head_w = 30
-    tip_w = 12
-    curve = 36
-    sa = STEM_ANGLE
-    perp = sa + math.pi / 2
-    jx, jy = xy(26, 0)
-
-    def point(s: float, side: float, width: float) -> tuple[float, float]:
-        # s in [0,1] from junction to tip. Slight clockwise bow.
+def stem_local() -> list[tuple[float, float]]:
+    head_w, tip_w, curve = 40.0, 12.0, 26.0
+    pts_l: list[tuple[float, float]] = []
+    pts_r: list[tuple[float, float]] = []
+    n = 14
+    for i in range(n):
+        s = i / (n - 1)
+        y = -48 + s * (STEM_LEN + 48)
+        w = head_w + (tip_w - head_w) * s
         bow = curve * 4 * s * (1 - s)
-        along_x = jx + (s * length) * math.cos(sa)
-        along_y = jy + (s * length) * math.sin(sa)
-        along_x += bow * math.cos(perp)
-        along_y += bow * math.sin(perp)
-        return (
-            along_x + side * width * math.cos(perp),
-            along_y + side * width * math.sin(perp),
-        )
+        pts_l.append((-w / 2 + bow, y))
+        pts_r.append((w / 2 + bow, y))
+    return pts_l + list(reversed(pts_r))
 
-    left = [point(s / 12, -0.5, head_w + (tip_w - head_w) * (s / 12)) for s in range(13)]
-    right = [point(s / 12, 0.5, head_w + (tip_w - head_w) * (s / 12)) for s in range(13)]
-    tip_cap = point(1.0, 0.0, 0.0)
-    d = [f"M {left[0][0]:.2f} {left[0][1]:.2f}"]
-    for x, y in left[1:]:
-        d.append(f"L {x:.2f} {y:.2f}")
-    d.append(f"Q {tip_cap[0]:.2f} {tip_cap[1]:.2f} {right[-1][0]:.2f} {right[-1][1]:.2f}")
-    for x, y in reversed(right[:-1]):
+
+def vein_local() -> list[tuple[tuple[float, float], tuple[float, float], float]]:
+    segs: list[tuple[tuple[float, float], tuple[float, float], float]] = []
+    for i in range(VEIN_COUNT):
+        u = i / (VEIN_COUNT - 1)
+        theta = -HALF_SPAN * 0.90 + u * (2 * HALF_SPAN * 0.90)
+        r0 = 10.0
+        r1 = r_edge(theta) - 16.0
+        width = 5.8
+        segs.append((polar(r0, theta), polar(r1, theta), width))
+    return segs
+
+
+def all_points() -> list[tuple[float, float]]:
+    pts = list(blade_local()) + list(stem_local())
+    return [rot(x, y) for x, y in pts]
+
+
+def centering_offset() -> tuple[float, float]:
+    pts = all_points()
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    # Optical center: the fan is the mass, so bias slightly toward the blade.
+    mid_x = (min(xs) + max(xs)) / 2
+    mid_y = (min(ys) + max(ys)) / 2 - 18
+    return CANVAS / 2 - mid_x, CANVAS / 2 - mid_y
+
+
+OX, OY = 0.0, 0.0
+
+
+def xf(x: float, y: float) -> tuple[float, float]:
+    rx, ry = rot(x, y)
+    return rx + OX, ry + OY
+
+
+def path_from_local(pts: list[tuple[float, float]]) -> str:
+    q = [xf(x, y) for x, y in pts]
+    d = [f"M {q[0][0]:.2f} {q[0][1]:.2f}"]
+    for x, y in q[1:]:
         d.append(f"L {x:.2f} {y:.2f}")
     d.append("Z")
     return " ".join(d)
-
-
-def vein_segments() -> list[tuple[tuple[float, float], tuple[float, float], float]]:
-    segs: list[tuple[tuple[float, float], tuple[float, float], float]] = []
-
-    def add(theta0: float, r0: float, theta1: float, r1: float, width: float, depth: int) -> None:
-        r1 = min(r1, r_edge(theta1) - 52)
-        segs.append((xy(r0, theta0), xy(r1, theta1), width))
-        if depth <= 0:
-            return
-        mid_r = r0 + 0.48 * (r1 - r0)
-        mid_th = theta0 + 0.48 * (theta1 - theta0)
-        spread = math.radians(9.5) * (0.78 ** (3 - depth))
-        add(mid_th, mid_r, theta1 - spread, r1 + 24, width * 0.64, depth - 1)
-        add(mid_th, mid_r, theta1 + spread, r1 + 24, width * 0.64, depth - 1)
-
-    add(-math.radians(28), 20, -math.radians(52), R_OUTER, 9.5, 2)
-    add(-math.radians(10), 18, -math.radians(18), R_OUTER, 10.0, 3)
-    add(math.radians(10), 18, math.radians(18), R_OUTER, 10.0, 3)
-    add(math.radians(28), 20, math.radians(52), R_OUTER, 9.5, 2)
-    return segs
 
 
 def svg_doc(body: str) -> str:
@@ -148,37 +154,39 @@ def svg_doc(body: str) -> str:
 
 
 def write_layers(out_dir: Path) -> None:
+    global OX, OY
+    OX, OY = centering_offset()
     out_dir.mkdir(parents=True, exist_ok=True)
-    blade_d = blade_path()
-    stem_d = stem_path()
-    veins = vein_segments()
+    blade_d = path_from_local(blade_local())
+    stem_d = path_from_local(stem_local())
+    veins = [(xf(*a), xf(*b), w) for a, b, w in vein_local()]
     names = {
         "default": ("01-stem.svg", "02-blade.svg", "03-veins.svg"),
         "dark": ("01-stem-dark.svg", "02-blade-dark.svg", "03-veins-dark.svg"),
         "tinted": ("01-stem-tinted.svg", "02-blade-tinted.svg", "03-veins-tinted.svg"),
     }
+    stem_pts = [xf(*p) for p in stem_local()]
+    blade_pts = [xf(*p) for p in blade_local()]
     for appearance, (stem_name, blade_name, vein_name) in names.items():
         pal = PALETTES[appearance]
-        bx0, bx1 = 220, 900
-        by0, by1 = 80, 720
+        bx0, by0 = min(p[0] for p in blade_pts), min(p[1] for p in blade_pts)
+        bx1, by1 = max(p[0] for p in blade_pts), max(p[1] for p in blade_pts)
         blade = (
             "  <defs>\n"
-            f'    <linearGradient id="blade" x1="{bx0}" y1="{by0}" x2="{bx1}" y2="{by1}" '
-            'gradientUnits="userSpaceOnUse">\n'
+            f'    <linearGradient id="blade" x1="{bx0:.1f}" y1="{by0:.1f}" '
+            f'x2="{bx1:.1f}" y2="{by1:.1f}" gradientUnits="userSpaceOnUse">\n'
             f'      <stop stop-color="{pal["blade"][0]}"/>\n'
             f'      <stop offset="1" stop-color="{pal["blade"][1]}"/>\n'
             "    </linearGradient>\n"
             "  </defs>\n"
             f'  <path d="{blade_d}" fill="url(#blade)"/>\n'
         )
-        sx0, sy0 = xy(0, 0)
-        sx1, sy1 = xy(360, math.pi)  # unused; stem gradient along stem
-        tipx = CX + 355 * math.cos(STEM_ANGLE)
-        tipy = CY + 355 * math.sin(STEM_ANGLE)
+        sx0, sy0 = stem_pts[0]
+        sx1, sy1 = stem_pts[len(stem_pts) // 2]
         stem = (
             "  <defs>\n"
-            f'    <linearGradient id="stem" x1="{sx0:.2f}" y1="{sy0:.2f}" '
-            f'x2="{tipx:.2f}" y2="{tipy:.2f}" gradientUnits="userSpaceOnUse">\n'
+            f'    <linearGradient id="stem" x1="{sx0:.1f}" y1="{sy0:.1f}" '
+            f'x2="{sx1:.1f}" y2="{sy1:.1f}" gradientUnits="userSpaceOnUse">\n'
             f'      <stop stop-color="{pal["stem"][0]}"/>\n'
             f'      <stop offset="1" stop-color="{pal["stem"][1]}"/>\n'
             "    </linearGradient>\n"
@@ -198,10 +206,9 @@ def write_layers(out_dir: Path) -> None:
 
 
 def bounds_ok() -> None:
-    pts = [xy(r_edge(t), t) for t in (-HALF_SPAN, 0.0, HALF_SPAN)]
-    jx, jy = xy(0, 0)
-    tip = (CX + 338 * math.cos(STEM_ANGLE), CY + 338 * math.sin(STEM_ANGLE))
-    pts.extend([jx, jy] if False else [(jx, jy), tip])
+    global OX, OY
+    OX, OY = centering_offset()
+    pts = [xf(x, y) for x, y in all_points()]
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     if min(xs) < SAFE or max(xs) > CANVAS - SAFE or min(ys) < SAFE or max(ys) > CANVAS - SAFE:

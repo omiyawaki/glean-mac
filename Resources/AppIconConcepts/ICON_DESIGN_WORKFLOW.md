@@ -560,3 +560,14 @@ Every future icon-design session must:
   fill, user-owned shipping-icon approval, small-size review.
 - **Next action:** Review the candidate at 32–1024 px. Do not replace the
   installed `~/Applications/Glean.app` icon until that review is explicit.
+
+### 2026-08-24 — Ginkgo vectors revised from drawing reference
+
+- **Phase:** Ginkgo vector construction; awaiting review.
+- **Reviewed artifacts:** User drawing `Downloads/images.jpeg` on main
+  (radiating veins, circular fan, curved petiole waist).
+- **Decision:** Recenter the whole leaf; replace the blobby fan and straight
+  stem-join with a scalloped sector and concave waist; replace forked vein
+  trees with simple rays from the petiole.
+- **Next action:** User review of the revised candidate. Shipping icon still
+  unchanged until explicit approval.
