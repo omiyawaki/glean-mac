@@ -1,26 +1,26 @@
 ---
 workflow_version: 1
 status: active
-current_phase: process_reassessment
+current_phase: ginkgo_vector_construction
 gate_state: awaiting_user_decision
-next_allowed_action: user_decide_reference_reconstruction_calibration_method
-exploration_round: 1
+next_allowed_action: user_review_ginkgo_vector_icon
+exploration_round: 2
 unsuccessful_rounds: 1
-design_production_status: paused
+design_production_status: active
 round_1_form_gate: rejected
 proposed_round_2_method: spatial_calibration_then_flat_layer_reduction
-locked_thesis: "A dense, overfilled packet of academic papers—gathered, kept, and repeatedly handled."
-approved_form: null
-approved_palette: null
+locked_thesis: "A warm gold ginkgo leaf as the Glean emblem (private-app direction)."
+approved_form: ginkgo_leaf
+approved_palette: warm_gold_ginkgo
 frozen_proofs:
   - ArchivalPacket
 prohibited_this_round:
-  - petrol_or_teal_with_amber_or_gold
   - one_shot_generated_final_art
   - recursive_ai_self_critique_or_regeneration
   - ai_selection_of_its_own_candidates
+  - stock_raster_as_source
 decision_owner_for_aesthetic_gates: user
-shipping_icon_status: unchanged
+shipping_icon_status: candidate_in_job_branch
 icon_composer_2_agreement: accepted
 icon_composer_2_installation: installed_verified
 icon_composer_2_version: "2.0 (121)"
@@ -30,7 +30,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-11
+last_updated: 2026-08-24
 ---
 
 # Persistent Glean app-icon design workflow
@@ -537,3 +537,26 @@ Every future icon-design session must:
   `PROCESS_REASSESSMENT.md`. Approval permits installation/verification of the
   spatial and vector authoring stack plus one non-Glean reference
   reconstruction; it does not permit candidate production.
+
+### 2026-08-24 — Ginkgo leaf chosen; original vectors drafted
+
+- **Phase:** Ginkgo vector construction; awaiting review of the Icon Composer
+  candidate.
+- **Reviewed artifacts:** User-selected warm ginkgo reference on main
+  (`Downloads/hand-drawn-ginkgo-element-vector-autumn-leaf_53876-118184.jpg.avif`);
+  original layers from
+  `Resources/AppIconConcepts/Ginkgo/generate_ginkgo.py`;
+  `Resources/AppIcon.icon`.
+- **Decision:** For this private app, the user chose a warm gold ginkgo leaf
+  as the icon form and palette, and authorized vector construction. The
+  Freepik/stock raster is reference only and is not source. This supersedes
+  the packet thesis and the petrol/amber prohibition for this direction.
+- **Rationale:** The leaf is a single object with an ownable fan silhouette
+  that survives at 32 px. The user accepted category/brand overlap with other
+  ginkgo-named apps because Glean is private for now.
+- **Rejected traits:** Shipping the stock raster, autotracing it, or treating
+  generated paper-ream studies as source.
+- **Retained traits:** Flat unmasked 1024 SVG layers, Icon Composer canvas
+  fill, user-owned shipping-icon approval, small-size review.
+- **Next action:** Review the candidate at 32–1024 px. Do not replace the
+  installed `~/Applications/Glean.app` icon until that review is explicit.
