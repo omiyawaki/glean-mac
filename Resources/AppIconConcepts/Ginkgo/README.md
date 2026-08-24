@@ -1,18 +1,8 @@
-# Ginkgo leaf icon (private-app direction)
+# Ginkgo leaf icon
 
-User-chosen form: a warm gold ginkgo leaf, as in the yellow reference
-photo. These vectors are original construction, not a trace of the
-stock raster.
+Locked reconstruction target: `reference/locked-23.jpg`.
 
-```text
-python3 Resources/AppIconConcepts/Ginkgo/generate_ginkgo.py
-```
+Drawing is the Inkscape overlay loop in `LOOP.md`. The Python polar
+generator is leftover scaffolding and is not the drawing method.
 
-writes the Icon Composer layers under `Resources/AppIcon.icon/Assets/`.
-Then:
-
-```text
-./scripts/generate-icons.sh
-```
-
-The shipping icon is not live until the review sheet is accepted.
+Liquid Glass in Icon Composer supplies depth. Source paths stay flat.

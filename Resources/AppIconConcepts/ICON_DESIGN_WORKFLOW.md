@@ -1,9 +1,9 @@
 ---
 workflow_version: 1
 status: active
-current_phase: ginkgo_vector_construction
-gate_state: awaiting_user_decision
-next_allowed_action: user_review_ginkgo_vector_icon
+current_phase: ginkgo_inkscape_overlay_loop
+gate_state: in_progress
+next_allowed_action: first_loop_blade_outline_only
 exploration_round: 2
 unsuccessful_rounds: 1
 design_production_status: active
@@ -31,6 +31,7 @@ active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
 last_updated: 2026-08-24
+locked_reconstruction_target: AppIconConcepts/Ginkgo/reference/locked-23.jpg
 ---
 
 # Persistent Glean app-icon design workflow
@@ -571,3 +572,17 @@ Every future icon-design session must:
   trees with simple rays from the petiole.
 - **Next action:** User review of the revised candidate. Shipping icon still
   unchanged until explicit approval.
+
+### 2026-08-24 — Locked reconstruction target 23; Inkscape loop ready
+
+- **Phase:** Inkscape overlay loop.
+- **Reviewed artifacts:** Generated merge candidate 23 (cast-gold ginkgo,
+  sketch structure, radiating veins).
+- **Decision:** Freeze 23 as the reconstruction target
+  (`reference/locked-23.jpg`, SHA-256 in `reference/locked.json`). Do not
+  autotrace it. Do not bake its metallic relief into SVG; Icon Composer
+  Liquid Glass supplies depth. Next drawing uses cubics in
+  `drawing/workspace.svg` with 23 locked underneath, one defect per loop,
+  `loop_preview.py` for 1024/32 overlay.
+- **Next action:** First loop is blade outline only. Veins and stem wait
+  until the silhouette matches 23 at 32 px.

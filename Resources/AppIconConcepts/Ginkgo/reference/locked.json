@@ -1,0 +1,21 @@
+{
+  "id": "ginkgo-locked-23",
+  "status": "frozen",
+  "role": "reconstruction_target",
+  "file": "locked-23.jpg",
+  "sha256": "5a640d53c5dfebe67fa6aa38da4501a2f89a66bf0b7d6ca2925de98e82823082",
+  "width": 1024,
+  "height": 1024,
+  "locked": "2026-08-24",
+  "source": "session image 23, merge of warm gold ginkgo photo with pencil-drawing structure",
+  "use": [
+    "silhouette and waist",
+    "radiating vein pattern",
+    "warm gold palette"
+  ],
+  "do_not": [
+    "autotrace",
+    "bake metallic relief, bevel, or drop shadow into SVG",
+    "treat Liquid Glass depth as something to paint into source layers"
+  ]
+}

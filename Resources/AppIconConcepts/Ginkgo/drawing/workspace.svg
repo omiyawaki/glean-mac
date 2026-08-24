@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg
+  width="1024"
+  height="1024"
+  viewBox="0 0 1024 1024"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+  xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd">
+  <sodipodi:namedview
+    id="namedview"
+    pagecolor="#f3e6c4"
+    bordercolor="#666666"
+    inkscape:document-units="px"
+    inkscape:pageopacity="1"
+    showgrid="true">
+    <inkscape:grid
+      type="xy"
+      spacingx="32"
+      spacingy="32"
+      empspacing="4" />
+  </sodipodi:namedview>
+  <g
+    id="layer-reference"
+    inkscape:label="REFERENCE"
+    inkscape:groupmode="layer"
+    sodipodi:insensitive="true">
+    <image
+      id="locked-23"
+      href="../reference/locked-23.jpg"
+      x="0"
+      y="0"
+      width="1024"
+      height="1024"
+      opacity="0.40"
+      preserveAspectRatio="xMidYMid meet" />
+  </g>
+  <g
+    id="layer-drawing"
+    inkscape:label="DRAWING"
+    inkscape:groupmode="layer">
+    <g
+      id="layer-stem"
+      inkscape:label="STEM"
+      inkscape:groupmode="layer" />
+    <g
+      id="layer-blade"
+      inkscape:label="BLADE"
+      inkscape:groupmode="layer" />
+    <g
+      id="layer-veins"
+      inkscape:label="VEINS"
+      inkscape:groupmode="layer" />
+  </g>
+</svg>
