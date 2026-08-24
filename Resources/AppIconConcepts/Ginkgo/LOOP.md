@@ -100,6 +100,25 @@ Findings (at most two):
 
 Stem stays empty until the vein layer is accepted.
 
+## Loop 4 — angular peaks of the gold scalar (2026-08-24)
+
+User accepted polar-from-petiole, r starting at 0, ±2-bin peaks.
+
+Edit: 179 cubics on `layer-veins` from CLAHE darker-gold angular
+maxima, followed inward; 154 join a parent, 25 continue stemward.
+`#blade-rim` is the blade outline in the same stroke. Hub hole closed.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+
+Findings (at most two):
+
+1. Packed left-of-center is denser but still wanders vs 23’s parallel
+   grooves.
+2. A few strokes leave the silhouette near the bite; the hanging right
+   lobe has extra tracks along the inner C-curve.
+
+Stem stays empty until the vein layer is accepted.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.

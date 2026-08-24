@@ -645,3 +645,20 @@ Every future icon-design session must:
   relief, and six shortest distal IDs were dropped.
 - **Next action:** User accepts or rejects this vein tracing. Stem
   stays empty until that gate.
+
+### 2026-08-24 — Angular-peak cubics from the gold scalar
+
+- **Phase:** Inkscape overlay loop; awaiting user vein gate.
+- **Reviewed artifacts:** `drawing/workspace.svg` `#layer-veins` (179
+  cubics + `#blade-rim`); `.build/icon-design/ginkgo/loop-preview.png`.
+- **Decision:** User accepted polar-from-petiole, r = 0, ±2-bin peaks
+  of the darker-gold scalar. No silhouette UV warp. This is not an
+  aesthetic pass of the new traces.
+- **Edit:** CLAHE gold map → angular peaks → follow inward with joins.
+  Hub hole closed. Rim is a separate stroke of the blade path in vein
+  color. Shipping icon unchanged.
+- **Findings kept (two):** (1) packed left-of-center still wanders vs
+  23; (2) a few strokes exit near the bite, and extra tracks run along
+  the inner right C-curve.
+- **Next action:** User accepts or rejects this vein layer. Stem stays
+  empty until that gate.
