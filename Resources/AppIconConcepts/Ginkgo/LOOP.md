@@ -52,6 +52,28 @@ Findings (at most two):
 
 Do not coarsen or add veins until the user accepts the 32 px silhouette.
 
+## Loop 1 gate (2026-08-24)
+
+User accepted the blade silhouette at 32 px. Loop-1 findings stand as
+historical notes; do not reopen them.
+
+## Loop 2 — veins (2026-08-24)
+
+Defect: no vein paths.
+
+Edit: 48 cubic rays on `layer-veins`, stroke `#8B5A24` / 3.2 px, round
+caps, from the petiole through the fan. Flat paint only.
+
+Overlay: `.build/icon-design/ginkgo/loop-preview.png`.
+
+Findings (at most two):
+
+1. Veins are sparser and more even than 23’s packed grooves.
+2. Stroke is too dark/graphic versus 23’s shallow gold relief; the
+   left ear is still under-veined.
+
+Stem stays empty until the user accepts the vein layer.
+
 ## Stop
 
 A human aesthetic gate still owns “good enough.” The loop does not.

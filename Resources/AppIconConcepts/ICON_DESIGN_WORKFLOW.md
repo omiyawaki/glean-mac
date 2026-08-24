@@ -3,7 +3,8 @@ workflow_version: 1
 status: active
 current_phase: ginkgo_inkscape_overlay_loop
 gate_state: awaiting_user_decision
-next_allowed_action: user_blade_silhouette_gate
+next_allowed_action: user_vein_gate
+blade_silhouette_gate: approved
 exploration_round: 2
 unsuccessful_rounds: 1
 design_production_status: active
@@ -30,7 +31,7 @@ active_ictool_source: standalone_icon_composer_2
 active_ictool_version: "2.0 (121)"
 compatibility_ictool_source: xcode_bundled
 compatibility_ictool_version: "1.6"
-last_updated: 2026-08-23
+last_updated: 2026-08-24
 locked_reconstruction_target: AppIconConcepts/Ginkgo/reference/locked-23.jpg
 ---
 
@@ -604,3 +605,22 @@ Every future icon-design session must:
 - **Next action:** User accepts or rejects the blade silhouette at 32 px.
   If rejected, the next loop edits one of the two findings. Veins and
   stem stay empty until that gate.
+
+### 2026-08-24 — Blade silhouette accepted; loop 2 veins
+
+- **Phase:** Inkscape overlay loop; awaiting user vein gate.
+- **Gate:** Blade silhouette at 32 px — **approved**.
+- **Reviewed artifacts:** `drawing/workspace.svg` `#blade-outline`;
+  `.build/icon-design/ginkgo/loop-preview.png` (loop 1).
+- **Decision:** User: “the blade silhouette looks good to me.” The two
+  loop-1 findings (upper-right bite, petiole Y-join) are not to be
+  edited. Veins are now in scope; stem still waits.
+- **Loop 2 edit:** 48 flat cubic rays on `#layer-veins`, stroke
+  `#8B5A24` / 3.2 px, from the petiole through the fan. No metallic
+  relief. Shipping `AppIcon.icon` and `~/Applications/Glean.app`
+  unchanged.
+- **Findings kept (two):** (1) veins are sparser and more even than
+  23’s packed grooves; (2) stroke is too dark/graphic versus 23’s
+  shallow gold relief, and the left ear is still under-veined.
+- **Next action:** User accepts or rejects the vein layer. If rejected,
+  the next loop edits one finding. Stem stays empty until veins pass.
