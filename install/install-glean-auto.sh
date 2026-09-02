@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install the Glean background auto-driver LaunchAgent on the current
-# user. Run on the canonical backend host, home. The user-facing Glean.app
+# user. Run on the canonical backend host, mini. The user-facing Glean.app
 # coexists with the headless bundle on the same Mac because they have distinct
 # CFBundleIdentifiers
 # (com.miyawaki.glean-mac vs com.miyawaki.glean-mac.headless).
@@ -21,12 +21,12 @@ if [[ "$HOST" == "work" ]]; then
     launchctl bootout "gui/$UID/$LABEL" 2>/dev/null || true
     launchctl disable "gui/$UID/$LABEL" 2>/dev/null || true
     rm -f "$PLIST_DST"
-    echo "Glean auto-driver migrated to home; stale work job removed."
+    echo "Glean auto-driver migrated to mini; stale work job removed."
     exit 0
 fi
 
-if [[ "$HOST" != "home" ]]; then
-    echo "Glean auto-driver has no role on host $HOST; expected home." >&2
+if [[ "$HOST" != "mini" ]]; then
+    echo "Glean auto-driver has no role on host $HOST; expected mini." >&2
     exit 1
 fi
 
