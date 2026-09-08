@@ -7,47 +7,47 @@ final class GleanBackendEndpointsTests: XCTestCase {
 
         XCTAssertEqual(
             endpoints.eventsURL.absoluteString,
-            "http://home.tail5169ee.ts.net:8765/events"
+            "http://miya-apps.tail5169ee.ts.net:8765/events"
         )
         XCTAssertEqual(
             endpoints.backlogURL.absoluteString,
-            "http://home.tail5169ee.ts.net:8765/api/backlog?scope=global"
+            "http://miya-apps.tail5169ee.ts.net:8765/api/backlog?scope=global"
         )
         XCTAssertEqual(
             endpoints.intakeURL(path: "/api/review/add").absoluteString,
-            "http://home.tail5169ee.ts.net:8765/api/review/add"
+            "http://miya-apps.tail5169ee.ts.net:8765/api/review/add"
         )
         XCTAssertEqual(
             endpoints.libraryURL(path: "api/papers").absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/papers"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/papers"
         )
         XCTAssertEqual(
             endpoints.libraryDetailURL(citekey: "Abatzoglou2026Observed").absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed"
         )
         XCTAssertEqual(
             endpoints.libraryRelationURL(
                 citekey: "Abatzoglou2026Observed",
                 kind: .references
             ).absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/references"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/references"
         )
         XCTAssertEqual(
             endpoints.libraryRelationURL(
                 citekey: "Abatzoglou2026Observed",
                 kind: .citedBy
             ).absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/cited-by"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/cited-by"
         )
         XCTAssertEqual(
             endpoints.libraryReferenceRetryURL(
                 citekey: "Abatzoglou2026Observed"
             ).absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/references/retry"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/papers/Abatzoglou2026Observed/references/retry"
         )
         XCTAssertEqual(
             endpoints.graphStatusURL.absoluteString,
-            "http://home.tail5169ee.ts.net:8766/api/graph/status"
+            "http://miya-apps.tail5169ee.ts.net:8766/api/graph/status"
         )
     }
 
