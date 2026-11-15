@@ -7,8 +7,10 @@ It complements the CLI/TUI repo in `~/tools/glean`.
 
 ## Project rules
 
-- Follow the app icon policy in this generated instruction file for all icon
-  work.
+- Follow the app icon policy (`apple-app-icon-design.md`) for all icon work.
+  The shipping icon is the gold ginkgo silhouette. Before changing it, read
+  `Resources/AppIconConcepts/Ginkgo/PLAYBOOK.md`. Do not revive vein tracing
+  or the academic-packet form without an explicit user request.
 - Prefer SwiftUI/macOS-native controls and system behaviors over custom chrome.
 - Keep the app bundle and `~/Applications` deployment path aligned with
   `build-app.sh`.
@@ -27,6 +29,10 @@ swift run
 Load skill `apple-app-build` when building, running, testing, or icon-designing
 macOS/iOS apps. Full detail lives in `policies/macos-app-building.md`,
 `gui-app-testing.md`, and `apple-app-icon-design.md` — not inlined here.
+
+For icon design, the policy’s **Construction vs texture** section is
+mandatory: decide at 32 px nearest; do not reconstruct Dock-invisible
+detail as paths.
 
 # Python environment
 
