@@ -66,5 +66,4 @@ Known limitations:
 
 ## License
 
-Suggested: MIT for the app code. Not yet applied; add a `LICENSE` file when
-this is made public.
+MIT for the app code. See [LICENSE](LICENSE).
