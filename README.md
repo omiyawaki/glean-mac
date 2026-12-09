@@ -1,9 +1,11 @@
 # glean-mac
 
 A native macOS (SwiftUI) frontend for [glean](https://github.com/omiyawaki/glean),
-my plain-text reference manager, and for the paper-intake pipeline that feeds
+a plain-text reference manager, and for the paper-intake pipeline that feeds
 it. It is a local-first app: the library is readable and searchable offline,
 and changes made while offline are queued and synced later.
+
+## Why
 
 I built it because the CLI and terminal UI are good for scripting but poor for
 reading: I wanted to triage new papers, read PDFs and review the filter's
@@ -53,9 +55,9 @@ Known limitations:
 
 - `Package.swift` depends on a sibling checkout of `apple-app-tools`
   (shared design-system and updater code) at `../apple-app-tools`.
-- `GleanBackendEndpoints.swift` points at my own backend, which is only
-  reachable on my private network. Change the base URLs to run against your
-  own glean and paper-intake instances.
+- `GleanBackendEndpoints.swift` points at the author's backend, which is
+  only reachable on a private network. Change the base URLs to run against
+  your own glean and paper-intake instances.
 
 ## Third-party code
 
