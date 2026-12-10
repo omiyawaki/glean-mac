@@ -56,6 +56,24 @@ final class LibraryChronologyTests: XCTestCase {
         )
     }
 
+    func testReissueDateStaysOnTheBibliographicYear() {
+        let groups = LibraryFilter.groupByYear([
+            entry("Eady1949Long", year: 1949, publishedAt: "2016-12-15"),
+            entry("Modern2016", year: 2016, publishedAt: "2016-03-01"),
+        ])
+
+        let markers = LibraryChronology.markers(for: groups)
+
+        XCTAssertEqual(groups.map(\.year), [2016, 1949])
+        XCTAssertEqual(markers.first?.id, "month:2016-03")
+        XCTAssertEqual(markers.first?.destinationID, "Modern2016")
+        XCTAssertNil(markers.first { $0.id == "month:2016-12" })
+        XCTAssertEqual(
+            markers.first { $0.id == "month:1949-01" }?.destinationID,
+            "Eady1949Long"
+        )
+    }
+
     func testDecadeLabelsHaveARegularCadenceWithEndpoints() {
         let groups = LibraryFilter.groupByYear([
             entry("Newest", year: 2026, publishedAt: "2026-08-01"),

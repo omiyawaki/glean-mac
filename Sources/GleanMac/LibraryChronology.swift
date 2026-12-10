@@ -154,7 +154,8 @@ enum LibraryChronology {
         for entry: LibraryEntry,
         groupYear: Int?
     ) -> PublicationPlacement {
-        if let parts = exactMonth(from: entry.publishedAt) {
+        if let publishedAt = LibraryFilter.publicationDate(for: entry),
+           let parts = exactMonth(from: publishedAt) {
             return PublicationPlacement(
                 navigationMonthOrdinal: parts.year * 12 + parts.month - 1,
                 yearOnlyDensityYear: nil

@@ -48,10 +48,10 @@ enum LibraryFilter {
         .union(CharacterSet(charactersIn: ",;"))
     private static let termBoundaryCharacters = CharacterSet.alphanumerics.inverted
 
-    /// Group entries by publication year, descending. An exact publication
-    /// date supplies the year when available. Within each year, exact dates
-    /// lead in reverse chronology; library-addition date and then citekey are
-    /// stable fallbacks while legacy metadata is being backfilled.
+    /// Group entries by bibliographic year, descending. An exact date orders
+    /// papers inside that year only when it falls in the same year. A later
+    /// online or reissue date does not move the paper. Library-addition date
+    /// and then citekey are the fallbacks.
     static func groupByYear(_ entries: [LibraryEntry]) -> [YearGroup] {
         var byYear: [Int?: [LibraryEntry]] = [:]
         byYear.reserveCapacity(120)
@@ -75,20 +75,29 @@ enum LibraryFilter {
     }
 
     private static func publicationYear(for entry: LibraryEntry) -> Int? {
-        if let publishedAt = entry.publishedAt,
-           publishedAt.count >= 4,
-           let year = Int(publishedAt.prefix(4)) {
-            return year
+        entry.year
+    }
+
+    /// Exact date for ordering and month placement. Nil when the provider
+    /// date belongs to a different year than the bibliographic year.
+    static func publicationDate(for entry: LibraryEntry) -> String? {
+        guard let year = entry.year,
+              let publishedAt = entry.publishedAt,
+              publishedAt.count >= 4,
+              Int(publishedAt.prefix(4)) == year else {
+            return nil
         }
-        return entry.year
+        return publishedAt
     }
 
     private static func newestPublicationFirst(
         _ lhs: LibraryEntry,
         _ rhs: LibraryEntry
     ) -> Bool {
-        if lhs.publishedAt != rhs.publishedAt {
-            return (lhs.publishedAt ?? "") > (rhs.publishedAt ?? "")
+        let lhsDate = publicationDate(for: lhs)
+        let rhsDate = publicationDate(for: rhs)
+        if lhsDate != rhsDate {
+            return (lhsDate ?? "") > (rhsDate ?? "")
         }
         if lhs.addedAt != rhs.addedAt {
             return (lhs.addedAt ?? "") > (rhs.addedAt ?? "")

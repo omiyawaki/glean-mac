@@ -182,7 +182,26 @@ final class LibraryFilterTests: XCTestCase {
         )
     }
 
-    func testGroupByYearUsesExactPublicationYearAndFallsBackToAddedDate() {
+    func testGroupByYearKeepsBibliographicYearWhenOnlineDateDiffers() {
+        let entries = [
+            makeEntry(citekey: "Eady1949Long", title: "Long Waves", year: 1949,
+                      publishedAt: "2016-12-15", addedAt: "2026-07-03"),
+            makeEntry(citekey: "Other1949", title: "Other", year: 1949,
+                      publishedAt: "1949-06-01"),
+            makeEntry(citekey: "Modern2016", title: "Modern", year: 2016,
+                      publishedAt: "2016-03-01"),
+        ]
+
+        let groups = LibraryFilter.groupByYear(entries)
+
+        XCTAssertEqual(groups.map(\.year), [2016, 1949])
+        XCTAssertEqual(
+            groups[1].entries.map(\.citekey),
+            ["Other1949", "Eady1949Long"]
+        )
+    }
+
+    func testGroupByYearIgnoresOutsideDateAndFallsBackToAddedDate() {
         let entries = [
             makeEntry(citekey: "Online2026", title: "Online", year: 2025,
                       publishedAt: "2026-01-02"),
@@ -194,10 +213,10 @@ final class LibraryFilterTests: XCTestCase {
 
         let groups = LibraryFilter.groupByYear(entries)
 
-        XCTAssertEqual(groups.map(\.year), [2026, 2025])
+        XCTAssertEqual(groups.map(\.year), [2025])
         XCTAssertEqual(
-            groups[1].entries.map(\.citekey),
-            ["LegacyNewer", "LegacyOlder"]
+            groups[0].entries.map(\.citekey),
+            ["LegacyNewer", "LegacyOlder", "Online2026"]
         )
     }
 
