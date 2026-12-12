@@ -25,7 +25,7 @@ if [[ "$HOST" == "work" ]]; then
     exit 0
 fi
 
-if [[ "$HOST" != "mini" ]]; then
+if [[ "$HOST" != "mini" && "$HOST" != "fractus" ]]; then
     echo "Glean auto-driver has no role on host $HOST; expected mini." >&2
     exit 1
 fi
